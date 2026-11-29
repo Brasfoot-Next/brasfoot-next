@@ -555,6 +555,13 @@ impl CareerScreen {
             divider(ui);
             // group 2: the football world
             if tool_button(ui, t, files, "toolbar-tables", glyphs::TABLES, true, "").clicked() {
+                self.standings_competition = view::next_match(&self.career.world, self.club)
+                    .and_then(|m| self.career.world.game_match(m).competition)
+                    .or_else(|| view::league_place(&self.career.world, self.club).map(|(c, _)| c));
+                self.standings_stage = self
+                    .standings_competition
+                    .map(|c| standings::default_stage_index(&self.career.world, c))
+                    .unwrap_or(0);
                 self.tables_open = true;
             }
             if tool_button(ui, t, files, "toolbar-teams", glyphs::TEAMS, true, "").clicked() {

@@ -20,6 +20,9 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
 
 fn competition_category(world: &World, c: brasfoot_model::ids::CompetitionId) -> usize {
     use brasfoot_model::saved::CompetitionKind;
+    if brasfoot_systems::super_mundial::is_super_mundial(world, c) {
+        return 1;
+    }
     match world.competition(c).class {
         CompetitionKind::NationalLeague
         | CompetitionKind::NationalCup
@@ -77,7 +80,7 @@ fn stage_started(world: &World, st: StageId) -> bool {
     }
 }
 
-fn default_stage_index(world: &World, comp_id: brasfoot_model::ids::CompetitionId) -> usize {
+pub fn default_stage_index(world: &World, comp_id: brasfoot_model::ids::CompetitionId) -> usize {
     let stages = view::stages_of(world, comp_id);
     let comp = world.competition(comp_id);
     if let Some(main) = comp.main_stage

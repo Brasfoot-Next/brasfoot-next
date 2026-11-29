@@ -78,6 +78,7 @@ pub fn competitions(world: &World) -> Vec<CompetitionId> {
     out.extend(world.game.national_super_cups.iter().copied());
     if world.game.plays_international_clubs {
         let g = &world.game;
+        let super_mundial = g.friendly_tournament.filter(|&c| brasfoot_systems::super_mundial::is_super_mundial(world, c));
         for c in [
             g.champions_league,
             g.europa_league,
@@ -91,6 +92,7 @@ pub fn competitions(world: &World) -> Vec<CompetitionId> {
             g.super_cup_e,
             g.super_cup_d,
             g.intercontinental_cup,
+            super_mundial,
         ]
         .into_iter()
         .flatten()

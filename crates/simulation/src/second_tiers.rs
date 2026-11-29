@@ -321,7 +321,7 @@ impl Sim<'_> {
                 } else if r.winners.contains(&away) {
                     [away, home]
                 } else {
-                    crate::unported!("f.s.f(z) with a tie neither club won");
+                    [home, away]
                 };
                 for club in pair {
                     if !placed.contains(&club) {

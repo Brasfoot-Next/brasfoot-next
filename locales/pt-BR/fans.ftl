@@ -15,3 +15,9 @@ fans-reason-campaign-3 = Festival Global e Tour Mundial
 fans-reason-stadium-renamed = Estádio rebatizado: { $stadium }
 fans-reason-youth-league-title = Título do Campeonato de Base Sub-20
 fans-reason-youth-league-runner-up = Vice-campeão do Campeonato de Base Sub-20
+
+# Torcida.dica() tooltip
+fans-tooltip-header = Confiança da torcida: { $value }
+fans-tooltip-members = Sócio-torcedor: { $amount } por mês
+fans-tooltip-recent = Motivos recentes:
+fans-tooltip-reason-line = { $effect }  { $why }

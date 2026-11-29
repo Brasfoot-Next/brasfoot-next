@@ -170,6 +170,24 @@ impl Mod<'_> {
         self.sys.economy_saved = self.world.mods.economy.clone();
     }
 
+    /// `Economia.comandos()`: executes one-shot test commands (`comprar <club>`, `investidor`).
+    pub fn run_commands(&mut self, commands: &str) {
+        for raw in commands.lines() {
+            let line = raw.trim();
+            if let Some(name) = line.strip_prefix("comprar ").or_else(|| line.strip_prefix("COMPRAR ")) {
+                let target_name = name.trim();
+                if let Some(club) = ai_clubs(self.world)
+                    .into_iter()
+                    .find(|&c| self.world.club(c).name.eq_ignore_ascii_case(target_name))
+                {
+                    self.buy_club(club);
+                }
+            } else if line.eq_ignore_ascii_case("investidor") {
+                self.sys.investor_test_request = true;
+            }
+        }
+    }
+
     /// `Economia.fortunaInicial(ah)`: a year of wages times a factor of the reputation.
     fn initial_fortune(&mut self, club: ClubId) -> i64 {
         let yearly = self.world.club_wages(club) as f64 * 12.0;
@@ -330,8 +348,9 @@ impl Mod<'_> {
             let owned: Vec<ClubId> = ai_clubs(self.world).into_iter().filter(|&t| self.club(t).has_owner).collect();
             if !owned.is_empty() {
                 let i = sorte!(self, "Economia").next_int_bounded(owned.len() as i32) as usize;
-                // the news is not ported
+                let left_club = self.world.club(owned[i]).name.clone();
                 self.owner_leaves(owned[i]);
+                self.emit_news(crate::news::NewsEvent::OwnerLeft { club: left_club });
             }
         }
     }
@@ -356,8 +375,13 @@ impl Mod<'_> {
         let weights = league_weights(self.world);
         self.new_sponsorship(club, None, &weights, false);
         let club_name = self.world.club(club).name.clone();
-        self.state().events.push(OwnerEvent { year, club: club_name, arrived: true });
-        // the news is not ported
+        self.state().events.push(OwnerEvent { year, club: club_name.clone(), arrived: true });
+        let owner = self.club(club).owner_name.unwrap_or_default();
+        self.emit_news(crate::news::NewsEvent::OwnerArrived {
+            club: club_name,
+            owner,
+            injection,
+        });
         self.new_project(club);
     }
 

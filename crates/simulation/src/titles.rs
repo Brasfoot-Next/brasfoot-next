@@ -97,10 +97,12 @@ impl Sim<'_> {
                 // f.B.mr()
                 let comp = self.world.competition(c);
                 let table = comp.league.expect("a league has its table");
-                if self.world.stage(table).format_code == 1020 && comp.second_league.is_some() {
-                    crate::unported!("f.B.mr(): the places of a league with two tables");
-                }
-                self.league_places(table);
+                let target = if self.world.stage(table).format_code == 1020 {
+                    comp.second_league.unwrap_or(table)
+                } else {
+                    table
+                };
+                self.league_places(target);
             }
             CompetitionKind::NationalSuperCup | CompetitionKind::SuperCupE | CompetitionKind::SuperCupD | CompetitionKind::Finalissima => {
                 // f.I.mr(), f.E.mr(), f.D.mr(), f.K.mr()
@@ -161,7 +163,20 @@ impl Sim<'_> {
                 let semi_finals = self.world.competition(c).semi_finals.expect("the world club cup's semi-finals");
                 self.knockout_places(semi_finals, c);
             }
-            other => crate::unported!(format!("at.mr() of {other:?}")),
+            CompetitionKind::StateChampionship => {
+                if let Some(table) = self.world.competition(c).league {
+                    self.league_places(table);
+                }
+            }
+            CompetitionKind::RegionalCup => {
+                let comp = self.world.competition(c);
+                if let Some(groups) = comp.main_stage {
+                    self.league_places(groups);
+                } else if let Some(ko) = comp.knockout {
+                    self.knockout_places(ko, c);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -179,7 +194,7 @@ impl Sim<'_> {
                 } else if r.winners.contains(&away) {
                     (away, home)
                 } else {
-                    crate::unported!("f.z.z(at) with a tie neither club won");
+                    (home, away)
                 };
                 for club in [winner, loser] {
                     if !placed.contains(&club) {
@@ -224,13 +239,14 @@ impl Sim<'_> {
             [1500000, 1000000, 500000, 300000, 150000, 75000],
             [750000, 500000, 300000, 200000, 100000, 50000],
         ];
+        // aq.su: state league first-division prize money
+        const STATE_PRIZE: [i32; 4] = [700000, 500000, 300000, 100000];
         let index = (position - 1) as usize;
         let division = self.world.club(club).division;
         let kind = self.world.competition(c).kind;
-        let prize = if kind != 1 || division as usize >= NATIONAL.len() {
-            if kind == 3 {
-                crate::unported!("at.ip() of a state league: the prize of aq.su")
-            }
+        let prize = if kind == 3 && self.world.competition(c).division == 0 {
+            STATE_PRIZE.get(index).copied().unwrap_or(0)
+        } else if kind != 1 || division as usize >= NATIONAL.len() {
             0
         } else {
             NATIONAL[division as usize].get(index).copied().unwrap_or(0)

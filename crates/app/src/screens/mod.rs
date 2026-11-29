@@ -9,6 +9,7 @@ pub mod club_ranking;
 pub mod coaches;
 pub mod career;
 pub mod contract;
+pub mod editor;
 pub mod finances;
 pub mod findings;
 pub mod form;

@@ -2,15 +2,23 @@
 // into a new one and wipes his career, so the notable careers are copied (sav/<save>.carreiras)
 // every time this runs; a copy whose player is gone is a retirement.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use brasfoot_model::ids::PlayerId;
+use brasfoot_engine::tables::FORMATIONS;
+use brasfoot_engine::tactics::best_value;
+use brasfoot_engine::value::mod_value;
+use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::java_hash::JavaHashMap;
+use brasfoot_model::labels::CompetitionLabel;
 use brasfoot_model::mods::{AwardKind, Career, RecordKind, RecordMark};
 use brasfoot_model::world::World;
 
+use super::clubs::league_clubs;
+use super::coaches::campaigns;
 use super::history::{AwardYears, COACH_KEY, by_player};
 use super::season::player_key;
+use crate::academy::{YouthLabel, youth_report};
+use crate::config::ModConfig;
 use crate::economy::{is_national_team, year};
 
 /// `TOP_RECORDES`
@@ -238,4 +246,235 @@ fn club_in_season(world: &World, p: PlayerId, season: i32) -> Option<String> {
         }
     }
     best.map(|t| world.club(t).name.clone())
+}
+
+/// `CerimoniaDialog.FORMACOES`: the four formations evaluated for strongest squads.
+const SQUAD_FORMATIONS: [usize; 4] = [4, 7, 9, 11];
+
+/// One row of `CerimoniaDialog.tabelaElencos()`.
+pub struct StrongestSquadRow {
+    pub club: ClubId,
+    pub name: String,
+    pub country: i32,
+    pub league: Option<CompetitionLabel>,
+    pub starters: f64,
+    pub reserves: f64,
+    pub formation: usize,
+    pub stars: usize,
+    pub value: i64,
+    pub best_player: String,
+    pub best_value: i32,
+}
+
+/// Port of `CerimoniaDialog.tabelaElencos()`.
+pub fn strongest_squads(world: &World) -> Vec<StrongestSquadRow> {
+    let camp = campaigns(world);
+    let individual = world.game.individual_skills;
+    let mut rows = Vec::new();
+    for club in league_clubs(world) {
+        let c = world.club(club);
+        if c.squad.len() < 11 {
+            continue;
+        }
+        let mut stars = 0usize;
+        let mut value = 0i64;
+        let mut best: Option<(PlayerId, i32)> = None;
+        for &p in &c.squad {
+            let pl = world.player(p);
+            if pl.world_class || pl.star {
+                stars += 1;
+            }
+            value += pl.market_value as i64;
+            let bv = best_value(world, p);
+            if best.is_none_or(|(_, v)| bv > v) {
+                best = Some((p, bv));
+            }
+        }
+        let mut best_starters = -1.0f64;
+        let mut best_form = SQUAD_FORMATIONS[0];
+        let mut best_eleven: Vec<PlayerId> = Vec::new();
+        for f in SQUAD_FORMATIONS {
+            let slots = FORMATIONS[f];
+            let choice = assign_slots(world, &c.squad, &slots, individual);
+            let avg = xi_average(world, &c.squad, &slots, &choice, individual);
+            if avg > best_starters {
+                best_starters = avg;
+                best_form = f;
+                best_eleven = choice.into_iter().filter(|&i| i >= 0).map(|i| c.squad[i as usize]).collect();
+            }
+        }
+        let rest: Vec<PlayerId> = c.squad.iter().copied().filter(|p| !best_eleven.contains(p)).collect();
+        let slots = FORMATIONS[best_form];
+        let reserves = if rest.is_empty() {
+            0.0
+        } else {
+            let choice = assign_slots(world, &rest, &slots, individual);
+            xi_average(world, &rest, &slots, &choice, individual)
+        };
+        let (best_name, best_val) = best
+            .map(|(p, v)| (world.player(p).name.clone(), v))
+            .unwrap_or_default();
+        rows.push(StrongestSquadRow {
+            club,
+            name: c.name.clone(),
+            country: c.country,
+            league: camp.get(&club).map(|k| k.league.clone()),
+            starters: best_starters,
+            reserves,
+            formation: best_form,
+            stars,
+            value,
+            best_player: best_name,
+            best_value: best_val,
+        });
+    }
+    rows.sort_by(|a, b| b.starters.total_cmp(&a.starters));
+    rows
+}
+
+/// Hungarian assignment of `candidates` to 11 tactical `slots` (`Motor.atribuir`).
+fn assign_slots(world: &World, candidates: &[PlayerId], slots: &[i32; 11], individual: bool) -> Vec<i32> {
+    let n = candidates.len();
+    let m = slots.len();
+    let mut cost = vec![vec![0i32; n + 1]; m + 1];
+    for i in 0..m {
+        for j in 0..n {
+            cost[i + 1][j + 1] = -mod_value(individual, world.player(candidates[j]), slots[i]);
+        }
+    }
+    let mut u = vec![0i32; m + 1];
+    let mut v = vec![0i32; n + 1];
+    let mut pair = vec![0usize; n + 1];
+    let mut path = vec![0usize; n + 1];
+    for i in 1..=m {
+        pair[0] = i;
+        let mut j0 = 0usize;
+        let mut minv = vec![i32::MAX; n + 1];
+        let mut used = vec![false; n + 1];
+        loop {
+            used[j0] = true;
+            let i0 = pair[j0];
+            let mut delta = i32::MAX;
+            let mut j1 = 0usize;
+            for j in 1..=n {
+                if used[j] {
+                    continue;
+                }
+                let cur = cost[i0][j].wrapping_sub(u[i0]).wrapping_sub(v[j]);
+                if cur < minv[j] {
+                    minv[j] = cur;
+                    path[j] = j0;
+                }
+                if minv[j] < delta {
+                    delta = minv[j];
+                    j1 = j;
+                }
+            }
+            for j in 0..=n {
+                if used[j] {
+                    u[pair[j]] = u[pair[j]].wrapping_add(delta);
+                    v[j] = v[j].wrapping_sub(delta);
+                } else {
+                    minv[j] = minv[j].wrapping_sub(delta);
+                }
+            }
+            j0 = j1;
+            if pair[j0] == 0 {
+                break;
+            }
+        }
+        loop {
+            let j1 = path[j0];
+            pair[j0] = pair[j1];
+            j0 = j1;
+            if j0 == 0 {
+                break;
+            }
+        }
+    }
+    let mut out = vec![-1i32; m];
+    for j in 1..=n {
+        if pair[j] > 0 {
+            out[pair[j] - 1] = (j - 1) as i32;
+        }
+    }
+    out
+}
+
+fn xi_average(world: &World, squad: &[PlayerId], slots: &[i32; 11], choice: &[i32], individual: bool) -> f64 {
+    let mut sum = 0.0;
+    for (i, &c) in choice.iter().enumerate() {
+        if c >= 0 {
+            sum += mod_value(individual, world.player(squad[c as usize]), slots[i]) as f64;
+        }
+    }
+    sum / slots.len() as f64
+}
+
+/// Where a gem currently is (`CerimoniaDialog.tabelaJoias()`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum GemLocation {
+    Youth,
+    Pro,
+    Retired,
+}
+
+/// One row of `CerimoniaDialog.tabelaJoias()`.
+pub struct GemRow {
+    pub name: String,
+    pub country: i32,
+    pub position: i32,
+    pub age: Option<i32>,
+    pub club: Option<String>,
+    pub strength: Option<i32>,
+    pub report_label: Option<YouthLabel>,
+    pub year_revealed: i32,
+    pub location: GemLocation,
+}
+
+/// Port of `CerimoniaDialog.tabelaJoias()`.
+pub fn gems_table(world: &World, config: &ModConfig) -> Vec<GemRow> {
+    let by_key: HashMap<String, PlayerId> = world
+        .game
+        .players
+        .iter()
+        .map(|&p| (player_key(world, p), p))
+        .collect();
+    let mut youth_set: HashSet<PlayerId> = HashSet::new();
+    for &c in &world.game.clubs {
+        for &p in &world.club(c).youth_squad {
+            youth_set.insert(p);
+        }
+    }
+    let mut out = Vec::with_capacity(world.mods.gems.len());
+    for g in world.mods.gems.iter().rev() {
+        if let Some(&p) = by_key.get(&g.key) {
+            let pl = world.player(p);
+            let report = youth_report(world, config, p);
+            out.push(GemRow {
+                name: g.name.clone(),
+                country: g.country,
+                position: g.position,
+                age: Some(pl.age),
+                club: pl.club.map(|c| world.club(c).name.clone()),
+                strength: Some(pl.strength),
+                report_label: report.map(|r| r.label),
+                year_revealed: g.year_revealed,
+                location: if youth_set.contains(&p) { GemLocation::Youth } else { GemLocation::Pro },
+            });
+        } else {
+            out.push(GemRow {
+                name: g.name.clone(),
+                country: g.country,
+                position: g.position,
+                age: None,
+                club: None,
+                strength: None,
+                report_label: None,
+                year_revealed: g.year_revealed,
+                location: GemLocation::Retired,
+            });
+        }
+    }
+    out
 }

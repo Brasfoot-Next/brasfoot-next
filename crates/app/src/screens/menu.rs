@@ -19,6 +19,8 @@ pub enum Glyph {
     Power,
     /// Stacked sheets: the layers of data sources.
     Layers,
+    /// Pencil icon: the database & patch editor.
+    Edit,
     /// Help and support icon.
     Help,
 }
@@ -122,7 +124,8 @@ pub fn row(ui: &mut egui::Ui, glyph_kind: Glyph, title: &str, detail: &str, prim
 
 /// Going back, at the top left.
 pub fn back(ui: &mut egui::Ui, t: &Translator) -> bool {
-    crate::screens::controls::button(ui, &t.text("menu-back", None), crate::screens::controls::Kind::Secondary, true).clicked()
+    let label = format!("← {}", t.text("menu-back", None));
+    crate::screens::controls::compact_button(ui, &label, crate::screens::controls::Kind::Secondary, true).clicked()
 }
 
 /// An error line in the theme's red, on a tinted strip.
@@ -212,6 +215,23 @@ pub fn glyph(p: &Painter, rect: Rect, kind: Glyph, color: Color32) {
             p.add(Shape::line(arc, line));
             p.line_segment([c + vec2(0.0, -r), c + vec2(0.0, -r * 0.1)], line);
         }
+        Glyph::Edit => {
+            // Diagonal pencil body + tip + baseline
+            let body = vec![
+                c + vec2(-r * 0.55, r * 0.15),
+                c + vec2(r * 0.35, -r * 0.75),
+                c + vec2(r * 0.75, -r * 0.35),
+                c + vec2(-r * 0.15, r * 0.55),
+            ];
+            p.add(Shape::closed_line(body, line));
+            let tip = vec![
+                c + vec2(-r * 0.55, r * 0.15),
+                c + vec2(-r * 0.80, r * 0.80),
+                c + vec2(-r * 0.15, r * 0.55),
+            ];
+            p.add(Shape::convex_polygon(tip, color, Stroke::NONE));
+            p.line_segment([c + vec2(-r * 0.80, r * 0.90), c + vec2(r * 0.80, r * 0.90)], line);
+        }
         Glyph::Help => {
             p.circle_stroke(c, r * 0.88, line);
             let top_arc: Vec<Pos2> = (0..=12)
@@ -230,14 +250,14 @@ fn polar(radius: f32, angle: f32) -> egui::Vec2 {
 
 /// The top of a menu page: back link, title and a line under it. True when back was clicked.
 pub fn header(ui: &mut egui::Ui, t: &Translator, title: &str, subtitle: &str, with_back: bool) -> bool {
-    ui.add_space(20.0);
+    ui.add_space(12.0);
     let back = with_back && self::back(ui, t);
     ui.add_space(4.0);
-    ui.label(egui::RichText::new(title).font(theme::bold(28.0)));
+    ui.label(egui::RichText::new(title).font(theme::bold(26.0)));
     if !subtitle.is_empty() {
         ui.label(egui::RichText::new(subtitle).font(theme::regular(13.0)).color(theme::MUTED));
     }
-    ui.add_space(16.0);
+    ui.add_space(10.0);
     back
 }
 

@@ -33,6 +33,8 @@ pub enum Location {
     Folder { path: String },
     /// A zip copied into the store when added.
     Zip { path: String },
+    /// A pack created and edited in the in-app Editor, kept in the store.
+    Local { id: String },
 }
 
 impl Location {
@@ -58,6 +60,9 @@ impl Location {
                 let kind = if matches!(self, Location::Folder { .. }) { "folder" } else { "zip" };
                 format!("{kind}/{}", &brasfoot_datapack::pack::sha256_hex(path.as_bytes())[..16])
             }
+            Location::Local { id } => {
+                format!("local/{}", &brasfoot_datapack::pack::sha256_hex(id.as_bytes())[..16])
+            }
         }
     }
 
@@ -66,11 +71,16 @@ impl Location {
         match self {
             Location::GitHub { owner, repo } => format!("{owner}/{repo}"),
             Location::Folder { path } | Location::Zip { path } => path.clone(),
+            Location::Local { id } => id.clone(),
         }
     }
 
     pub fn is_official(&self) -> bool {
         matches!(self, Location::GitHub { owner, repo } if owner == OFFICIAL.0 && repo == OFFICIAL.1)
+    }
+
+    pub fn is_local(&self) -> bool {
+        matches!(self, Location::Local { .. })
     }
 }
 
@@ -154,6 +164,7 @@ struct Shared {
 pub struct Library {
     shared: Arc<Mutex<Shared>>,
     store: PlatformStore,
+    detached: bool,
 }
 
 /// Runs `make()`'s future in the background: a thread on the desktop, the browser's event loop
@@ -231,7 +242,7 @@ pub async fn compose(store: &impl Store, list: &SourceList) -> Option<Loaded> {
 impl Library {
     /// Opens the platform's store and starts reading the sources.
     pub fn open() -> Self {
-        let library = Library { shared: Arc::default(), store: PlatformStore::open() };
+        let library = Library { shared: Arc::default(), store: PlatformStore::open(), detached: false };
         let this = library.clone();
         spawn(move || async move {
             let list = match this.store.read(LIST_KEY).await {
@@ -246,7 +257,7 @@ impl Library {
     /// No sources and no store reads: for tests and tools.
     pub fn detached() -> Self {
         let shared = Shared { list: Some(SourceList { sources: Vec::new() }), ..Default::default() };
-        Library { shared: Arc::new(Mutex::new(shared)), store: PlatformStore::open() }
+        Library { shared: Arc::new(Mutex::new(shared)), store: PlatformStore::open(), detached: true }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
@@ -296,7 +307,7 @@ impl Library {
         };
         let this = self.clone();
         spawn(move || async move {
-            if save && let Ok(bytes) = serde_json::to_vec_pretty(&list) {
+            if save && !this.detached && let Ok(bytes) = serde_json::to_vec_pretty(&list) {
                 let _ = this.store.write(LIST_KEY, bytes).await;
             }
             let loaded = compose(&this.store, &list).await.map(Arc::new);
@@ -447,6 +458,75 @@ impl Library {
             Err(_) => false,
         });
         ok.then_some(uri)
+    }
+
+    /// Re-composes the database from the current list of sources (e.g. after editing a folder).
+    pub fn recompose(&self) {
+        if let Some(list) = self.list() {
+            self.replace_list(list, false);
+        }
+    }
+
+    /// Reads the manifest and file tree of a loaded layer.
+    pub fn layer_tree(&self, location: &Location) -> Option<(Manifest, MemTree)> {
+        let loaded = self.loaded()?;
+        let layer = loaded.layers.iter().find(|l| &l.location == location)?;
+        let mut tree = MemTree::default();
+        for path in layer.tree.files() {
+            if let Ok(bytes) = layer.tree.read(&path) {
+                tree.insert(path, bytes);
+            }
+        }
+        Some((layer.manifest.clone(), tree))
+    }
+
+    /// Saves a local patch created or edited in the Editor into the store and enables it on top.
+    pub fn save_local(&self, id: &str, manifest: Manifest, tree: &MemTree) -> Result<Location, String> {
+        let zip_bytes = brasfoot_datapack::write::to_zip(tree, &manifest).map_err(|e| e.to_string())?;
+        let location = Location::Local { id: id.to_owned() };
+        if self.detached {
+            return Ok(location);
+        }
+        let key = location.key();
+        let this = self.clone();
+        let loc = location.clone();
+        spawn(move || async move {
+            if let Ok(installed) = download::install_bytes(&this.store, &key, "source.zip", zip_bytes, None).await {
+                this.edit(|sources| {
+                    if let Some(s) = sources.iter_mut().find(|s| s.location == loc) {
+                        s.enabled = true;
+                        s.installed = Some(installed);
+                    } else {
+                        sources.push(Source { location: loc, enabled: true, installed: Some(installed) });
+                    }
+                });
+            }
+        });
+        Ok(location)
+    }
+
+    /// Imports a `.zip` archive from bytes as an editable local source in the store.
+    pub fn import_zip_bytes(&self, fallback_id: &str, bytes: Vec<u8>) -> Result<Location, String> {
+        let tree = MemTree::from_zip(&bytes).map_err(|e| e.to_string())?;
+        let manifest = brasfoot_datapack::read::read_manifest(&tree).map_err(|e| format!("{:?}", e.kind))?;
+        let id = if manifest.id.trim().is_empty() { fallback_id.to_owned() } else { manifest.id.clone() };
+        let location = Location::Local { id };
+        let key = location.key();
+        let this = self.clone();
+        let loc = location.clone();
+        spawn(move || async move {
+            if let Ok(installed) = download::install_bytes(&this.store, &key, "source.zip", bytes, None).await {
+                this.edit(|sources| {
+                    if let Some(s) = sources.iter_mut().find(|s| s.location == loc) {
+                        s.enabled = true;
+                        s.installed = Some(installed);
+                    } else {
+                        sources.push(Source { location: loc, enabled: true, installed: Some(installed) });
+                    }
+                });
+            }
+        });
+        Ok(location)
     }
 }
 

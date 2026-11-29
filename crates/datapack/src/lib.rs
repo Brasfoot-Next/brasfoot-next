@@ -11,3 +11,4 @@ pub mod pack;
 pub mod read;
 pub mod tree;
 pub mod trophies;
+pub mod write;

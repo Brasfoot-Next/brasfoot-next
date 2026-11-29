@@ -129,7 +129,7 @@ fn tab_academy(
     // Toolbar inside tab 0
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(format!("Jovens no elenco: {youth_count}/20"))
+            egui::RichText::new(t.text("youth-academy-count", Some(&args([("count", youth_count.to_string())]))))
                 .font(theme::bold(13.0))
                 .color(Color32::WHITE),
         );
@@ -218,7 +218,7 @@ fn player_row(
     s: &mut CareerScreen,
     state: &mut YouthState,
     ui: &mut egui::Ui,
-    _t: &Translator,
+    t: &Translator,
     player_id: PlayerId,
 ) {
     let (name, strength, age, position) = {
@@ -253,14 +253,7 @@ fn player_row(
                 ui.add_space(24.0);
                 ui.label(egui::RichText::new(format!("{}", age)).font(theme::regular(13.0)).color(theme::TEXT));
                 ui.add_space(24.0);
-                let pos_str = match position {
-                    1 => "GOL",
-                    2 => "LAT",
-                    3 => "ZAG",
-                    4 => "VOL",
-                    5 => "MEI",
-                    _ => "ATA",
-                };
+                let pos_str = widgets::position_short(t, position);
                 ui.label(egui::RichText::new(pos_str).font(theme::bold(12.0)).color(theme::MUTED));
             });
         });
@@ -280,15 +273,19 @@ fn player_row(
 }
 
 /// Tab 1: Campeonato de Base (Tabela Sub-20)
-fn tab_championship(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
+fn tab_championship(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
     let rows: Vec<TableRow> = youth_league::table(&s.career.world);
     let rounds = youth_league::rounds_played(&s.career.world.mods.youth_league);
     let total = youth_league::total_rounds(&s.career.world.mods.youth_league);
 
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Campeonato Nacional Sub-20").font(theme::bold(15.0)).color(Color32::WHITE));
+        ui.label(egui::RichText::new(t.text("youth-league-title", None)).font(theme::bold(15.0)).color(Color32::WHITE));
         ui.add_space(12.0);
-        ui.label(egui::RichText::new(format!("Rodada: {rounds} / {total}")).font(theme::regular(13.0)).color(theme::MUTED));
+        ui.label(
+            egui::RichText::new(t.text("youth-league-round", Some(&args([("round", rounds.to_string()), ("total", total.to_string())]))))
+                .font(theme::regular(13.0))
+                .color(theme::MUTED),
+        );
     });
 
     ui.add_space(8.0);
@@ -303,7 +300,7 @@ fn tab_championship(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
             if rows.is_empty() {
                 ui.add_space(30.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(egui::RichText::new("Campeonato de Base ainda não iniciado nesta temporada.").font(theme::regular(13.0)).color(theme::MUTED));
+                    ui.label(egui::RichText::new(t.text("youth-league-not-started", None)).font(theme::regular(13.0)).color(theme::MUTED));
                 });
                 ui.add_space(30.0);
                 return;
@@ -313,12 +310,21 @@ fn tab_championship(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
                 ui.set_min_height(22.0);
                 ui.label(egui::RichText::new("#").font(theme::bold(12.0)).color(theme::MUTED));
                 ui.add_space(12.0);
-                ui.label(egui::RichText::new("Clube").font(theme::bold(12.0)).color(theme::MUTED));
+                ui.label(egui::RichText::new(t.text("youth-league-column-club", None)).font(theme::bold(12.0)).color(theme::MUTED));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(8.0);
-                    for (name, w) in [("SG", 35.0), ("GC", 35.0), ("GP", 35.0), ("D", 30.0), ("E", 30.0), ("V", 30.0), ("J", 30.0), ("P", 35.0)] {
+                    for (key, w) in [
+                        ("tables-column-difference", 35.0),
+                        ("tables-column-against", 35.0),
+                        ("tables-column-for", 35.0),
+                        ("tables-column-losses", 30.0),
+                        ("tables-column-draws", 30.0),
+                        ("tables-column-wins", 30.0),
+                        ("tables-column-games", 30.0),
+                        ("youth-league-column-points", 35.0),
+                    ] {
                         ui.allocate_ui_with_layout(vec2(w, 20.0), egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                            ui.label(egui::RichText::new(name).font(theme::bold(12.0)).color(theme::MUTED));
+                            ui.label(egui::RichText::new(t.text(key, None)).font(theme::bold(12.0)).color(theme::MUTED));
                         });
                     }
                 });
@@ -375,9 +381,9 @@ fn tab_championship(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
 }
 
 /// Tab 2: Destaques e Garimpo
-fn tab_scouting(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
+fn tab_scouting(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Joias Reveladas e Histórico").font(theme::bold(15.0)).color(Color32::WHITE));
+        ui.label(egui::RichText::new(t.text("youth-scouting-title", None)).font(theme::bold(15.0)).color(Color32::WHITE));
     });
 
     ui.add_space(8.0);
@@ -388,19 +394,25 @@ fn tab_scouting(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
     ui.columns(2, |cols| {
         // Left: Joias
         cols[0].group(|ui| {
-            ui.label(egui::RichText::new("Maiores Promessas (Joias)").font(theme::bold(14.0)).color(GOLD));
+            ui.label(egui::RichText::new(t.text("youth-gems-title", None)).font(theme::bold(14.0)).color(GOLD));
             ui.add_space(6.0);
             if gems.is_empty() {
-                ui.label(egui::RichText::new("Nenhuma joia catalogada ainda.").color(theme::MUTED));
+                ui.label(egui::RichText::new(t.text("youth-gems-empty", None)).color(theme::MUTED));
             } else {
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                     for g in gems.iter().rev() {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(&g.name).font(theme::bold(13.0)).color(Color32::WHITE));
-                            ui.label(egui::RichText::new(format!("({} anos)", g.age_revealed)).color(theme::MUTED));
+                            ui.label(egui::RichText::new(t.text("youth-gems-age", Some(&args([("age", g.age_revealed.to_string())])))).color(theme::MUTED));
                         });
                         let club_name = g.club.as_deref().unwrap_or("-");
-                        ui.label(egui::RichText::new(format!("Clube: {club_name} | Potencial: {}", g.target)).color(theme::MUTED));
+                        ui.label(
+                            egui::RichText::new(t.text(
+                                "youth-gems-detail",
+                                Some(&args([("club", club_name.to_owned()), ("potential", g.target.to_string())])),
+                            ))
+                            .color(theme::MUTED),
+                        );
                         ui.separator();
                     }
                 });
@@ -409,20 +421,38 @@ fn tab_scouting(s: &mut CareerScreen, ui: &mut egui::Ui, _t: &Translator) {
 
         // Right: Histórico de Campeões
         cols[1].group(|ui| {
-            ui.label(egui::RichText::new("Histórico de Campeões Sub-20").font(theme::bold(14.0)).color(GOLD));
+            ui.label(egui::RichText::new(t.text("youth-history-title", None)).font(theme::bold(14.0)).color(GOLD));
             ui.add_space(6.0);
             if history.is_empty() {
-                ui.label(egui::RichText::new("Nenhum histórico registrado.").color(theme::MUTED));
+                ui.label(egui::RichText::new(t.text("youth-history-empty", None)).color(theme::MUTED));
             } else {
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                     for h in &history {
-                        ui.label(egui::RichText::new(format!("Ano {}", h.year)).font(theme::bold(13.0)).color(Color32::WHITE));
-                        ui.label(egui::RichText::new(format!("Campeão: {} | Vice: {}", h.champion, h.runner_up)).color(GOLD));
+                        ui.label(egui::RichText::new(t.text("youth-history-year", Some(&args([("year", h.year.to_string())])))).font(theme::bold(13.0)).color(Color32::WHITE));
+                        ui.label(
+                            egui::RichText::new(t.text(
+                                "youth-history-winners",
+                                Some(&args([("champion", h.champion.clone()), ("runner_up", h.runner_up.clone())])),
+                            ))
+                            .color(GOLD),
+                        );
                         if let Some((nome, clube, gols)) = &h.top_scorer {
-                            ui.label(egui::RichText::new(format!("Artilheiro: {nome} ({clube}, {gols} gols)")).color(theme::MUTED));
+                            ui.label(
+                                egui::RichText::new(t.text(
+                                    "youth-history-top-scorer-line",
+                                    Some(&args([("name", nome.clone()), ("club", clube.clone()), ("goals", gols.to_string())])),
+                                ))
+                                .color(theme::MUTED),
+                            );
                         }
                         if let Some((nome, clube, nota)) = &h.best_player {
-                            ui.label(egui::RichText::new(format!("Craque: {nome} ({clube}, {nota:.2})")).color(theme::MUTED));
+                            ui.label(
+                                egui::RichText::new(t.text(
+                                    "youth-history-best-player-line",
+                                    Some(&args([("name", nome.clone()), ("club", clube.clone()), ("average", format!("{nota:.2}"))])),
+                                ))
+                                .color(theme::MUTED),
+                            );
                         }
                         ui.separator();
                     }

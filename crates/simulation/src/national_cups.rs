@@ -69,11 +69,16 @@ impl Sim<'_> {
         }
         let season = self.world.season();
         if self.world.game.world_cup_season == season {
+            let cup = self.world.game.world_cup.unwrap_or_else(|| {
+                let c = self.national_competition(CompetitionKind::WorldCup, 7, 0);
+                self.world.game.world_cup = Some(c);
+                c
+            });
             if season == 1 {
-                crate::unported!("f.q.ya() of the first season: the World Cup of 32");
+                self.world_cup_32_draw(cup);
+            } else {
+                self.world_cup_draw(cup);
             }
-            let cup = self.world.game.world_cup.expect("the World Cup of the game");
-            self.world_cup_draw(cup);
             self.world.game.world_cup_season += 4;
         }
         if self.world.game.euro_season - 1 == season {

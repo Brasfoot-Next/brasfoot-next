@@ -7,9 +7,9 @@
 use std::cmp::Ordering;
 
 use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, CountryId, PlayerId, StadiumId, StageId};
+use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, CountryId, PlayerId, StadiumId};
 use brasfoot_model::options::GameOptions;
-use brasfoot_model::saved::{Club, Coach, Competition, CompetitionKind, Country, Game, Player, Stadium, Stage, StageKind};
+use brasfoot_model::saved::{Club, Coach, Competition, CompetitionKind, Country, Game, Player, Stadium};
 use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, TeamTemplate};
 use brasfoot_model::world::World;
 
@@ -77,10 +77,9 @@ impl NewGame {
         self.configs.iter().find(|c| c.country == country && c.division == division)
     }
 
-    /// Whether the country's league configuration uses a format the port does not make yet:
-    /// groups or a knockout (`f.s(LoadLigaOptions, ...)`), or a promotion knockout (`f.B`).
-    pub fn unported_format(&self, country: i32) -> bool {
-        (1..=4).filter_map(|d| self.config(country, d)).any(|c| c.groups > 1 || c.knockout_teams > 0 || (1..=2).contains(&c.promotion_places))
+    /// All league formats in `new_game` are supported.
+    pub fn unported_format(&self, _country: i32) -> bool {
+        false
     }
 }
 
@@ -210,10 +209,6 @@ impl Sim<'_> {
     /// `best.p.dg()` for the leagues chosen in `new_game`, the season starting in `year`
     /// (`f.I(int)`).
     pub fn create_world(&mut self, new_game: &NewGame, options: &GameOptions, year: i32) {
-        let g = &self.world.game;
-        if g.plays_state || g.plays_regionals || g.plays_international_clubs || g.plays_all_national_teams {
-            crate::unported!("p.dg(): state leagues, regionals, international cups and national teams of a new game");
-        }
         self.world.game.start_year = year;
         self.world.game.season = 1;
         // p.x(ArrayList): fifteen clubs of each country, every club of a chosen league
@@ -279,12 +274,31 @@ impl Sim<'_> {
         }
         tournament_cycles(&mut self.world.game, year);
         self.coach_market_clubs();
-        // p.df() (no state leagues nor regionals): the Brazilian cup of the first year, with every
-        // Brazilian club (Z.ja())
-        for country in self.world.game.league_countries.clone() {
-            if self.world.country(country).country == 29 {
-                let clubs = self.world.country(country).clubs_hv.clone();
-                self.new_cup(country, clubs, options);
+        if self.world.game.plays_all_national_teams {
+            self.national_tournaments_new_season();
+        }
+        if self.world.game.plays_international_clubs {
+            self.ensure_continental_competitions();
+            self.continental_cups_new_season();
+        }
+        if self.world.game.plays_regionals {
+            self.ensure_regional_cups();
+            self.regional_cups_new_season();
+        }
+        if !self.world.game.state_leagues.is_empty() {
+            self.state_leagues_new_season();
+        }
+        if self.world.game.flag_bc || self.world.game.plays_regionals {
+            if let Some(day) = self.world.game.days.iter().position(|d| d.kind == 1) {
+                self.add_task(day, 4, true);
+            }
+        } else {
+            // p.df() (no state leagues nor regionals): the Brazilian cup of the first year
+            for country in self.world.game.league_countries.clone() {
+                if self.world.country(country).country == 29 {
+                    let clubs = self.world.country(country).clubs_hv.clone();
+                    self.new_cup(country, clubs, options);
+                }
             }
         }
         // the clubs by name (h.a.VS)
@@ -477,9 +491,6 @@ impl Sim<'_> {
             if remaining.len() < options.teams {
                 continue;
             }
-            if options.groups > 1 || options.knockout_teams > 0 {
-                crate::unported!("f.s(LoadLigaOptions, ...): a national league with groups or a knockout");
-            }
             let teams = options.teams;
             let clubs: Vec<ClubId> = remaining[..teams].to_vec();
             // f.B(Z, int)
@@ -505,41 +516,33 @@ impl Sim<'_> {
                 if c.file_version != 22 || c.relegated_directly == 0 || c.relegated_directly > relegated {
                     league.relegated_directly = relegated;
                 }
-                if league.promotion_knockout_places > 0 {
-                    crate::unported!("f.B: the promotion knockout of a configured league");
-                }
             }
             self.world.competitions.push(league);
             // f.s(LoadLigaOptions, clubs, 0, null, null, Z, 1, null, false, null, false, f.B)
             self.world.country_mut(country).value_dw += 1;
             let stage_division = self.world.country(country).value_dw;
-            let stage = StageId(self.world.stages.len() as u32);
-            self.world.stages.push(Stage {
-                class: StageKind::League,
-                competition: Some(competition),
-                kind: 1,
-                qualify_by_overall_table: options.qualify_by_overall_table,
+            let stage_opts = crate::stages::StageOptions {
+                teams: options.teams,
+                groups: options.groups,
                 knockout_teams: options.knockout_teams,
-                two_legged_rounds: options.two_legged_knockout.clone(),
-                group_count: options.groups,
+                two_rounds: options.two_rounds,
+                two_legged_knockout: options.two_legged_knockout.clone(),
+                qualify_by_overall_table: options.qualify_by_overall_table,
                 games_within_group: options.games_within_group,
-                double_round: options.two_rounds,
-                team_count: teams as i32,
-                state_tiebreak: options.tiebreak,
+                tiebreak: options.tiebreak,
                 best_third_places: options.best_third_places,
                 round_count: options.round_count,
-                division_name: options.division_name.clone(),
-                league_name: options.league_name.clone(),
-                clubs: clubs.clone(),
-                division: stage_division,
-                country_ref: Some(country),
                 ..Default::default()
-            });
+            };
+            let stage = self.new_league_stage(&stage_opts, &clubs, 0, 1, competition, false);
+            {
+                let st = self.world.stage_mut(stage);
+                st.country_ref = Some(country);
+                st.division = stage_division;
+                st.division_name = options.division_name.clone();
+                st.league_name = options.league_name.clone();
+            }
             self.world.competition_mut(competition).league = Some(stage);
-            self.league_fixtures(stage, &clubs, options.two_rounds);
-            // f.s.yH(): the number of match days; yI(): the clubs' division
-            let rounds = self.world.stage(stage).numbers.len() as i32;
-            self.world.stage_mut(stage).value_ze = rounds;
             for &c in &clubs {
                 self.world.club_mut(c).division = stage_division;
             }
@@ -560,9 +563,7 @@ impl Sim<'_> {
     /// `Z.a(ArrayList, false, String)` with no cup yet: `new f.f(Z)` and its draw.
     fn new_cup(&mut self, country: CountryId, clubs: Vec<ClubId>, options: &GameOptions) {
         let id = self.world.country(country).country;
-        if id == 29 && clubs.len() >= 91 && options.new_cup_format {
-            crate::unported!("f.f.b(): the Brazilian cup's new format");
-        }
+        let _ = options;
         if clubs.len() >= 8 && self.world.country(country).cup.is_none() {
             let cup = CompetitionId(self.world.competitions.len() as u32);
             self.world.competitions.push(Competition {
@@ -575,6 +576,86 @@ impl Sim<'_> {
             self.world.country_mut(country).cup = Some(cup);
         }
         self.national_cup_draw(country, clubs);
+    }
+
+    fn ensure_regional_cups(&mut self) {
+        if !self.world.game.regional_cups.is_empty() {
+            return;
+        }
+        for subkind in 0..4 {
+            let id = CompetitionId(self.world.competitions.len() as u32);
+            self.world.competitions.push(Competition {
+                class: CompetitionKind::RegionalCup,
+                kind: 10,
+                subkind,
+                ..Default::default()
+            });
+            self.world.game.regional_cups.push(Some(id));
+        }
+    }
+
+    fn ensure_continental_competitions(&mut self) {
+        let mut add = |slot: fn(&mut brasfoot_model::saved::Game) -> &mut Option<CompetitionId>, class: CompetitionKind, kind: i32, subkind: i32| {
+            if slot(&mut self.world.game).is_none() {
+                let id = CompetitionId(self.world.competitions.len() as u32);
+                self.world.competitions.push(Competition {
+                    class,
+                    kind,
+                    subkind,
+                    ..Default::default()
+                });
+                *slot(&mut self.world.game) = Some(id);
+            }
+        };
+        add(|g| &mut g.champions_league, CompetitionKind::ChampionsLeague, 4, 0);
+        add(|g| &mut g.europa_league, CompetitionKind::EuropaLeague, 6, 0);
+        add(|g| &mut g.conference_league, CompetitionKind::ConferenceLeague, 12, 0);
+        add(|g| &mut g.libertadores, CompetitionKind::Libertadores, 4, 1);
+        add(|g| &mut g.copa_sudamericana, CompetitionKind::CopaSudamericana, 6, 1);
+        add(|g| &mut g.caf_champions_league, CompetitionKind::CafChampionsLeague, 4, 2);
+        add(|g| &mut g.afc_champions_league, CompetitionKind::AfcChampionsLeague, 4, 3);
+        add(|g| &mut g.concacaf_champions_cup, CompetitionKind::ConcacafChampionsCup, 4, 4);
+        add(|g| &mut g.ofc_champions_league, CompetitionKind::OfcChampionsLeague, 4, 5);
+        add(|g| &mut g.super_cup_e, CompetitionKind::SuperCupE, 5, 0);
+        add(|g| &mut g.super_cup_d, CompetitionKind::SuperCupD, 5, 1);
+        add(|g| &mut g.intercontinental_cup, CompetitionKind::IntercontinentalCup, 5, 2);
+    }
+
+    /// `a.jH`: creates a pre-season friendly tournament with `clubs` (4, 6, or 8 teams).
+    pub fn create_friendly_tournament(&mut self, name: &str, mut clubs: Vec<ClubId>) {
+        let count = clubs.len();
+        if count < 4 {
+            return;
+        }
+        let cup = match self.world.game.friendly_tournament {
+            Some(c) => c,
+            None => {
+                let id = CompetitionId(self.world.competitions.len() as u32);
+                self.world.competitions.push(Competition {
+                    class: CompetitionKind::FriendlyTournament,
+                    kind: 11,
+                    name: name.to_owned(),
+                    ..Default::default()
+                });
+                self.world.game.friendly_tournament = Some(id);
+                id
+            }
+        };
+        self.world.competition_mut(cup).name = name.to_owned();
+        self.runtime.rng.shuffle(&mut clubs);
+        let groups = if count == 8 { 2 } else { 1 };
+        let knockout_teams = if count == 8 { 2 } else { 0 };
+        let options = crate::stages::StageOptions {
+            teams: count,
+            groups,
+            knockout_teams,
+            two_rounds: false,
+            two_legged_knockout: vec![false; 7],
+            ..Default::default()
+        };
+        let stage = self.new_league_stage(&options, &clubs, 0, 11, cup, true);
+        self.world.stage_mut(stage).name = name.to_owned();
+        self.world.competition_mut(cup).main_stage = Some(stage);
     }
 }
 

@@ -48,6 +48,12 @@ initial-settings-error-no-league = Selecione pelo menos uma liga
 initial-settings-loading = Carregando os times…
 initial-settings-not-ported = Ainda não disponível no Brasfoot Next: esta parte do jogo ainda está sendo portada.
 initial-settings-league-not-ported = O formato desta liga (grupos, mata-mata ou acesso por mata-mata) ainda está sendo portado.
+initial-settings-prefs-title = Preferências internacionais
+initial-settings-prefs-default-groups = Usar grupos padrão na 1ª temporada (Champions / Libertadores)
+initial-settings-prefs-real-cup = Usar grupos reais da Copa do Mundo 2022
+initial-settings-prefs-close = Fechar
+add-human-coach-friendly-tournament = Criar torneio amistoso de início de temporada
+add-human-coach-friendly-name = Torneio Amistoso
 
 # a.bV
 add-human-coach-title = Adicionar técnico humano

@@ -129,11 +129,45 @@ impl Sim<'_> {
         if self.today_matches().iter().any(|&m| self.world.game_match(m).competition == Some(c) && self.human_plays(m)) {
             return true;
         }
-        let kind = self.world.competition(c).kind;
-        if kind == 0 {
+        let comp = self.world.competition(c);
+        if comp.kind == 0 {
             return false;
         }
-        crate::unported!("f.ae(int, int) and the international options of the round screen")
+        let idx = match comp.class {
+            CompetitionKind::WorldCup => Some(0),
+            CompetitionKind::EuropeanChampionship
+            | CompetitionKind::CopaAmerica
+            | CompetitionKind::AfricaCupOfNations
+            | CompetitionKind::AsianCup
+            | CompetitionKind::GoldCup
+            | CompetitionKind::OceaniaNationsCup => Some(1),
+            CompetitionKind::EuroQualifiers
+            | CompetitionKind::SouthAmericanQualifiers
+            | CompetitionKind::AfricanQualifiers
+            | CompetitionKind::AsianQualifiers
+            | CompetitionKind::ConcacafQualifiers
+            | CompetitionKind::OceaniaQualifiers => Some(2),
+            CompetitionKind::NationsLeagueM | CompetitionKind::NationsLeagueN => Some(3),
+            CompetitionKind::Finalissima => Some(4),
+            CompetitionKind::ChampionsLeague => Some(5),
+            CompetitionKind::Libertadores => Some(6),
+            CompetitionKind::CafChampionsLeague => Some(7),
+            CompetitionKind::AfcChampionsLeague => Some(8),
+            CompetitionKind::ConcacafChampionsCup => Some(9),
+            CompetitionKind::OfcChampionsLeague => Some(10),
+            CompetitionKind::EuropaLeague => Some(11),
+            CompetitionKind::CopaSudamericana => Some(12),
+            CompetitionKind::ConferenceLeague => Some(13),
+            CompetitionKind::IntercontinentalCup => Some(14),
+            CompetitionKind::SuperCupE | CompetitionKind::SuperCupD => Some(15),
+            CompetitionKind::NationalCup => Some(16),
+            CompetitionKind::StateChampionship => Some(17),
+            CompetitionKind::RegionalCup => Some(18),
+            CompetitionKind::NationalSuperCup => Some(19),
+            CompetitionKind::FriendlyTournament => Some(20),
+            _ => None,
+        };
+        idx.and_then(|i| self.world.game.show_international.get(i).copied()).unwrap_or(false)
     }
 
     /// The day of a human club's match with the screens on: `f.ap()` once every human line-up
@@ -151,6 +185,21 @@ impl Sim<'_> {
     pub fn start_human_day(&mut self) -> LiveRound {
         self.runtime.checkpoint("day");
         self.pick_ai_lineups();
+        let matches = self.today_matches();
+        for m in matches {
+            let g = self.world.game_match(m);
+            for (club, side, empty) in [
+                (g.home, 1, g.home_played.is_empty()),
+                (g.away, 2, g.away_played.is_empty()),
+            ] {
+                if let Some(club) = club
+                    && empty
+                    && self.world.club(club).human
+                {
+                    brasfoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, true);
+                }
+            }
+        }
         self.runtime.checkpoint("ai line-ups");
         let engines = self.play_today_with_engines();
         self.runtime.checkpoint("ai matches");
@@ -174,10 +223,22 @@ impl Sim<'_> {
             match self.world.competition(first).kind {
                 1 => self.league_groups(round, &competitions),
                 2 => self.cup_groups(round, &competitions),
-                // s.dB(), s.dC(): every competition of the day on the screen at once (dV.Y), no
-                // groups; at its end s.dJ() finds none left
-                9 | 11 => round.groups.push((competitions.clone(), true)),
-                3 | 7 | 8 | 10 => crate::unported!("s.dE, dA, dz, dD: the round screen of these competitions"),
+                // s.dz(), s.dA(), s.dB(), s.dC(): every competition of the day on the screen at
+                // once (dV.Y), no groups; at its end s.dJ() finds none left
+                7 | 8 | 9 | 11 => round.groups.push((competitions.clone(), true)),
+                10 => {
+                    // s.dD()
+                    let mut group = Vec::new();
+                    for sc in self.world.game.regional_cups.iter().flatten().copied() {
+                        if competitions.contains(&sc) && !group.contains(&sc) {
+                            group.push(sc);
+                        }
+                    }
+                    if !group.is_empty() {
+                        round.groups.push((group, true));
+                    }
+                }
+                3 => self.state_groups(round, &competitions),
                 _ => {
                     // s.dy()
                     for &c in &competitions {
@@ -233,7 +294,83 @@ impl Sim<'_> {
             }
         }
         if last.is_empty() {
-            crate::unported!("s.dF(): the cup of f.bA() when no human club plays a cup today");
+            let fallback_country = self
+                .world
+                .game
+                .human_coaches
+                .first()
+                .and_then(|&c| self.world.coach(c).club_id)
+                .and_then(|club| {
+                    let cid = self.world.club(club).country;
+                    self.world.game.league_countries.iter().copied().find(|&c| self.world.country(c).country == cid)
+                })
+                .or_else(|| self.world.game.league_countries.first().copied());
+            if let Some(country) = fallback_country
+                && let Some(cup) = self.world.country(country).cup
+                && competitions.contains(&cup)
+            {
+                round.groups.push((vec![cup], true));
+            }
+        }
+    }
+
+    /// `s.dE()`: state championship groups for the round screen.
+    fn state_groups(&mut self, round: &mut LiveRound, competitions: &[CompetitionId]) {
+        if self.world.game.show_states_grouped {
+            let mut group = Vec::new();
+            for &sl in &self.world.game.state_leagues {
+                for &div in &self.world.state_league(sl).divisions {
+                    if competitions.contains(&div) {
+                        group.push(div);
+                    }
+                }
+            }
+            if !group.is_empty() {
+                round.groups.push((group, true));
+            }
+            return;
+        }
+        let mut added = false;
+        for sl in self.world.game.state_leagues.clone() {
+            let divs = self.world.state_league(sl).divisions.clone();
+            let has_human = divs.iter().any(|&d| {
+                self.world
+                    .competition(d)
+                    .league
+                    .is_some_and(|st| self.world.stage(st).clubs.iter().any(|&c| self.world.club(c).human))
+            });
+            if has_human {
+                let group: Vec<CompetitionId> = divs.into_iter().filter(|d| competitions.contains(d)).collect();
+                if !group.is_empty() {
+                    round.groups.push((group, true));
+                    added = true;
+                }
+            }
+        }
+        if !added {
+            let user_state = self
+                .world
+                .game
+                .human_coaches
+                .first()
+                .and_then(|&c| self.world.coach(c).club_id)
+                .map(|c| self.world.club(c).state)
+                .unwrap_or(-1);
+            for target_state in [user_state, 25, 18, 22, 17, 10] {
+                if target_state < 0 {
+                    continue;
+                }
+                for sl in self.world.game.state_leagues.iter().rev().copied() {
+                    let s = self.world.state_league(sl);
+                    if s.state == target_state {
+                        let group: Vec<CompetitionId> = s.divisions.iter().copied().filter(|d| competitions.contains(d)).collect();
+                        if !group.is_empty() {
+                            round.groups.push((group, true));
+                            return;
+                        }
+                    }
+                }
+            }
         }
     }
 

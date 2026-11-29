@@ -236,7 +236,9 @@ impl Sim<'_> {
             self.knockout_mood(decider, self.world.club(away).coach, away_result);
             self.collect_round_prize(stage, index, winner);
             if (90..=95).contains(&self.world.stage(stage).phase_code) {
-                crate::unported!("f.q.a(at, Z): the World Cup's qualified countries");
+                if let Some(comp) = self.world.stage(stage).competition {
+                    self.qualify_for_world_cup(comp, winner);
+                }
             }
         }
         self.world.stage_mut(stage).rounds[index].winners = winners.clone();
@@ -366,6 +368,21 @@ impl Sim<'_> {
                 let cup = s.competition.expect("the world club cup");
                 let winners = winners.to_vec();
                 self.intercontinental_semi_finals(cup, &winners);
+            }
+            // f.s.yN(): format 90 qualifiers already qualified tie by tie above
+            90 => {}
+            // f.s(1068): 60 seeded + 4 preliminary winners -> 64 clubs in league fixtures
+            1068 => {
+                if let Some(comp) = s.competition
+                    && let Some(league) = self.world.competition(comp).league
+                {
+                    let mut clubs = self.world.stage(league).clubs[..60.min(self.world.stage(league).clubs.len())].to_vec();
+                    clubs.extend_from_slice(winners);
+                    let two_rounds = self.world.stage(league).double_round;
+                    self.league_fixtures(league, &clubs, two_rounds);
+                    let days = self.world.stage(league).numbers.len() as i32;
+                    self.world.stage_mut(league).value_ze = days;
+                }
             }
             _ => crate::unported!(format!("f.G.b(boolean, boolean): the end of format {phase}")),
         }

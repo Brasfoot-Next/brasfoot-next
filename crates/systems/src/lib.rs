@@ -88,6 +88,8 @@ pub struct ModSystems {
     investor_test_request: bool,
     /// `Patrimonio.estruturas != null`: the assets' state was loaded in this run.
     assets_loaded: bool,
+    /// Structured newspaper events queued for the app to localize and append to `world.mods.articles`.
+    pub pending_news: Vec<news::NewsEvent>,
     /// `Patrimonio.ultimoMesIA`
     assets_last_month: i32,
     /// `Patrimonio.lesoesTratadas`: the injury end each player's treatment set, by key.
@@ -112,6 +114,14 @@ pub struct Mod<'a> {
     pub world: &'a mut World,
     pub runtime: &'a mut Runtime,
     pub sys: &'a mut ModSystems,
+}
+
+impl Mod<'_> {
+    pub(crate) fn emit_news(&mut self, event: news::NewsEvent) {
+        if !self.world.game.human_coaches.is_empty() {
+            self.sys.pending_news.push(event);
+        }
+    }
 }
 
 /// The `static final Random SORTE` of a mod class.

@@ -4,8 +4,8 @@
 use eframe::egui::{self, Color32, Id};
 
 /// How long the transitions take, in seconds.
-pub const HOVER: f32 = 0.12;
-pub const SELECT: f32 = 0.18;
+pub const HOVER: f32 = 0.0;
+pub const SELECT: f32 = 0.0;
 pub const DIALOG: f32 = 0.16;
 pub const CONTENT: f32 = 0.22;
 
@@ -15,6 +15,9 @@ pub fn ease_out(t: f32) -> f32 {
 
 /// 0 to 1 towards `on`, eased.
 pub fn toward(ctx: &egui::Context, id: Id, on: bool, seconds: f32) -> f32 {
+    if seconds <= 0.0 {
+        return if on { 1.0 } else { 0.0 };
+    }
     ctx.animate_bool_with_time_and_easing(id, on, seconds, ease_out)
 }
 

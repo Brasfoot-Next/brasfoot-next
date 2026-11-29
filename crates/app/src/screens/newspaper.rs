@@ -1,8 +1,9 @@
 //! The newspaper screen (`bfmod.JornalDialog`, "Gazeta do Brasfoot"): headlines by
 //! section on the left, the article on a sheet of newspaper print on the right.
 
-use brasfoot_i18n::Translator;
-use brasfoot_model::mods::Article;
+use brasfoot_i18n::{Translator, args, labels};
+use brasfoot_model::mods::{Article, Pillar};
+use brasfoot_systems::news::NewsEvent;
 use eframe::egui::{self, Color32, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -40,21 +41,16 @@ const SECTIONS: [&str; 6] = [
     "newspaper-section-world",
 ];
 
-const SECTION_NAMES: [&str; 6] = [
-    "Todas",
-    "Mercado",
-    "Seu clube",
-    "Craques e recordes",
-    "Base",
-    "Mundo",
-];
+fn section_index(t: &Translator, section: &str) -> Option<usize> {
+    SECTIONS.iter().skip(1).position(|key| t.text(key, None) == section).map(|i| i + 1)
+}
 
-fn section_color(section: &str) -> Color32 {
-    match section {
-        "Mercado" => Color32::from_rgb(0x3b, 0x82, 0xf6),
-        "Seu clube" => Color32::from_rgb(0xe8, 0xbe, 0x50),
-        "Craques e recordes" => Color32::from_rgb(0xa7, 0x8b, 0xfa),
-        "Base" => Color32::from_rgb(0x4c, 0xc3, 0x8a),
+fn section_color(t: &Translator, section: &str) -> Color32 {
+    match section_index(t, section) {
+        Some(1) => Color32::from_rgb(0x3b, 0x82, 0xf6),
+        Some(2) => Color32::from_rgb(0xe8, 0xbe, 0x50),
+        Some(3) => Color32::from_rgb(0xa7, 0x8b, 0xfa),
+        Some(4) => Color32::from_rgb(0x4c, 0xc3, 0x8a),
         _ => Color32::from_rgb(0x94, 0xa3, 0xb8),
     }
 }
@@ -105,12 +101,12 @@ fn body(
     ui.add_space(8.0);
 
     let articles: Vec<Article> = s.career.world.mods.articles.clone();
-    let current_filter = SECTION_NAMES[state.selected_section];
+    let current_filter = &names[state.selected_section];
 
     let filtered: Vec<&Article> = articles
         .iter()
         .rev()
-        .filter(|a| state.selected_section == 0 || a.section == current_filter)
+        .filter(|a| state.selected_section == 0 || &a.section == current_filter)
         .collect();
 
     if state.selected_article_id.is_none() && !filtered.is_empty() {
@@ -140,7 +136,7 @@ fn body(
 
                     for a in &filtered {
                         let selected = state.selected_article_id == Some(a.id);
-                        let col = section_color(&a.section);
+                        let col = section_color(t, &a.section);
                         let bg = if selected {
                             theme::PANEL_HIGH
                         } else {
@@ -198,7 +194,7 @@ fn body(
                 .show(ui, |ui| {
                     if let Some(id) = state.selected_article_id {
                         if let Some(a) = filtered.iter().find(|art| art.id == id) {
-                            render_article(ui, a);
+                            render_article(ui, t, a);
                         } else {
                             ui.label(egui::RichText::new(t.text("newspaper-no-selection", None)).color(INK_MUTED));
                         }
@@ -210,8 +206,8 @@ fn body(
     });
 }
 
-fn render_article(ui: &mut egui::Ui, a: &Article) {
-    let col = section_color(&a.section);
+fn render_article(ui: &mut egui::Ui, t: &Translator, a: &Article) {
+    let col = section_color(t, &a.section);
 
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(&a.section).font(theme::bold(12.0)).color(col));
@@ -261,5 +257,161 @@ fn render_article(ui: &mut egui::Ui, a: &Article) {
             }
         }
         ui.add_space(8.0);
+    }
+}
+
+/// Drains `ModSystems::pending_news` and appends localized `Article`s to `world.mods.articles`.
+pub fn drain_news(s: &mut CareerScreen, t: &Translator) {
+    if s.career.systems.pending_news.is_empty() {
+        return;
+    }
+    let events: Vec<NewsEvent> = s.career.systems.pending_news.drain(..).collect();
+    let date = {
+        let f = s.career.runtime.clock.fields(s.career.world.today_millis());
+        format!("{:02}/{:02}/{}", f.day, f.month + 1, f.year)
+    };
+    let sec_club = t.text("newspaper-section-your-club", None);
+    let sec_market = t.text("newspaper-section-market", None);
+    let sec_youth = t.text("newspaper-section-youth", None);
+    let sec_world = t.text("newspaper-section-world", None);
+    let pillar_name = |p: Pillar| -> String { labels::pillar(t, p) };
+
+    for ev in events {
+        let (section, title, body) = match ev {
+            NewsEvent::StaffHired { club, name, role, profile, level, wage } => {
+                let name = brasfoot_model::brands::staff(name);
+                (
+                    sec_club.clone(),
+                    t.text("news-staff-hired-title", Some(&args([("club", club), ("name", name.clone())]))),
+                    t.text(
+                        "news-staff-hired-body",
+                        Some(&args([
+                            ("name", name),
+                            ("role", t.text(labels::staff_role_key(role), None)),
+                            ("profile", labels::staff_profile(t, profile).to_lowercase()),
+                            ("level", level.to_string()),
+                            ("wage", crate::format::money(t, wage)),
+                        ])),
+                    ),
+                )
+            }
+            NewsEvent::OwnerArrived { club, owner, injection } => (
+                sec_world.clone(),
+                t.text("news-owner-arrived-title", Some(&args([("club", club.clone())]))),
+                t.text(
+                    "news-owner-arrived-body",
+                    Some(&args([("club", club), ("owner", brasfoot_model::brands::owner(owner)), ("injection", crate::format::mi(t, injection))])),
+                ),
+            ),
+            NewsEvent::OwnerLeft { club } => (
+                sec_world.clone(),
+                t.text("news-owner-left-title", Some(&args([("club", club.clone())]))),
+                t.text("news-owner-left-body", Some(&args([("club", club)]))),
+            ),
+            NewsEvent::FacilityInaugurated { club, pillar, level, cost } => {
+                let facility = pillar_name(pillar);
+                (
+                    sec_world.clone(),
+                    t.text("news-facility-title", Some(&args([("club", club.clone()), ("facility", facility.clone()), ("level", level.to_string())]))),
+                    t.text(
+                        "news-facility-body",
+                        Some(&args([
+                            ("club", club),
+                            ("facility", facility),
+                            ("level", level.to_string()),
+                            ("cost", crate::format::mi(t, cost)),
+                        ])),
+                    ),
+                )
+            }
+            NewsEvent::SatelliteFacilityUpgraded { parent, satellite, pillar, level } => {
+                let facility = pillar_name(pillar);
+                (
+                    sec_club.clone(),
+                    t.text("news-satellite-facility-title", Some(&args([("parent", parent.clone()), ("facility", facility.clone()), ("satellite", satellite.clone())]))),
+                    t.text(
+                        "news-satellite-facility-body",
+                        Some(&args([("parent", parent), ("satellite", satellite), ("facility", facility), ("level", level.to_string())])),
+                    ),
+                )
+            }
+            NewsEvent::MarketingCampaign { club, kind, cost } => {
+                let key = match kind {
+                    1 => "news-campaign-title-1",
+                    2 => "news-campaign-title-2",
+                    _ => "news-campaign-title-3",
+                };
+                (
+                    sec_club.clone(),
+                    t.text(key, Some(&args([("club", club.clone())]))),
+                    t.text("news-campaign-body", Some(&args([("club", club), ("cost", crate::format::mi(t, cost))]))),
+                )
+            }
+            NewsEvent::AcademyTrials { club, count } => (
+                sec_youth.clone(),
+                t.text("news-academy-trials-title", Some(&args([("count", count.to_string())]))),
+                t.text("news-academy-trials-body", Some(&args([("club", club), ("count", count.to_string())]))),
+            ),
+            NewsEvent::StadiumExpanded { club, capacity } => (
+                sec_world.clone(),
+                t.text("news-stadium-expanded-title", Some(&args([("club", club.clone()), ("capacity", crate::format::thousands(t, capacity as i64))]))),
+                t.text("news-stadium-expanded-body", Some(&args([("club", club), ("capacity", crate::format::thousands(t, capacity as i64))]))),
+            ),
+            NewsEvent::LoanWindowSummary { count } => (
+                sec_market.clone(),
+                t.text("news-loan-window-title", None),
+                t.text("news-loan-window-body", Some(&args([("count", count.to_string())]))),
+            ),
+            NewsEvent::LoanFine { player, owner, club, fine } => (
+                sec_market.clone(),
+                t.text("news-loan-fine-title", None),
+                t.text(
+                    "news-loan-fine-body",
+                    Some(&args([("player", player), ("owner", owner), ("club", club), ("fine", crate::format::mi(t, fine))])),
+                ),
+            ),
+            NewsEvent::SuperMundialRenamed => (
+                sec_world.clone(),
+                t.text("news-sm-renamed-title", None),
+                t.text("news-sm-renamed-body", None),
+            ),
+            NewsEvent::SuperMundialHost { country, city, edition } => (
+                sec_world.clone(),
+                t.text("news-sm-host-title", Some(&args([("country", labels::country(t, country)), ("edition", edition.to_string())]))),
+                t.text("news-sm-host-body", Some(&args([("country", labels::country(t, country)), ("city", city), ("edition", edition.to_string())]))),
+            ),
+            NewsEvent::SuperMundialQualified { edition, count } => (
+                sec_world.clone(),
+                t.text("news-sm-qualified-title", Some(&args([("edition", edition.to_string()), ("count", count.to_string())]))),
+                t.text("news-sm-qualified-body", Some(&args([("edition", edition.to_string())]))),
+            ),
+            NewsEvent::SuperMundialDraw { edition } => (
+                sec_world.clone(),
+                t.text("news-sm-draw-title", Some(&args([("edition", edition.to_string())]))),
+                t.text("news-sm-draw-body", Some(&args([("edition", edition.to_string())]))),
+            ),
+            NewsEvent::SuperMundialPayout { club, amount } => (
+                sec_club.clone(),
+                t.text("news-sm-payout-title", Some(&args([("club", club.clone()), ("amount", crate::format::mi(t, amount))]))),
+                t.text("news-sm-payout-body", Some(&args([("club", club), ("amount", crate::format::money(t, amount))]))),
+            ),
+            NewsEvent::SuperMundialChampion { edition, champion, runner_up } => (
+                sec_world.clone(),
+                t.text("news-sm-champion-title", Some(&args([("edition", edition.to_string()), ("champion", champion.clone())]))),
+                t.text("news-sm-champion-body", Some(&args([("edition", edition.to_string()), ("champion", champion), ("runner_up", runner_up)]))),
+            ),
+        };
+        let id = s.career.world.mods.articles.last().map(|a| a.id + 1).unwrap_or(1);
+        s.career.world.mods.articles.push(Article {
+            id,
+            date: date.clone(),
+            section,
+            title,
+            body,
+            read: false,
+        });
+        if s.career.world.mods.articles.len() > 800 {
+            s.career.world.mods.articles.remove(0);
+        }
     }
 }

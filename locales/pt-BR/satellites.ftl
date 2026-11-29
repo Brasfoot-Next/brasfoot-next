@@ -33,6 +33,7 @@ satellite-event-ai-partnership = Parceria IA
 satellite-event-ai-loan = Empréstimo IA
 satellite-event-ai-promotion = Promoção à Matriz
 satellite-event-ai-cession = Cessão IA
+satellite-event-player-sale = Venda de Atleta
 
 credit-stage-normal = Normal
 credit-stage-normal-description = Clube em dia com suas obrigações.
@@ -266,6 +267,7 @@ satellites-detail-ai-loan-age = { $player } ({ $age }a) emprestado ao satélite
 satellites-detail-ai-loan = { $player } emprestado ao satélite
 satellites-detail-ai-promotion = { $player } (F{ $strength }) puxado pela matriz por { $price }
 satellites-detail-ai-cession = { $player } cedido ao satélite (R$ 0)
+satellites-detail-player-sale = { $player } (F{ $strength }) vendido ao { $buyer } por { $price }
 satellites-assets-header = INSTALAÇÕES E PATRIMÔNIO DO SATÉLITE
 satellites-assets-subtitle = { $club }  ·  Caixa da Matriz ({ $parent }): { $cash }
 satellites-assets-intro = Financie a modernização da infraestrutura do satélite diretamente com os recursos da matriz.

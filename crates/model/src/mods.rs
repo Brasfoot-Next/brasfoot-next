@@ -453,6 +453,7 @@ pub enum SatelliteEvent {
     AiLoan { player: String, age: Option<i32> },
     AiPromotion { player: String, strength: i32, cost: i64 },
     AiCession { player: String },
+    PlayerSale { player: String, strength: i32, buyer: String, price: i64 },
 }
 
 /// One line of the networks' history: year, the clubs' names (data) and the event.

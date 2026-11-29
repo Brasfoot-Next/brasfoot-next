@@ -89,15 +89,15 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui:
 }
 
 fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let Some(human_club) = s.career.human_club() else {
+    let today_waiting = s.career.human_waiting().is_some();
+    let Some((human_club, next_match)) = s.career.human_waiting().or_else(|| {
+        let club = s.career.human_club()?;
+        Some((club, view::next_match(&s.career.world, club)?))
+    }) else {
         *open = false;
         return;
     };
-    let Some(next_match) = view::next_match(&s.career.world, human_club) else {
-        *open = false;
-        return;
-    };
-    if opt_state.as_ref().is_none_or(|st| st.lineup.club != human_club) {
+    if opt_state.as_ref().is_none_or(|st| st.lineup.club != human_club || st.lineup.game_match != next_match) {
         *opt_state = Some(LineupState::new(&mut s.career.world, human_club, next_match));
     }
     let Some(state) = opt_state.as_mut() else { return };
@@ -168,14 +168,22 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
         match state.lineup.confirm(&mut s.career.world) {
             Ok(()) => {
                 state.error = None;
-                *open = false;
-                match s.career.start_live_round() {
-                    Ok(lr) => {
-                        s.round_state = Some(crate::screens::round::RoundState::new(lr));
-                        s.round_open = true;
+                if !today_waiting {
+                    *open = false;
+                    *opt_state = None;
+                } else if s.career.human_waiting().is_some() {
+                    *opt_state = None;
+                } else {
+                    *open = false;
+                    *opt_state = None;
+                    match s.career.start_live_round() {
+                        Ok(lr) => {
+                            s.round_state = Some(crate::screens::round::RoundState::new(lr));
+                            s.round_open = true;
+                        }
+                        Err(CareerError::NotPortedYet(what)) => s.status = Some((what, theme::WARN)),
+                        Err(CareerError::Read(e)) => s.status = Some((e, theme::BAD)),
                     }
-                    Err(CareerError::NotPortedYet(what)) => s.status = Some((what, theme::WARN)),
-                    Err(CareerError::Read(e)) => s.status = Some((e, theme::BAD)),
                 }
             }
             Err(_) => state.error = Some(t.text("lineup-error-eleven", None)),

@@ -57,7 +57,7 @@ impl FileTree for DirTree {
 }
 
 /// Files held in memory.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MemTree {
     files: BTreeMap<String, Vec<u8>>,
 }
@@ -65,6 +65,22 @@ pub struct MemTree {
 impl MemTree {
     pub fn insert(&mut self, path: impl Into<String>, bytes: Vec<u8>) {
         self.files.insert(path.into(), bytes);
+    }
+
+    pub fn remove(&mut self, path: &str) -> Option<Vec<u8>> {
+        self.files.remove(path)
+    }
+
+    pub fn remove_prefix(&mut self, prefix: &str) {
+        self.files.retain(|k, _| !k.starts_with(prefix));
+    }
+
+    pub fn contains(&self, path: &str) -> bool {
+        self.files.contains_key(path)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
     }
 
     /// The files of a zip. A GitHub archive puts everything inside one folder

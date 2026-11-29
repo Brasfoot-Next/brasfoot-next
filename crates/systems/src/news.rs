@@ -5,8 +5,30 @@
 use std::collections::{HashMap, HashSet};
 
 use brasfoot_model::ids::PlayerId;
-use brasfoot_model::mods::Gem;
+use brasfoot_model::mods::{Gem, Pillar, StaffRole};
 use brasfoot_model::rng::java_round;
+
+/// Structured newspaper events emitted by the mod systems (`Jornal.noticia`);
+/// the app formats them through Fluent into `world.mods.articles`.
+#[derive(Clone, Debug)]
+pub enum NewsEvent {
+    StaffHired { club: String, name: (u16, u16), role: StaffRole, profile: u16, level: i32, wage: i64 },
+    OwnerArrived { club: String, owner: (u16, u16), injection: i64 },
+    OwnerLeft { club: String },
+    FacilityInaugurated { club: String, pillar: Pillar, level: i32, cost: i64 },
+    SatelliteFacilityUpgraded { parent: String, satellite: String, pillar: Pillar, level: i32 },
+    MarketingCampaign { club: String, kind: i32, cost: i64 },
+    AcademyTrials { club: String, count: usize },
+    StadiumExpanded { club: String, capacity: i32 },
+    LoanWindowSummary { count: usize },
+    LoanFine { player: String, owner: String, club: String, fine: i64 },
+    SuperMundialRenamed,
+    SuperMundialHost { country: i32, city: String, edition: i32 },
+    SuperMundialQualified { edition: i32, count: usize },
+    SuperMundialDraw { edition: i32 },
+    SuperMundialPayout { club: String, amount: i64 },
+    SuperMundialChampion { edition: i32, champion: String, runner_up: String },
+}
 
 use crate::Mod;
 use crate::awards::season::player_key;

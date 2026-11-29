@@ -21,7 +21,7 @@ impl Sim<'_> {
 
     /// `f.q.a(at, Z)`: the country goes to the World Cup (`YM`), division 1 in its record of the
     /// qualifier (`ah.e(at, int)`).
-    fn qualify_for_world_cup(&mut self, qualifier: CompetitionId, team: ClubId) {
+    pub(crate) fn qualify_for_world_cup(&mut self, qualifier: CompetitionId, team: ClubId) {
         let id = self.world.club(team).country;
         let country = self.any_country(id).expect("a country of the game");
         let cup = self.world.game.world_cup.expect("the World Cup of the game");
@@ -288,10 +288,11 @@ impl Sim<'_> {
             club(g.african_qualifiers, |c| c.club_afw),
             club(g.oceania_qualifiers, |c| c.club_agf),
         ];
-        let Some(teams) = teams.into_iter().collect::<Option<Vec<ClubId>>>() else {
-            crate::unported!("f.j.ax(ArrayList) with a confederation's playoff place missing");
-        };
-        let options = StageOptions { teams: 6, two_rounds: false, ..Default::default() };
+        let teams: Vec<ClubId> = teams.into_iter().flatten().collect();
+        if teams.is_empty() {
+            return;
+        }
+        let options = StageOptions { teams: teams.len(), two_rounds: false, ..Default::default() };
         let kind = self.world.competition(q).kind;
         let stage = self.new_league_stage(&options, &teams, 0, kind, q, true);
         self.world.stage_mut(stage).format_code = 7701;
@@ -305,6 +306,107 @@ impl Sim<'_> {
         for &t in &table[..2] {
             self.qualify_for_world_cup(q, t);
         }
+    }
+
+    /// `f.q.ya()` when `H() == 1`: the 32-team World Cup of the first season.
+    pub(crate) fn world_cup_32_draw(&mut self, cup: CompetitionId) {
+        self.world.competition_mut(cup).edition_counter += 1;
+        let host = self.world_cup_host(0);
+        self.world.competition_mut(cup).host = host;
+        let mut qualified: Vec<CountryId> = Vec::new();
+        if self.world.game.use_real_cup_groups {
+            const REAL_32: [i32; 32] = [
+                39, 60, 169, 85, 97, 98, 68, 145, 11, 9, 131, 152, 72, 14, 54, 190, 65, 51, 3, 107, 21, 38, 129, 52, 29, 171, 180, 36, 154, 75, 195, 49,
+            ];
+            for id in REAL_32 {
+                if let Some(c) = self.world.game.countries.iter().copied().find(|&c| self.world.country(c).country == id) {
+                    qualified.push(c);
+                }
+            }
+        } else {
+            let mut quotas = [13usize, 4, 5, 4, 3, 0];
+            if let Some(h) = host {
+                if brasfoot_model::countries::confederation(self.world.country(h).country) == 3 {
+                    qualified.push(h);
+                } else {
+                    quotas[3] += 1;
+                }
+            } else {
+                quotas[3] += 1;
+            }
+            let extra = std::mem::take(&mut self.world.competition_mut(cup).list_ym);
+            for c in extra {
+                if !qualified.contains(&c) {
+                    qualified.push(c);
+                }
+            }
+            if self.runtime.rng.fresh_int(100) + 1 <= 70 {
+                quotas[4] += 1;
+            } else {
+                quotas[5] += 1;
+            }
+            for (conf, &need) in quotas.iter().enumerate() {
+                if need == 0 {
+                    continue;
+                }
+                let mut pool: Vec<CountryId> = self
+                    .world
+                    .game
+                    .countries
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let co = self.world.country(c);
+                        brasfoot_model::countries::confederation(co.country) == conf as i32 && !qualified.contains(&c)
+                    })
+                    .collect();
+                pool.sort_by(|&a, &b| self.world.country(b).level.cmp(&self.world.country(a).level));
+                for c in pool.into_iter().take(need) {
+                    qualified.push(c);
+                }
+            }
+            if qualified.len() < 32 {
+                let mut pool: Vec<CountryId> = self
+                    .world
+                    .game
+                    .countries
+                    .iter()
+                    .copied()
+                    .filter(|c| !qualified.contains(c))
+                    .collect();
+                pool.sort_by(|&a, &b| self.world.country(b).level.cmp(&self.world.country(a).level));
+                for c in pool.into_iter().take(32 - qualified.len()) {
+                    qualified.push(c);
+                }
+            }
+        }
+        if qualified.len() < 32 {
+            return;
+        }
+        qualified.truncate(32);
+        let mut teams = Vec::with_capacity(32);
+        for &country in &qualified {
+            teams.push(self.national_team(country));
+            self.call_up(country, true);
+        }
+        if !self.world.game.use_real_cup_groups {
+            let mut pots: Vec<Vec<ClubId>> = (0..4).map(|p| teams[p * 8..(p + 1) * 8].to_vec()).collect();
+            for pot in pots.iter_mut() {
+                self.runtime.rng.shuffle(pot);
+            }
+            let mut drawn = Vec::with_capacity(32);
+            for i in 0..8 {
+                for pot in &pots {
+                    drawn.push(pot[i]);
+                }
+            }
+            teams = drawn;
+        }
+        let options = StageOptions { teams: 32, groups: 8, two_rounds: false, knockout_teams: 2, two_legged_knockout: vec![false; 7], ..Default::default() };
+        let stage = self.new_league_stage(&options, &teams, 0, 7, cup, true);
+        self.world.stage_mut(stage).format_code = 7700;
+        self.world.stage_mut(stage).name = self.world.competition(cup).name.clone();
+        self.world.competition_mut(cup).main_stage = Some(stage);
     }
 
     /// `f.k.Bj()`: Concacaf: its 35 countries by level: the best five wait for the final stage;

@@ -134,7 +134,9 @@ impl PatchesScreen {
                 Some(list) => {
                     let count = list.sources.len();
                     for (i, source) in list.sources.iter().enumerate() {
-                        self.source_card(ui, t, library, source, i, count);
+                        if self.source_card(ui, t, library, source, i, count) {
+                            navigation = Navigation::Editor;
+                        }
                         ui.add_space(8.0);
                     }
                 }
@@ -153,7 +155,8 @@ impl PatchesScreen {
         navigation
     }
 
-    fn source_card(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library, source: &Source, index: usize, count: usize) {
+    fn source_card(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library, source: &Source, index: usize, count: usize) -> bool {
+        let mut open_editor = false;
         let location = &source.location;
         menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -166,6 +169,8 @@ impl PatchesScreen {
                 ui.label(RichText::new(name).font(theme::bold(15.0)));
                 if location.is_official() {
                     tag(ui, &t.text("patches-official", None), theme::ACCENT);
+                } else if location.is_local() {
+                    tag(ui, &t.text("patches-local", None), theme::GOOD);
                 }
                 if let Some(installed) = &source.installed {
                     let kind = if installed.manifest.kind == SourceKind::Base { "patches-kind-base" } else { "patches-kind-patch" };
@@ -192,16 +197,29 @@ impl PatchesScreen {
                 ui.label(RichText::new(description).font(theme::regular(13.0)));
             }
             ui.add_space(6.0);
-            self.source_state(ui, t, library, source);
+            if self.source_state(ui, t, library, source) {
+                open_editor = true;
+            }
         });
+        open_editor
     }
 
     /// The download running, its error, or whether the source is up to date.
-    fn source_state(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library, source: &Source) {
+    fn source_state(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library, source: &Source) -> bool {
         let location = &source.location;
         if matches!(location, Location::Folder { .. }) {
             muted(ui, t.text("patches-folder-live", None));
-            return;
+            return false;
+        }
+        if location.is_local() {
+            let mut open = false;
+            ui.horizontal(|ui| {
+                muted(ui, t.text("patches-local-live", None));
+                if controls::button(ui, &t.text("patches-open-editor", None), controls::Kind::Secondary, true).clicked() {
+                    open = true;
+                }
+            });
+            return open;
         }
         let job = library.job(location);
         let result = job.as_ref().and_then(|j| j.result.lock().ok().and_then(|r| r.clone()));
@@ -221,7 +239,7 @@ impl PatchesScreen {
                     });
                 }
             }
-            return;
+            return false;
         }
         ui.horizontal(|ui| {
             if let Some(Err(e)) = &result {
@@ -263,6 +281,7 @@ impl PatchesScreen {
                 }
             }
         });
+        false
     }
 
     fn add_panel(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library) {

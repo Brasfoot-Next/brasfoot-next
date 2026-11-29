@@ -143,6 +143,12 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
             if let Some(coach) = club.coach {
                 ui.label(egui::RichText::new(&world.coach(coach).name).font(theme::regular(12.0)).color(theme::MUTED));
             }
+            if let Some(mine) = s.career.human_club().filter(|&mine| s.club != mine)
+                && super::controls::compact_button(ui, &format!("← {}", t.text("home-back-to-my-club", None)), super::controls::Kind::Secondary, true).clicked()
+            {
+                s.club = mine;
+                s.selected_player = None;
+            }
         });
     });
     ui.add_space(10.0);
@@ -173,11 +179,12 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     ui.add_space(8.0);
     if let Some(coach) = club.coach {
         let c = world.coach(coach);
+        let fan_tip = fan_tooltip(t, world, &s.career.systems.config);
         ui.columns(2, |cols| {
             cols[0].label(egui::RichText::new(t.text("home-board-confidence", None)).font(theme::bold(11.0)).color(text));
             widgets::club_bar(&mut cols[0], c.board_confidence, theme::ACCENT);
             cols[1].label(egui::RichText::new(t.text("home-fan-confidence", None)).font(theme::bold(11.0)).color(text));
-            widgets::club_bar(&mut cols[1], c.fan_support, theme::ACCENT);
+            widgets::club_bar(&mut cols[1], c.fan_support, theme::ACCENT).on_hover_text(fan_tip);
         });
     }
     if open_messages {
@@ -554,15 +561,8 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
                 match *key {
                     "squad-column-name" => {
                         let mut tx = cell.left() + 4.0;
-                        let star = if x.world_class {
-                            Some("aicons/estrelared.png")
-                        } else if x.star {
-                            Some("aicons/estrela.png")
-                        } else {
-                            None
-                        };
-                        if let Some(icon) = star.and_then(|i| files.jar_image(&ctx, i)) {
-                            egui::Image::new(icon).paint_at(ui, egui::Rect::from_min_size(egui::pos2(tx, cell.center().y - 8.0), egui::vec2(16.0, 16.0)));
+                        if x.star || x.world_class {
+                            widgets::paint_star(ui, files, egui::Rect::from_min_size(egui::pos2(tx, cell.center().y - 8.0), egui::vec2(16.0, 16.0)), x.star, x.world_class);
                             tx += 17.0;
                         }
                         let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
@@ -591,4 +591,25 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     if let Some((p, a)) = action {
         player_actions::apply(s, p, a);
     }
+}
+
+/// `Torcida.dica()`: tooltip for the fan confidence bar on the main screen.
+fn fan_tooltip(t: &Translator, world: &brasfoot_model::world::World, config: &brasfoot_systems::config::ModConfig) -> String {
+    let conf = brasfoot_systems::fans::confidence(world);
+    let members = format::mi(t, brasfoot_systems::fans::monthly_members(world, config));
+    let mut lines = vec![
+        t.text("fans-tooltip-header", Some(&args([("value", conf.to_string())]))),
+        t.text("fans-tooltip-members", Some(&args([("amount", members)]))),
+    ];
+    let reasons = &world.mods.fans.reasons;
+    if !reasons.is_empty() {
+        lines.push(String::new());
+        lines.push(t.text("fans-tooltip-recent", None));
+        for r in reasons.iter().rev().take(6) {
+            let effect = if r.change > 0 { format!("+{}", r.change) } else { r.change.to_string() };
+            let why = brasfoot_i18n::labels::fan_event(t, &r.why);
+            lines.push(t.text("fans-tooltip-reason-line", Some(&args([("effect", effect), ("why", why)]))));
+        }
+    }
+    lines.join("\n")
 }

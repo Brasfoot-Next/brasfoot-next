@@ -1179,6 +1179,9 @@ fn event_detail(t: &Translator, e: &SatelliteEvent) -> String {
             t.text("satellites-detail-ai-promotion", Some(&args([("player", player.clone()), ("strength", strength.to_string()), ("price", free(*cost, "satellites-detail-free"))])))
         }
         SatelliteEvent::AiCession { player } => t.text("satellites-detail-ai-cession", Some(&args([("player", player.clone())]))),
+        SatelliteEvent::PlayerSale { player, strength, buyer, price } => {
+            t.text("satellites-detail-player-sale", Some(&args([("player", player.clone()), ("strength", strength.to_string()), ("buyer", buyer.clone()), ("price", m(*price))])))
+        }
     }
 }
 

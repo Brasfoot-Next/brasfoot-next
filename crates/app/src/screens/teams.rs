@@ -252,14 +252,9 @@ fn player_card(
             flag(ui, files, p.country, 14.0);
             let pos = widgets::position_short(t, p.position);
             ui.label(egui::RichText::new(format!("{} - {pos}", p.name)).font(theme::bold(12.0)));
-            if p.world_class {
-                if let Some(uri) = files.jar_image(ui.ctx(), "aicons/estrelared.png") {
-                    ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(12.0, 12.0)));
-                }
-            } else if p.star {
-                if let Some(uri) = files.jar_image(ui.ctx(), "aicons/estrela.png") {
-                    ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(12.0, 12.0)));
-                }
+            if p.star || p.world_class {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                widgets::paint_star(ui, files, rect, p.star, p.world_class);
             }
         });
         ui.add_space(4.0);
@@ -643,16 +638,9 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             let name_color = if pl.listed_for_sale { theme::TEXT_BLUE } else { theme::TEXT };
             let name = widgets::fit_text(&painter, &pl.name, theme::regular(11.0), w_name - 8.0);
             painter.text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, theme::regular(11.0), name_color);
-            if pl.world_class {
-                if let Some(uri) = files.jar_image(&ctx, "aicons/estrelared.png") {
-                    let star_rect = egui::Rect::from_center_size(egui::pos2(cell.right() - 8.0, cell.center().y), egui::vec2(10.0, 10.0));
-                    egui::Image::new(uri).paint_at(ui, star_rect);
-                }
-            } else if pl.star {
-                if let Some(uri) = files.jar_image(&ctx, "aicons/estrela.png") {
-                    let star_rect = egui::Rect::from_center_size(egui::pos2(cell.right() - 8.0, cell.center().y), egui::vec2(10.0, 10.0));
-                    egui::Image::new(uri).paint_at(ui, star_rect);
-                }
+            if pl.star || pl.world_class {
+                let star_rect = egui::Rect::from_center_size(egui::pos2(cell.right() - 8.0, cell.center().y), egui::vec2(10.0, 10.0));
+                widgets::paint_star(ui, files, star_rect, pl.star, pl.world_class);
             }
             cur_x += w_name;
 

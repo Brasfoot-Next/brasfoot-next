@@ -57,6 +57,7 @@ pub struct CareerScreen {
     pub club_history: Option<ClubId>,
     pub loans: Option<ClubId>,
     pub sell: Option<player_actions::SellState>,
+    pub numbers: Option<player_actions::NumberState>,
     pub messages_state: messages::MessagesState,
     pub coaches_open: bool,
     pub coach_changes_open: bool,
@@ -136,6 +137,7 @@ impl CareerScreen {
             club_history: None,
             loans: None,
             sell: None,
+            numbers: None,
             messages_state: Default::default(),
             coaches_open: false,
             coach_changes_open: false,
@@ -185,6 +187,7 @@ impl CareerScreen {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::OUTER).inner_margin(egui::Margin { left: side, right: side, top: 0, bottom: 8 })).show(ui, |ui| {
             home::show(self, ui, t, files);
         });
+        newspaper::drain_news(self, t);
         let ctx = ui.ctx().clone();
         // the dialogs are drawn while they fade out too
         let mut open = self.tables_open;
@@ -200,7 +203,7 @@ impl CareerScreen {
         if open {
             let mut state = self.lineup_state.take();
             lineup::window(self, &mut state, &ctx, t, files, &mut open);
-            self.lineup_state = state;
+            self.lineup_state = if open { state } else { None };
             self.lineup_open = open;
         }
         let mut open = self.round_open;
@@ -273,6 +276,13 @@ impl CareerScreen {
             player_actions::sell_window(self, &mut state, &ctx, t, files, &mut open);
             if open {
                 self.sell = Some(state);
+            }
+        }
+        if let Some(mut state) = self.numbers.take() {
+            let mut open = true;
+            player_actions::number_window(self, &mut state, &ctx, t, files, &mut open);
+            if open {
+                self.numbers = Some(state);
             }
         }
         if let Some(mut state) = self.team_of_round.take() {
@@ -676,7 +686,8 @@ impl CareerScreen {
     /// The day's button: `Escalar Time` for the player's club, or a day of the AI's world.
     pub fn play_button(&mut self, ui: &mut egui::Ui, t: &Translator, _files: &GameFiles) {
         let human = self.career.human_club().is_some();
-        let key = if human { "home-pick-team" } else { "toolbar-advance" };
+        let waiting = self.career.human_waiting().is_some();
+        let key = if waiting { "home-pick-team" } else { "toolbar-advance" };
         let width = ui.available_width();
         let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 36.0), egui::Sense::click());
         let enabled = self.career.can_advance() || human;
@@ -696,7 +707,8 @@ impl CareerScreen {
         ui.painter().galley(egui::pos2(start + icon + 6.0, rect.center().y - galley.size().y / 2.0), galley, theme::TEXT);
         let response = if enabled { response } else { response.on_hover_text(t.text("advance-human-not-ported", None)) };
         if enabled && response.clicked() {
-            if human {
+            if waiting {
+                self.lineup_state = None;
                 self.lineup_open = true;
             } else {
                 self.status = match self.career.advance() {

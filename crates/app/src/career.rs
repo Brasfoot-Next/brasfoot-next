@@ -70,9 +70,10 @@ impl Career {
         {
             let bytes = std::fs::read(s22).map_err(|e| CareerError::Read(e.to_string()))?;
             // a save the importer does not understand yet must not take the app down
-            let world = catch_unwind(AssertUnwindSafe(|| brasfoot_persistence::import::import_s22(bytes)))
+            let mut world = catch_unwind(AssertUnwindSafe(|| brasfoot_persistence::import::import_s22(bytes)))
                 .map_err(|panic| CareerError::Read(panic.downcast_ref::<String>().cloned().unwrap_or_default()))?
                 .map_err(|e| CareerError::Read(format!("{e:?}")))?;
+            brasfoot_persistence::import::import_mods(s22, &mut world);
             let path = data_dir().join("saves").join(format!("{}.bfn", file_stem(s22)));
             let mut career = Career::new(world, path, files);
             career.save(Some(s22)).map_err(CareerError::Read)?;
@@ -82,12 +83,32 @@ impl Career {
 
     pub fn open(bfn: &Path, files: &GameFiles) -> Result<Self, CareerError> {
         #[cfg(not(target_arch = "wasm32"))]
-        let (_, mut world) = read_save::<World>(bfn).map_err(|e| CareerError::Read(format!("{e:?}")))?;
+        let (meta, mut world) = read_save::<World>(bfn).map_err(|e| CareerError::Read(format!("{e:?}")))?;
         #[cfg(target_arch = "wasm32")]
-        let (_, mut world) = web_load(bfn).map_err(CareerError::Read)?;
+        let (_meta, mut world) = web_load(bfn).map_err(CareerError::Read)?;
         // the original's load relinks the transfer history by the numbers of the save (g.b.Aj)
         world.relink_transfers();
-        Ok(Career::new(world, bfn.to_owned(), files))
+        #[cfg(not(target_arch = "wasm32"))]
+        let migrated_mods = if world.mods == brasfoot_model::mods::ModState::default()
+            && let Some(ref s22) = meta.imported_from
+        {
+            let s22_path = Path::new(s22);
+            if s22_path.exists() {
+                brasfoot_persistence::import::import_mods(s22_path, &mut world);
+                world.mods != brasfoot_model::mods::ModState::default()
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        let mut career = Career::new(world, bfn.to_owned(), files);
+        #[cfg(not(target_arch = "wasm32"))]
+        if migrated_mods {
+            let imported = meta.imported_from.as_deref().map(Path::new);
+            let _ = career.save(imported);
+        }
+        Ok(career)
     }
 
     pub fn save(&mut self, imported_from: Option<&Path>) -> Result<(), String> {
@@ -131,6 +152,26 @@ impl Career {
         self.world.game.human_coaches.iter().find_map(|&c| self.world.coach(c).club_id)
     }
 
+    /// `best.f.ay()`: the first human club playing today whose line-up is not confirmed yet,
+    /// with its match.
+    pub fn human_waiting(&self) -> Option<(ClubId, MatchId)> {
+        if self.world.game.season_over {
+            return None;
+        }
+        let day = self.world.game.days.get(self.world.game.day.max(0) as usize)?;
+        for &m in &day.matches {
+            let g = self.world.game_match(m);
+            for club in [g.home, g.away].into_iter().flatten() {
+                let c = self.world.club(club);
+                let played = if g.home == Some(club) { &g.home_played } else { &g.away_played };
+                if c.human && (!c.lineup_set || played.is_empty()) {
+                    return Some((club, m));
+                }
+            }
+        }
+        None
+    }
+
     /// Days can be played while every club is the AI's: the player's side of a match day is
     /// not ported yet.
     pub fn can_advance(&self) -> bool {
@@ -153,6 +194,11 @@ impl Career {
     /// `ah.b(String, int)`: a human coach takes the club.
     pub fn add_human_coach(&mut self, club: ClubId, name: &str, nationality: i32) {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.hire_new_human_coach(club, name, nationality);
+    }
+
+    /// `a.jH`: creates a pre-season friendly tournament.
+    pub fn create_friendly_tournament(&mut self, name: &str, clubs: Vec<ClubId>) {
+        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.create_friendly_tournament(name, clubs);
     }
 
     /// `bV.AB()`: the first match day (`f.az()`), and the career's first save, named after its

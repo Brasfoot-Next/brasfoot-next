@@ -21,9 +21,10 @@ impl Sim<'_> {
     pub fn human_waiting(&self) -> Option<(brasfoot_model::ids::ClubId, brasfoot_model::ids::MatchId)> {
         for &m in &self.today().matches {
             let g = self.world.game_match(m);
-            for club in [g.home, g.away].into_iter().flatten() {
+            for (club, played) in [(g.home, &g.home_played), (g.away, &g.away_played)] {
+                let Some(club) = club else { continue };
                 let c = self.world.club(club);
-                if c.human && !c.lineup_set {
+                if c.human && (!c.lineup_set || played.is_empty()) {
                     return Some((club, m));
                 }
             }
@@ -127,10 +128,12 @@ impl Sim<'_> {
         }
         self.world.stage_mut(stage).round += 1;
         let s = self.world.stage(stage);
-        if s.kind == 1 && s.knockout_teams == 0 && s.round == crate::league::mid_season_round(s) {
-            crate::unported!("ay.zj() and ag.b(f.s): the mid-season market");
+        let mid = s.kind == 1 && s.knockout_teams == 0 && s.round == crate::league::mid_season_round(s);
+        let ended = s.round > s.value_ze;
+        if mid {
+            self.mid_season_market(stage);
         }
-        if s.round > s.value_ze {
+        if ended {
             self.end_league_stage(stage);
         }
     }
@@ -163,7 +166,7 @@ impl Sim<'_> {
                 }
             }
             "aj" => self.evolve_players(),
-            "cD" => crate::unported!("a.m(), a.l(): the Brazilian cup after the regionals"),
+            "cD" => self.brazilian_cup_after_regionals(),
             "dJ" => {
                 // a.o(): the human clubs pay the interest of their bank loan (C.eQ())
                 for club in self.world.game.human_clubs.clone() {
@@ -178,15 +181,59 @@ impl Sim<'_> {
             "cSempregado" => self.national_team_offers_to_humans(true),
             "cO" => {
                 // a.k(): the call-up screen of a human coach's national team
-                if self.world.game.plays_all_national_teams
-                    && self.world.game.human_coaches.iter().any(|&c| self.world.coach(c).national_team.is_some())
-                {
-                    crate::unported!("a.k(): the call-up screen of a human national coach (S.a(ah, true))");
+                if self.world.game.plays_all_national_teams {
+                    let teams: Vec<brasfoot_model::ids::CountryId> = self
+                        .world
+                        .game
+                        .human_coaches
+                        .iter()
+                        .filter_map(|&c| self.world.coach(c).national_team)
+                        .filter_map(|club| {
+                            self.world
+                                .game
+                                .countries
+                                .iter()
+                                .copied()
+                                .find(|&co| self.world.country(co).national_team == Some(club))
+                        })
+                        .collect();
+                    for country in teams {
+                        self.call_up(country, false);
+                    }
                 }
             }
             "cPromocao" => self.offers_to_employed_coaches(),
             // "criaMataMataAscenso" and "criaplayOffRebaixamento" are compared and ignored
             _ => {}
+        }
+    }
+
+    /// `ay.zj()` + `ag.b(f.s)`: mid-season job market refresh and AI club market for `stage`.
+    fn mid_season_market(&mut self, stage: StageId) {
+        self.world.job_market.list_jj.clear();
+        for country in self.world.game.league_countries.clone() {
+            for league in self.world.country(country).divisions.clone() {
+                if let Some(st) = self.world.competition(league).league {
+                    let clubs = self.world.stage(st).clubs.clone();
+                    if clubs.is_empty() {
+                        continue;
+                    }
+                    let start = ((clubs.len() / 2) as f32).round() as usize;
+                    let mut ids: Vec<i32> = clubs[start.min(clubs.len())..].iter().map(|&c| self.world.club(c).id).collect();
+                    self.runtime.rng.shuffle(&mut ids);
+                    self.world.job_market.list_jj.extend(ids.into_iter().take(3));
+                }
+            }
+        }
+        let mut list_jj = std::mem::take(&mut self.world.job_market.list_jj);
+        self.runtime.rng.shuffle(&mut list_jj);
+        self.world.job_market.list_jj = list_jj;
+
+        let clubs = self.world.stage(stage).clubs.clone();
+        for (i, club) in clubs.into_iter().enumerate() {
+            if !self.world.club(club).human {
+                self.club_market(club, i as i32, true);
+            }
         }
     }
 
@@ -196,7 +243,8 @@ impl Sim<'_> {
         for club in self.world.game.human_clubs.clone() {
             for p in self.world.club(club).squad.clone() {
                 if self.world.player(p).listed_for_sale {
-                    crate::unported!("components.an(F, int, true, true): a human club's listed player sold");
+                    let price = self.world.player(p).price;
+                    self.auction_player(p, price);
                 }
             }
         }
@@ -358,7 +406,13 @@ impl Sim<'_> {
                 }
             }
         } else {
-            crate::unported!("w.A(ArrayList): sackings in the state championships");
+            for sl in self.world.game.state_leagues.clone() {
+                for div in self.world.state_league(sl).divisions.clone() {
+                    if let Some(stage) = self.world.competition(div).league {
+                        self.sackings(stage);
+                    }
+                }
+            }
         }
     }
 

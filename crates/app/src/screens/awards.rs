@@ -9,9 +9,13 @@ use brasfoot_i18n::{Translator, args, labels};
 use brasfoot_model::ids::ClubId;
 use brasfoot_model::mods::{AwardExtra, AwardKind, ClubSeason, Idol, RecordKind, TeamSlot};
 use brasfoot_model::world::World;
+use brasfoot_systems::academy::YouthLabel;
 use brasfoot_systems::awards::coaches::{self, CoachCandidate};
 use brasfoot_systems::awards::season::{Candidate, Season};
 use brasfoot_systems::awards::{clubs, hall_of_fame, history};
+use brasfoot_systems::config::ModConfig;
+use brasfoot_systems::economy::year as economy_year;
+use brasfoot_systems::super_mundial;
 use eframe::egui::{self, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -54,7 +58,7 @@ const TABS: [(Tab, &str); 10] = [
     (Tab::SuperMundial, "awards-ceremony-tab-super-world-cup"),
 ];
 
-/// The Hall of Fame's tabs; the last two need systems not ported yet (`Joias`, `Motor`).
+/// The Hall of Fame's tabs.
 const HALL_TABS: [&str; 6] = [
     "awards-ceremony-hall-tab-gallery",
     "awards-ceremony-hall-tab-scorers",
@@ -63,7 +67,7 @@ const HALL_TABS: [&str; 6] = [
     "awards-ceremony-hall-tab-gems",
     "awards-ceremony-hall-tab-squads",
 ];
-const HALL_TABS_PORTED: usize = 4;
+const HALL_TABS_PORTED: usize = 6;
 
 /// What the Clubes tab shows: the human coach's career or a club.
 #[derive(Clone, Copy, PartialEq)]
@@ -82,13 +86,25 @@ pub struct AwardsState {
     /// The season of the team of the year: None for the one shown.
     team_year: Option<i32>,
     clubs: Option<ClubsChoice>,
+    super_mundial_tab: usize,
+    super_mundial_conf: usize,
 }
 
 impl AwardsState {
     /// `CerimoniaDialog.mostrar(owner, t, anuncio, aba)`
     pub fn new(world: &World, season: Season, announcing: bool, tab: Tab) -> Self {
         let coaches = coaches::ranking(world, &season);
-        AwardsState { season, coaches, announcing, tab, hall_tab: 0, team_year: None, clubs: None }
+        AwardsState {
+            season,
+            coaches,
+            announcing,
+            tab,
+            hall_tab: 0,
+            team_year: None,
+            clubs: None,
+            super_mundial_tab: 0,
+            super_mundial_conf: 0,
+        }
     }
 
     /// The tab and the Hall of Fame's tab by their index.
@@ -133,8 +149,8 @@ pub fn window(s: &mut CareerScreen, state: &mut AwardsState, ctx: &egui::Context
                         table(ui, files, "awards-winners", &columns(t, WINNERS_COLUMNS), &rows, false);
                     }
                     Tab::Clubs => clubs_tab(ui, t, files, world, state),
-                    Tab::HallOfFame => hall_tab(ui, t, files, world, state),
-                    Tab::SuperMundial => {}
+                    Tab::HallOfFame => hall_tab(ui, t, files, world, &s.career.systems.config, state),
+                    Tab::SuperMundial => super_mundial_tab(ui, t, files, world, state),
                 }
             });
             // the bottom bar: Continuar or Fechar on the right
@@ -214,14 +230,12 @@ fn header(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, s
     }
 }
 
-/// The tab strip: the selected tab in gold. The Super Mundial is not ported yet.
+/// The tab strip: the selected tab in gold.
 fn tabs(ui: &mut egui::Ui, t: &Translator, state: &mut AwardsState) {
-    let not_ported = t.text("toolbar-not-ported", None);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for (tab, key) in TABS {
-            let enabled = tab != Tab::SuperMundial;
-            if controls::tab(ui, &t.text(key, None), state.tab == tab, enabled, &not_ported).clicked() {
+            if controls::tab(ui, &t.text(key, None), state.tab == tab, true, "").clicked() {
                 state.tab = tab;
             }
         }
@@ -334,6 +348,27 @@ const RECORDS_COLUMNS: &[ColumnSpec] = &[
     ("awards-ceremony-column-club", 200.0),
     ("awards-ceremony-column-year", 55.0),
     ("awards-ceremony-column-mark", 60.0),
+];
+const GEMS_COLUMNS: &[ColumnSpec] = &[
+    ("awards-ceremony-column-player", 210.0),
+    ("awards-ceremony-column-position", 80.0),
+    ("awards-ceremony-column-age", 48.0),
+    ("awards-ceremony-column-club", 190.0),
+    ("awards-ceremony-column-strength", 55.0),
+    ("awards-ceremony-column-potential", 130.0),
+    ("awards-ceremony-column-revealed-in", 85.0),
+    ("awards-ceremony-column-where", 95.0),
+];
+const SQUADS_COLUMNS: &[ColumnSpec] = &[
+    ("awards-ceremony-column-rank", 34.0),
+    ("awards-ceremony-column-club", 195.0),
+    ("awards-ceremony-column-league", 150.0),
+    ("awards-ceremony-column-starters", 65.0),
+    ("awards-ceremony-column-reserves", 65.0),
+    ("awards-ceremony-column-formation", 75.0),
+    ("awards-ceremony-column-stars", 60.0),
+    ("awards-ceremony-column-squad-value", 95.0),
+    ("awards-ceremony-column-best-player", 180.0),
 ];
 
 fn columns(t: &Translator, specs: &[ColumnSpec]) -> Vec<(String, f32)> {
@@ -679,7 +714,7 @@ fn empty(ui: &mut egui::Ui, text: &str) {
 }
 
 /// `hallDaFama(Temporada)`: its own tabs.
-fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &mut AwardsState) {
+fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, config: &ModConfig, state: &mut AwardsState) {
     let not_ported = t.text("toolbar-not-ported", None);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -764,7 +799,7 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
             }
             table(ui, files, "awards-legends", &columns(t, LEGENDS_COLUMNS), &rows, false);
         }
-        _ => {
+        3 => {
             // tabelaRecordes: five per record, the record's name on its first row
             let records = hall_of_fame::records(world);
             let mut rows = Vec::new();
@@ -783,6 +818,88 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
             }
             table(ui, files, "awards-records", &columns(t, RECORDS_COLUMNS), &rows, false);
         }
+        4 => {
+            // tabelaJoias
+            let gems = hall_of_fame::gems_table(world, config);
+            let mut rows: Vec<Vec<Cell>> = gems
+                .into_iter()
+                .map(|g| {
+                    let potential = match g.report_label {
+                        Some(YouthLabel::Star) => t.text("youth-report-star", None),
+                        Some(YouthLabel::Promise) => t.text("youth-report-promise", None),
+                        Some(YouthLabel::Squad) => t.text("youth-report-squad", None),
+                        Some(YouthLabel::Expendable) => t.text("youth-report-expendable", None),
+                        None => String::new(),
+                    };
+                    let where_str = match g.location {
+                        hall_of_fame::GemLocation::Youth => t.text("awards-ceremony-gems-youth", None),
+                        hall_of_fame::GemLocation::Pro => t.text("awards-ceremony-gems-pro", None),
+                        hall_of_fame::GemLocation::Retired => t.text("awards-ceremony-gems-retired", None),
+                    };
+                    match g.age {
+                        Some(age) => vec![
+                            Cell::flagged(&g.name, g.country),
+                            widgets::position_name(t, g.position).into(),
+                            age.into(),
+                            g.club.unwrap_or_else(|| t.text("awards-ceremony-no-club", None)).into(),
+                            g.strength.unwrap_or(0).into(),
+                            potential.into(),
+                            g.year_revealed.into(),
+                            where_str.into(),
+                        ],
+                        None => vec![
+                            Cell::flagged(&g.name, g.country),
+                            widgets::position_name(t, g.position).into(),
+                            String::new().into(),
+                            String::new().into(),
+                            String::new().into(),
+                            String::new().into(),
+                            g.year_revealed.into(),
+                            where_str.into(),
+                        ],
+                    }
+                })
+                .collect();
+            if rows.is_empty() {
+                rows.push(vec![t.text("awards-ceremony-gems-empty", None).into()]);
+            }
+            table(ui, files, "awards-gems", &columns(t, GEMS_COLUMNS), &rows, false);
+        }
+        _ => {
+            // tabelaElencos
+            let human = world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id);
+            let list = hall_of_fame::strongest_squads(world);
+            let rows: Vec<Vec<Cell>> = list
+                .into_iter()
+                .enumerate()
+                .filter(|(i, r)| *i < 100 || Some(r.club) == human)
+                .map(|(i, r)| {
+                    let mine = Some(r.club) == human;
+                    let club_label = if mine {
+                        t.text("awards-ceremony-squads-mine", Some(&args([("club", r.name)])))
+                    } else {
+                        r.name
+                    };
+                    let val_mi = format!("{:.0}", r.value as f64 / 1e6);
+                    let best = t.text(
+                        "awards-ceremony-squads-best",
+                        Some(&args([("name", r.best_player), ("value", r.best_value.to_string())])),
+                    );
+                    vec![
+                        Cell::from(i + 1),
+                        Cell::flagged(&club_label, r.country),
+                        r.league.as_ref().map(|l| labels::competition(t, l)).unwrap_or_default().into(),
+                        format::rating(t, r.starters).into(),
+                        format::rating(t, r.reserves).into(),
+                        t.text(&format!("formation-{}", r.formation + 1), None).into(),
+                        r.stars.into(),
+                        t.text("awards-ceremony-squads-value-mi", Some(&args([("value", val_mi)]))).into(),
+                        best.into(),
+                    ]
+                })
+                .collect();
+            table(ui, files, "awards-squads", &columns(t, SQUADS_COLUMNS), &rows, true);
+        }
     }
 }
 
@@ -794,4 +911,421 @@ fn situation(t: &Translator, s: Option<&hall_of_fame::Situation>) -> String {
         Some(hall_of_fame::Situation::Free) => t.text("hall-free-agent", None),
         Some(hall_of_fame::Situation::Retired) | None => t.text("hall-retired", None),
     }
+}
+
+/// `SuperMundialPainel`: the Super Mundial tab and its six sub-tabs.
+fn super_mundial_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &mut AwardsState) {
+    let year = economy_year(world);
+    let edition = if super_mundial::drawn(world, year) { year } else { super_mundial::next_edition(year) };
+    let sub_tabs = [
+        t.text("super-mundial-tab-edition", Some(&args([("year", edition.to_string())]))),
+        t.text("super-mundial-tab-groups", None),
+        t.text("super-mundial-tab-knockout", None),
+        t.text("super-mundial-tab-ranking", None),
+        t.text("super-mundial-tab-editions", None),
+        t.text("super-mundial-tab-prizes", None),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (i, label) in sub_tabs.iter().enumerate() {
+            if controls::tab(ui, label, state.super_mundial_tab == i, true, "").clicked() {
+                state.super_mundial_tab = i;
+            }
+        }
+    });
+    ui.add_space(6.0);
+    match state.super_mundial_tab {
+        0 => sm_edition(ui, t, files, world, edition),
+        1 => sm_groups(ui, t, files, world, edition),
+        2 => sm_knockout(ui, t, files, world, edition),
+        3 => sm_ranking(ui, t, files, world, edition, state),
+        4 => sm_editions(ui, t, files, world, year),
+        _ => sm_prizes(ui, t, files),
+    }
+}
+
+fn sm_day_dm(world: &World, day_idx: i32) -> Option<String> {
+    let d = world.game.days.get(day_idx.max(0) as usize)?;
+    let f = brasfoot_model::clock::Clock::default().fields(d.date);
+    Some(format!("{:02}/{:02}", f.day, f.month + 1))
+}
+
+fn sm_conf_name(t: &Translator, conf: i32) -> String {
+    t.text(&format!("super-mundial-conf-{}", conf.clamp(0, 5)), None)
+}
+
+fn sm_edition(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, edition: i32) {
+    let sm = &world.mods.super_mundial;
+    let drawn = super_mundial::drawn(world, edition);
+    let fixed = super_mundial::fixed(world, edition);
+
+    ui.label(egui::RichText::new(t.text("super-mundial-title", Some(&args([("year", edition.to_string())])))).font(theme::bold(15.0)).color(GOLD));
+    let host_info = sm.hosts.get(&edition);
+    let base_line = match host_info {
+        Some((country, city)) => t.text(
+            "super-mundial-host-line",
+            Some(&args([("country", labels::country(t, *country)), ("city", city.clone())])),
+        ),
+        None => t.text("super-mundial-host-tbd", Some(&args([("year", (edition - 2).to_string())]))),
+    };
+    let date_line = match sm.days.get(&edition).filter(|d| !d.is_empty()) {
+        Some(days) => {
+            let from = sm_day_dm(world, days[0]).unwrap_or_default();
+            let to = sm_day_dm(world, *days.last().unwrap_or(&days[0])).unwrap_or_default();
+            t.text("super-mundial-dates-known", Some(&args([("base", base_line), ("from", from), ("to", to), ("year", edition.to_string())])))
+        }
+        None => t.text("super-mundial-dates-tbd", Some(&args([("base", base_line), ("year", edition.to_string())]))),
+    };
+    ui.label(egui::RichText::new(date_line).font(theme::regular(12.0)).color(theme::TEXT));
+    let status = if drawn {
+        t.text("super-mundial-status-drawn", None)
+    } else if fixed {
+        t.text("super-mundial-status-fixed", Some(&args([("year", edition.to_string())])))
+    } else {
+        t.text("super-mundial-status-projection", Some(&args([("year", (edition - 1).to_string())])))
+    };
+    ui.label(egui::RichText::new(status).font(theme::regular(12.0)).color(theme::MUTED));
+    ui.add_space(6.0);
+
+    let mut slots = super_mundial::slots(world, edition);
+    if !drawn {
+        slots.sort_by(|a, b| a.confederation.cmp(&b.confederation).then_with(|| b.coefficient.total_cmp(&a.coefficient)));
+    }
+    let human_id = world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id).map(|c| world.club(c).id);
+    let mut rows: Vec<Vec<Cell>> = slots
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let first = if drawn {
+                ((b'A' + (v.group.max(0) as u8)) as char).to_string()
+            } else {
+                (i + 1).to_string()
+            };
+            let mine = human_id == Some(v.club);
+            let name_cell = if mine {
+                Cell::flagged(&v.name, v.country)
+            } else {
+                Cell::flagged(&v.name, v.country)
+            };
+            vec![
+                first.into(),
+                name_cell,
+                sm_conf_name(t, v.confederation).into(),
+                labels::super_mundial_route(t, &v.route).into(),
+                format::decimal(t, v.coefficient, 1).into(),
+            ]
+        })
+        .collect();
+    if host_info.is_none() {
+        rows.push(vec![
+            "-".into(),
+            t.text("super-mundial-tbd-club", None).into(),
+            "-".into(),
+            t.text("super-mundial-tbd-host", None).into(),
+            "-".into(),
+        ]);
+    }
+    let cols = vec![
+        (t.text(if drawn { "super-mundial-col-group" } else { "super-mundial-col-rank" }, None), 60.0),
+        (t.text("super-mundial-col-club", None), 240.0),
+        (t.text("super-mundial-col-conf", None), 110.0),
+        (t.text("super-mundial-col-route", None), 310.0),
+        (t.text("super-mundial-col-coef", None), 90.0),
+    ];
+    table(ui, files, "sm-edition", &cols, &rows, true);
+}
+
+fn sm_groups(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, edition: i32) {
+    if !super_mundial::drawn(world, edition) {
+        ui.label(egui::RichText::new(t.text("super-mundial-groups-not-drawn", Some(&args([("year", edition.to_string())])))).color(theme::MUTED));
+        return;
+    }
+    let slots = super_mundial::slots(world, edition);
+    let mut stats: HashMap<i32, [i32; 7]> = slots.iter().map(|v| (v.club, [0; 7])).collect();
+    let mut any_match = false;
+    for r in 0..3 {
+        for m in super_mundial::round_matches(world, edition, r) {
+            any_match = true;
+            let g = world.game_match(m);
+            if !g.played {
+                continue;
+            }
+            if let (Some(h), Some(a)) = (g.home, g.away) {
+                let (hid, aid) = (world.club(h).id, world.club(a).id);
+                let (hg, ag) = (g.home_goals, g.away_goals);
+                if let Some(n) = stats.get_mut(&hid) {
+                    n[0] += 1;
+                    n[if hg > ag { 1 } else if hg == ag { 2 } else { 3 }] += 1;
+                    n[4] += hg;
+                    n[5] += ag;
+                    n[6] += if hg > ag { 3 } else if hg == ag { 1 } else { 0 };
+                }
+                if let Some(n) = stats.get_mut(&aid) {
+                    n[0] += 1;
+                    n[if ag > hg { 1 } else if ag == hg { 2 } else { 3 }] += 1;
+                    n[4] += ag;
+                    n[5] += hg;
+                    n[6] += if ag > hg { 3 } else if ag == hg { 1 } else { 0 };
+                }
+            }
+        }
+    }
+    if !any_match && edition != economy_year(world) {
+        ui.label(egui::RichText::new(t.text("super-mundial-groups-unavailable", None)).color(theme::MUTED));
+        return;
+    }
+    ui.label(egui::RichText::new(t.text("super-mundial-groups-note", None)).font(theme::regular(12.0)).color(theme::MUTED));
+    ui.add_space(6.0);
+
+    egui::ScrollArea::vertical().id_salt("sm-groups-scroll").show(ui, |ui| {
+        for pair in 0..4 {
+            ui.columns(2, |cols| {
+                for side in 0..2 {
+                    let g_idx = pair * 2 + side;
+                    let mut group_slots: Vec<_> = slots.iter().filter(|v| v.group == g_idx as i32).collect();
+                    group_slots.sort_by(|a, b| {
+                        let x = stats.get(&a.club).copied().unwrap_or([0; 7]);
+                        let y = stats.get(&b.club).copied().unwrap_or([0; 7]);
+                        y[6].cmp(&x[6])
+                            .then_with(|| (y[4] - y[5]).cmp(&(x[4] - x[5])))
+                            .then_with(|| y[4].cmp(&x[4]))
+                    });
+                    let letter = ((b'A' + g_idx as u8) as char).to_string();
+                    let g_cols = vec![
+                        (t.text("super-mundial-group-header", Some(&args([("letter", letter)]))), 190.0),
+                        (t.text("tables-column-games", None), 28.0),
+                        (t.text("tables-column-wins", None), 28.0),
+                        (t.text("tables-column-draws", None), 28.0),
+                        (t.text("tables-column-losses", None), 28.0),
+                        (t.text("tables-column-difference", None), 34.0),
+                        (t.text("super-mundial-col-pts", None), 34.0),
+                    ];
+                    let g_rows: Vec<Vec<Cell>> = group_slots
+                        .iter()
+                        .map(|v| {
+                            let n = stats.get(&v.club).copied().unwrap_or([0; 7]);
+                            vec![
+                                Cell::flagged(&v.name, v.country),
+                                n[0].into(),
+                                n[1].into(),
+                                n[2].into(),
+                                n[3].into(),
+                                (n[4] - n[5]).into(),
+                                n[6].into(),
+                            ]
+                        })
+                        .collect();
+                    table(&mut cols[side], files, &format!("sm-group-{g_idx}"), &g_cols, &g_rows, false);
+                }
+            });
+            ui.add_space(6.0);
+        }
+    });
+}
+
+fn sm_knockout(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, edition: i32) {
+    let Some(days) = world.mods.super_mundial.days.get(&edition) else {
+        ui.label(egui::RichText::new(t.text("super-mundial-knockout-unavailable", None)).color(theme::MUTED));
+        return;
+    };
+    let footer = match world.mods.super_mundial.editions.get(&edition) {
+        Some(e) => {
+            let ball = e.best_player.as_ref().map(|a| labels::super_mundial_best_player(t, a)).unwrap_or_else(|| "-".to_owned());
+            (
+                t.text("super-mundial-knockout-summary", Some(&args([("champion", e.champion.clone()), ("runner_up", e.runner_up.clone()), ("ball", ball)]))),
+                GOLD,
+            )
+        }
+        None => (t.text("super-mundial-knockout-note", None), theme::MUTED),
+    };
+    ui.label(egui::RichText::new(footer.0).font(theme::regular(12.0)).color(footer.1));
+    ui.add_space(6.0);
+
+    let mut rows: Vec<Vec<Cell>> = Vec::new();
+    for r in 3..7.min(days.len()) {
+        let stage = t.text(&format!("super-mundial-round-{}", r - 3), None);
+        let date = sm_day_dm(world, days[r]).unwrap_or_default();
+        let matches = super_mundial::round_matches(world, edition, r);
+        if matches.is_empty() {
+            rows.push(vec![
+                stage.into(),
+                date.into(),
+                t.text("super-mundial-knockout-tbd", None).into(),
+                String::new().into(),
+                String::new().into(),
+            ]);
+            continue;
+        }
+        for m in matches {
+            let g = world.game_match(m);
+            let (Some(h), Some(a)) = (g.home, g.away) else { continue };
+            let (hc, ac) = (world.club(h), world.club(a));
+            let score = if g.played {
+                if g.penalty_shootout.len() >= 2 && g.penalty_shootout[0] >= 0 {
+                    t.text(
+                        "super-mundial-knockout-penalties",
+                        Some(&args([
+                            ("home", g.home_goals.to_string()),
+                            ("away", g.away_goals.to_string()),
+                            ("ph", g.penalty_shootout[0].to_string()),
+                            ("pa", g.penalty_shootout[1].to_string()),
+                        ])),
+                    )
+                } else {
+                    format!("{} x {}", g.home_goals, g.away_goals)
+                }
+            } else {
+                "x".to_owned()
+            };
+            rows.push(vec![
+                stage.clone().into(),
+                date.clone().into(),
+                Cell::flagged(&hc.name, hc.country),
+                score.into(),
+                Cell::flagged(&ac.name, ac.country),
+            ]);
+        }
+    }
+    let cols = vec![
+        (t.text("super-mundial-col-stage", None), 90.0),
+        (t.text("super-mundial-col-date", None), 60.0),
+        (t.text("super-mundial-col-home", None), 260.0),
+        (t.text("super-mundial-col-score", None), 170.0),
+        (t.text("super-mundial-col-away", None), 260.0),
+    ];
+    table(ui, files, "sm-knockout", &cols, &rows, false);
+}
+
+fn sm_ranking(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, edition: i32, state: &mut AwardsState) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(t.text("super-mundial-ranking-conf", None)).font(theme::regular(12.0)).color(theme::TEXT));
+        let selected = sm_conf_name(t, state.super_mundial_conf as i32);
+        egui::ComboBox::from_id_salt("sm-ranking-conf").selected_text(selected).show_ui(ui, |ui| {
+            for i in 0..6 {
+                let name = sm_conf_name(t, i as i32);
+                ui.selectable_value(&mut state.super_mundial_conf, i, name);
+            }
+        });
+        ui.label(
+            egui::RichText::new(t.text("super-mundial-ranking-note", Some(&args([("from", (edition - 4).to_string()), ("to", (edition - 1).to_string())]))))
+                .font(theme::regular(11.0))
+                .color(theme::MUTED),
+        );
+    });
+    ui.add_space(6.0);
+
+    let coef = super_mundial::ranking(world, edition);
+    let slots = super_mundial::slots(world, edition);
+    let conf = state.super_mundial_conf as i32;
+    let mut list: Vec<_> = world
+        .game
+        .clubs
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let cl = world.club(c);
+            !brasfoot_systems::economy::is_national_team(world, c)
+                && super_mundial::confederation(cl.country) == conf
+                && coef.get(&cl.id).copied().unwrap_or(0.0) > 0.0
+        })
+        .collect();
+    list.sort_by(|&a, &b| {
+        let ca = coef.get(&world.club(a).id).copied().unwrap_or(0.0);
+        let cb = coef.get(&world.club(b).id).copied().unwrap_or(0.0);
+        cb.total_cmp(&ca)
+    });
+    if list.is_empty() {
+        ui.label(egui::RichText::new(t.text("super-mundial-ranking-empty", None)).color(theme::MUTED));
+        return;
+    }
+    let rows: Vec<Vec<Cell>> = list
+        .into_iter()
+        .take(60)
+        .enumerate()
+        .map(|(i, c)| {
+            let cl = world.club(c);
+            let pts = coef.get(&cl.id).copied().unwrap_or(0.0);
+            let route = slots
+                .iter()
+                .find(|v| v.club == cl.id)
+                .map(|v| labels::super_mundial_route(t, &v.route))
+                .unwrap_or_default();
+            vec![
+                Cell::from(i + 1),
+                Cell::flagged(&cl.name, cl.country),
+                format::decimal(t, pts, 1).into(),
+                route.into(),
+            ]
+        })
+        .collect();
+    let cols = vec![
+        (t.text("super-mundial-col-rank", None), 40.0),
+        (t.text("super-mundial-col-club", None), 280.0),
+        (t.text("super-mundial-col-coef", None), 100.0),
+        (t.text("super-mundial-col-route", None), 320.0),
+    ];
+    table(ui, files, "sm-ranking", &cols, &rows, false);
+}
+
+fn sm_editions(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, year: i32) {
+    let editions = &world.mods.super_mundial.editions;
+    if editions.is_empty() {
+        ui.label(
+            egui::RichText::new(t.text("super-mundial-editions-empty", Some(&args([("year", super_mundial::next_edition(year).to_string())]))))
+                .color(theme::MUTED),
+        );
+        return;
+    }
+    let rows: Vec<Vec<Cell>> = editions
+        .iter()
+        .rev()
+        .map(|(&yr, e)| {
+            let host = if e.host >= 0 {
+                Cell::flagged(&labels::country(t, e.host), e.host)
+            } else {
+                "-".into()
+            };
+            let ball = e.best_player.as_ref().map(|a| labels::super_mundial_best_player(t, a)).unwrap_or_else(|| "-".to_owned());
+            let boot = e.top_scorer.as_ref().map(|a| labels::super_mundial_top_scorer(t, a)).unwrap_or_else(|| "-".to_owned());
+            let glove = e.goalkeeper.as_ref().map(|a| labels::super_mundial_goalkeeper(t, a)).unwrap_or_else(|| "-".to_owned());
+            vec![yr.into(), host, e.champion.clone().into(), e.runner_up.clone().into(), ball.into(), boot.into(), glove.into()]
+        })
+        .collect();
+    let cols = vec![
+        (t.text("super-mundial-col-year", None), 45.0),
+        (t.text("super-mundial-col-host", None), 110.0),
+        (t.text("super-mundial-col-champion", None), 140.0),
+        (t.text("super-mundial-col-runner-up", None), 130.0),
+        (t.text("super-mundial-col-ball", None), 220.0),
+        (t.text("super-mundial-col-boot", None), 160.0),
+        (t.text("super-mundial-col-glove", None), 150.0),
+    ];
+    table(ui, files, "sm-editions", &cols, &rows, true);
+}
+
+fn sm_prizes(ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
+    ui.label(egui::RichText::new(t.text("super-mundial-prizes-note", None)).font(theme::regular(12.0)).color(theme::MUTED));
+    ui.add_space(6.0);
+    let uefa_range = t.text(
+        "super-mundial-prize-uefa-range",
+        Some(&args([("min", format::money(t, super_mundial::UEFA_MIN)), ("max", format::money(t, super_mundial::UEFA_MAX))])),
+    );
+    let rows = vec![
+        vec![t.text("super-mundial-prize-uefa", None).into(), uefa_range.into()],
+        vec![t.text("super-mundial-prize-conmebol", None).into(), format::money(t, super_mundial::CONMEBOL_FEE).into()],
+        vec![t.text("super-mundial-prize-others", None).into(), format::money(t, super_mundial::OTHERS_FEE).into()],
+        vec![t.text("super-mundial-prize-ofc", None).into(), format::money(t, super_mundial::OFC_FEE).into()],
+        vec![t.text("super-mundial-prize-win", None).into(), format::money(t, super_mundial::WIN).into()],
+        vec![t.text("super-mundial-prize-draw", None).into(), format::money(t, super_mundial::DRAW).into()],
+        vec![t.text("super-mundial-prize-r16", None).into(), format::money(t, super_mundial::ROUND_OF_16).into()],
+        vec![t.text("super-mundial-prize-qf", None).into(), format::money(t, super_mundial::QUARTER_FINALS).into()],
+        vec![t.text("super-mundial-prize-sf", None).into(), format::money(t, super_mundial::SEMI_FINALS).into()],
+        vec![t.text("super-mundial-prize-runner-up", None).into(), format::money(t, super_mundial::RUNNER_UP).into()],
+        vec![t.text("super-mundial-prize-champion", None).into(), format::money(t, super_mundial::CHAMPION).into()],
+    ];
+    let cols = vec![
+        (t.text("super-mundial-col-prize-stage", None), 420.0),
+        (t.text("super-mundial-col-prize-amount", None), 240.0),
+    ];
+    table(ui, files, "sm-prizes", &cols, &rows, false);
 }

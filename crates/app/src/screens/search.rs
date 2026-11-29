@@ -425,12 +425,9 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
                 egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(16.0, 16.0)));
             }
             let cell = next();
-            let star = if pl.world_class { Some("aicons/estrelared.png") } else if pl.star { Some("aicons/estrela.png") } else { None };
             let mut name_x = cell.left() + 4.0;
-            if let Some(star) = star
-                && let Some(uri) = files.jar_image(&ctx, star)
-            {
-                egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(egui::pos2(name_x + 6.0, cell.center().y), egui::vec2(12.0, 12.0)));
+            if pl.star || pl.world_class {
+                widgets::paint_star(ui, files, egui::Rect::from_center_size(egui::pos2(name_x + 6.0, cell.center().y), egui::vec2(12.0, 12.0)), pl.star, pl.world_class);
                 name_x += 16.0;
             }
             painter.with_clip_rect(cell.shrink2(egui::vec2(2.0, 0.0))).text(egui::pos2(name_x, cell.center().y), egui::Align2::LEFT_CENTER, &pl.name, theme::regular(12.0), theme::TEXT);

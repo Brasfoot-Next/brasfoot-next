@@ -383,6 +383,7 @@ pub fn satellite_event_key(event: &brasfoot_model::mods::SatelliteEvent) -> &'st
         AiLoan { .. } => "satellite-event-ai-loan",
         AiPromotion { .. } => "satellite-event-ai-promotion",
         AiCession { .. } => "satellite-event-ai-cession",
+        PlayerSale { .. } => "satellite-event-player-sale",
     }
 }
 

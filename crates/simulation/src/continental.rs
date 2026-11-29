@@ -711,11 +711,43 @@ impl Sim<'_> {
     /// `f.r.yq()`: the Libertadores of the new season (the game's default groups of the first
     /// season, with the real clubs, are another way).
     fn libertadores_draw(&mut self, cup: CompetitionId) {
-        if self.world.season() == 1 && self.world.game.default_international_groups {
-            crate::unported!("f.r.yr(): the first season's default Libertadores groups");
+        if self.world.season() == 1 && self.world.game.default_international_groups && self.libertadores_default_draw(cup) {
+            self.world.competition_mut(cup).flag_yx = true;
+            return;
         }
         self.world.competition_mut(cup).flag_yx = false;
         self.libertadores_new_season(cup);
+    }
+
+    /// `f.r.yr()`: the first season's default Libertadores qualifiers and group clubs.
+    fn libertadores_default_draw(&mut self, cup: CompetitionId) -> bool {
+        const SP: [&str; 19] = [
+            "liverpool_uru", "univcatolicaquito_equ", "cesarvallejo_per", "caracas_ven", "royalpari_bol",
+            "guarani_par", "libertad_par", "gremio", "ayacucho_per", "wanderers_uru", "bolivar_bol",
+            "universidadchile_chi", "sanlorenzo_ar", "santos", "deportivolara_ven", "junior_col",
+            "unionespanola_chi", "independiente_equ", "nacional_col",
+        ];
+        const SQ: [&str; 28] = [
+            "palmeiras", "defensayjusticia_ar", "universitario_per", "olimpia_par", "internacional_bra",
+            "deptachira_ven", "alwaysready_bol", "bocajuniors_arg", "barcelona_equ", "thestrongest_bol",
+            "riverplate_arg", "santafe_col", "flurj", "saopaulo_bra", "racing_arg", "sportingcristal_per",
+            "rentistas_uru", "nacional_uru", "universidadcatolica_chi", "argentinojnrs_arg", "flarj",
+            "ldu_equ", "velezsarsfield_arg", "unionlacalera_chi", "cerroporteno_par", "atleticomg_bra",
+            "americacali_col", "deplaguaira_ven",
+        ];
+        let find_all = |refs: &[&str]| -> Option<Vec<ClubId>> {
+            refs.iter()
+                .map(|r| self.world.game.clubs.iter().copied().find(|&c| self.world.club(c).file_ref == *r))
+                .collect()
+        };
+        let (Some(ys), Some(groups)) = (find_all(&SP), find_all(&SQ)) else {
+            return false;
+        };
+        let c = self.world.competition_mut(cup);
+        c.clubs_ys = ys.clone();
+        c.clubs = groups;
+        self.libertadores_first_round(cup, ys[..6].to_vec());
+        true
     }
 
     /// `f.r.ys()`: the title holders (or a Brazilian and an Argentine place), the countries'
@@ -789,22 +821,31 @@ impl Sim<'_> {
         for &l in losers {
             self.place(l, cup, -1, 4101);
         }
-        if self.world.season() == 1 && self.world.competition(cup).flag_yx {
-            crate::unported!("f.r.ae(ArrayList): the default second round");
-        }
-        let mut clubs: Vec<ClubId> = self.world.competition(cup).clubs_ys[6..=18].to_vec();
-        clubs.extend_from_slice(winners);
-        clubs.sort_by(|&a, &b| by_level_and_reputation(self.world, a, b));
-        let mut best: Vec<ClubId> = clubs[..8].to_vec();
-        let mut rest: Vec<ClubId> = clubs[8..16].to_vec();
-        self.runtime.rng.shuffle(&mut best);
-        self.runtime.rng.shuffle(&mut rest);
-        let mut ties = vec![Tie::default(); 8];
-        for t in ties.iter_mut() {
-            t.two(self, &mut best, &mut rest);
-        }
-        separate_countries(self, &mut ties);
-        let drawn: Vec<ClubId> = ties.iter().flat_map(|t| t.0.clone()).collect();
+        let drawn: Vec<ClubId> = if self.world.season() == 1 && self.world.competition(cup).flag_yx && winners.len() >= 3 {
+            // f.r.ae(ArrayList): the default second round
+            let ys = &self.world.competition(cup).clubs_ys;
+            let mut d = Vec::with_capacity(16);
+            d.push(winners[0]);
+            d.extend_from_slice(&ys[6..=14]);
+            d.push(winners[1]);
+            d.extend_from_slice(&ys[15..=18]);
+            d.push(winners[2]);
+            d
+        } else {
+            let mut clubs: Vec<ClubId> = self.world.competition(cup).clubs_ys[6..=18].to_vec();
+            clubs.extend_from_slice(winners);
+            clubs.sort_by(|&a, &b| by_level_and_reputation(self.world, a, b));
+            let mut best: Vec<ClubId> = clubs[..8].to_vec();
+            let mut rest: Vec<ClubId> = clubs[8..16].to_vec();
+            self.runtime.rng.shuffle(&mut best);
+            self.runtime.rng.shuffle(&mut rest);
+            let mut ties = vec![Tie::default(); 8];
+            for t in ties.iter_mut() {
+                t.two(self, &mut best, &mut rest);
+            }
+            separate_countries(self, &mut ties);
+            ties.iter().flat_map(|t| t.0.clone()).collect()
+        };
         let kind = self.world.competition(cup).kind;
         let legs = vec![true, false, false, false, false, false, false];
         let stage = self.new_knockout_stage(cup, None, drawn.len() as i32, kind, 1, legs, 4102);
@@ -817,14 +858,17 @@ impl Sim<'_> {
         for &l in losers {
             self.place(l, cup, -1, 4102);
         }
-        if self.world.season() == 1 && self.world.competition(cup).flag_yx {
-            crate::unported!("f.r.af(ArrayList): the default third round");
-        }
+        let drawn: Vec<ClubId> = if self.world.season() == 1 && self.world.competition(cup).flag_yx && winners.len() >= 8 {
+            // f.r.af(ArrayList): the default third round
+            vec![winners[0], winners[7], winners[1], winners[6], winners[2], winners[5], winners[3], winners[4]]
+        } else {
+            winners.to_vec()
+        };
         let kind = self.world.competition(cup).kind;
         let legs = vec![true, false, false, false, false, false, false];
-        let stage = self.new_knockout_stage(cup, None, winners.len() as i32, kind, 1, legs, 4103);
+        let stage = self.new_knockout_stage(cup, None, drawn.len() as i32, kind, 1, legs, 4103);
         self.world.competition_mut(cup).qualifying_round_3 = Some(stage);
-        self.new_knockout_round(stage, winners, 0, true, 0, kind, false);
+        self.new_knockout_round(stage, &drawn, 0, true, 0, kind, false);
     }
 
     /// `f.r.i(ArrayList, ArrayList)` (the end of 4103): the losers go to the Sudamericana; the 28
@@ -837,25 +881,34 @@ impl Sim<'_> {
             self.world.competition_mut(sud).clubs_aao.extend_from_slice(losers);
             self.sudamericana_messages(losers, 0);
         }
-        if self.world.season() == 1 && self.world.competition(cup).flag_yx {
-            crate::unported!("f.r.ag(ArrayList): the default groups");
-        }
         let clubs = self.world.competition(cup).clubs.clone();
-        let mut pot1 = clubs[0..8].to_vec();
-        let mut pot2 = clubs[8..16].to_vec();
-        let mut pot3 = clubs[16..24].to_vec();
-        let mut pot4 = clubs[24..28].to_vec();
-        pot4.extend_from_slice(winners);
-        for pot in [&mut pot1, &mut pot2, &mut pot3, &mut pot4] {
-            self.runtime.rng.shuffle(pot);
-        }
-        let mut groups = vec![Tie::default(); 8];
-        for g in groups.iter_mut() {
-            g.four(self, [&mut pot1, &mut pot2, &mut pot3, &mut pot4]);
-        }
-        separate_countries(self, &mut groups);
-        self.runtime.rng.shuffle(&mut groups);
-        let drawn: Vec<ClubId> = groups.iter().flat_map(|g| g.0.clone()).collect();
+        let drawn: Vec<ClubId> = if self.world.season() == 1 && self.world.competition(cup).flag_yx && winners.len() >= 4 && clubs.len() >= 28 {
+            // f.r.ag(ArrayList): the default groups
+            let mut d = Vec::with_capacity(32);
+            for (from, to, w) in [(0, 2, Some(1)), (3, 6, None), (7, 9, Some(3)), (10, 12, Some(2)), (13, 16, None), (17, 19, Some(0)), (20, 23, None), (24, 27, None)] {
+                d.extend_from_slice(&clubs[from..=to]);
+                if let Some(wi) = w {
+                    d.push(winners[wi]);
+                }
+            }
+            d
+        } else {
+            let mut pot1 = clubs[0..8].to_vec();
+            let mut pot2 = clubs[8..16].to_vec();
+            let mut pot3 = clubs[16..24].to_vec();
+            let mut pot4 = clubs[24..28].to_vec();
+            pot4.extend_from_slice(winners);
+            for pot in [&mut pot1, &mut pot2, &mut pot3, &mut pot4] {
+                self.runtime.rng.shuffle(pot);
+            }
+            let mut groups = vec![Tie::default(); 8];
+            for g in groups.iter_mut() {
+                g.four(self, [&mut pot1, &mut pot2, &mut pot3, &mut pot4]);
+            }
+            separate_countries(self, &mut groups);
+            self.runtime.rng.shuffle(&mut groups);
+            groups.iter().flat_map(|g| g.0.clone()).collect()
+        };
         if drawn.len() >= 32 {
             let options = StageOptions {
                 teams: 32,

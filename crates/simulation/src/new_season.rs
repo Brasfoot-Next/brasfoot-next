@@ -9,6 +9,7 @@ use brasfoot_model::ids::{ClubId, CompetitionId, CountryId, StageId};
 use brasfoot_model::saved::{Competition, CompetitionKind, Day, Stage, StageKind};
 
 use crate::Sim;
+use crate::stages::StageOptions;
 use crate::tables::DAY_KINDS;
 
 /// `best.a.b(int, int, int)`: the names of the calendar's day tasks.
@@ -55,13 +56,15 @@ impl Sim<'_> {
         self.new_leagues_and_cups();
         self.runtime.checkpoint("am end");
         if !self.world.game.state_leagues.is_empty() {
-            crate::unported!("f.ak(): the state championships");
+            self.state_leagues_new_season();
         }
         if self.world.game.plays_regionals {
-            crate::unported!("f.aj(): the regional cups");
+            self.regional_cups_new_season();
         }
-        if self.world.game.flag_bc {
-            crate::unported!("f.aa(): the Brazilian cup's tasks (bk)");
+        if self.world.game.flag_bc || self.world.game.plays_regionals {
+            if let Some(day) = self.world.game.days.iter().position(|d| d.kind == 1) {
+                self.add_task(day, 4, true);
+            }
         }
         self.schedule_promotion_offers();
         self.runtime.checkpoint("best.f.af");
@@ -520,18 +523,25 @@ impl Sim<'_> {
     /// `f.s.yV()` of a league's table: the clubs of its knockout from the last round back, then
     /// the table's.
     pub(crate) fn league_order(&self, league: CompetitionId) -> Vec<ClubId> {
-        let stage = self.world.competition(league).league.expect("a league has its table");
+        let comp = self.world.competition(league);
+        let stage = comp.league.expect("a league has its table");
         let s = self.world.stage(stage);
-        if s.format_code == 1020 {
-            crate::unported!("f.s.yV(): a table of format 1020");
-        }
         let mut order = Vec::new();
-        if let Some(ko) = s.knockout {
+        let second = (s.format_code == 1020).then_some(comp.second_league).flatten();
+        let ko = second.and_then(|st| self.world.stage(st).knockout).or(s.knockout);
+        if let Some(ko) = ko {
             for r in self.world.stage(ko).rounds.iter().rev() {
                 for &w in &r.winners {
                     if !order.contains(&w) {
                         order.push(w);
                     }
+                }
+            }
+        }
+        if let Some(st) = second {
+            for &c in &self.world.stage(st).clubs {
+                if !order.contains(&c) {
+                    order.push(c);
                 }
             }
         }
@@ -669,7 +679,7 @@ impl Sim<'_> {
         }
         for country in self.world.game.league_countries.clone() {
             if self.world.country(country).country == 29 && (self.world.game.flag_bc || self.world.game.plays_regionals) {
-                crate::unported!("Z.a(null): the Brazilian cup after the regionals");
+                continue;
             }
             let mut clubs: Vec<ClubId> = Vec::new();
             for league in self.world.country(country).divisions.clone() {
@@ -685,6 +695,157 @@ impl Sim<'_> {
             }
             self.national_cup_draw(country, clubs);
         }
+    }
+
+    /// `f.ak()` + `best.w.ee()`: state-league promotion, relegation and table reset.
+    pub(crate) fn state_leagues_new_season(&mut self) {
+        for sl in self.world.game.state_leagues.clone() {
+            let divisions = self.world.state_league(sl).divisions.clone();
+            if divisions.is_empty() {
+                continue;
+            }
+            let tables: Vec<StageId> = divisions
+                .iter()
+                .filter_map(|&d| self.world.competition(d).league)
+                .collect();
+            let relegated: Vec<i32> = divisions.iter().map(|&d| self.world.competition(d).relegated).collect();
+            let mut up: Vec<Vec<ClubId>> = Vec::with_capacity(tables.len());
+            let mut down: Vec<Vec<ClubId>> = Vec::with_capacity(tables.len());
+            for (i, &t) in tables.iter().enumerate() {
+                let goes_up = if i == 0 { 0 } else { relegated[i - 1] };
+                up.push(self.promoted_from(t, goes_up, true));
+                down.push(self.relegated_from(t, relegated[i]));
+            }
+            for i in 0..tables.len() {
+                if i + 1 < tables.len() {
+                    let (going_down, going_up) = (down[i].clone(), up[i + 1].clone());
+                    if going_down.len() == going_up.len() {
+                        for d in &going_down {
+                            self.world.stage_mut(tables[i]).clubs.retain(|x| x != d);
+                            self.world.stage_mut(tables[i + 1]).clubs.push(*d);
+                        }
+                        for u in &going_up {
+                            self.world.stage_mut(tables[i + 1]).clubs.retain(|x| x != u);
+                            self.world.stage_mut(tables[i]).clubs.push(*u);
+                        }
+                    }
+                } else {
+                    let count = (relegated[i].max(0) as usize).min(self.world.state_league(sl).clubs.len());
+                    if count > 0 {
+                        let going_down: Vec<ClubId> = down[i].iter().copied().take(count).collect();
+                        let going_up: Vec<ClubId> = self.world.state_league(sl).clubs.iter().copied().take(count).collect();
+                        if going_down.len() == going_up.len() {
+                            for d in &going_down {
+                                self.world.stage_mut(tables[i]).clubs.retain(|x| x != d);
+                                self.world.state_league_mut(sl).clubs.push(*d);
+                            }
+                            for u in &going_up {
+                                self.world.state_league_mut(sl).clubs.retain(|x| x != u);
+                                self.world.stage_mut(tables[i]).clubs.push(*u);
+                            }
+                        }
+                    }
+                }
+            }
+            for &div in &divisions {
+                if let Some(stage) = self.world.competition(div).league {
+                    self.reset_league_stage(stage);
+                }
+                self.world.competition_mut(div).season_finished = false;
+            }
+        }
+    }
+
+    /// `f.aj()` + `f.F.am`: regional cups of Brazil.
+    pub(crate) fn regional_cups_new_season(&mut self) {
+        const REGIONS: [&[i32]; 4] = [
+            &[18, 25],
+            &[10, 17, 22, 23],
+            &[1, 4, 5, 9, 14, 15, 16, 19, 24],
+            &[0, 2, 3, 6, 7, 8, 11, 12, 13, 20, 21, 26],
+        ];
+        let mut all_bra: Vec<ClubId> = self
+            .world
+            .game
+            .clubs
+            .iter()
+            .copied()
+            .filter(|&c| self.world.club(c).country == 29)
+            .collect();
+        all_bra.sort_by(|&a, &b| crate::sorting::by_level(self.world, a, b));
+
+        for rc in self.world.game.regional_cups.clone().into_iter().flatten() {
+            let sub = self.world.competition(rc).subkind.clamp(0, 3) as usize;
+            let mut pool: Vec<ClubId> = all_bra
+                .iter()
+                .copied()
+                .filter(|&c| REGIONS[sub].contains(&self.world.club(c).state))
+                .take(16)
+                .collect();
+            if pool.len() < 16 {
+                self.world.competition_mut(rc).main_stage = None;
+                continue;
+            }
+            pool.sort_by(|&a, &b| crate::sorting::by_level(self.world, a, b));
+            let mut pots: Vec<Vec<ClubId>> = (0..4).map(|p| pool[p * 4..(p + 1) * 4].to_vec()).collect();
+            for pot in pots.iter_mut() {
+                self.runtime.rng.shuffle(pot);
+            }
+            let mut drawn = Vec::with_capacity(16);
+            for i in 0..4 {
+                for pot in &pots {
+                    drawn.push(pot[i]);
+                }
+            }
+            let options = StageOptions {
+                teams: 16,
+                groups: 4,
+                knockout_teams: 2,
+                two_rounds: true,
+                two_legged_knockout: vec![true, true, true, false, false, false, false],
+                ..Default::default()
+            };
+            let stage = self.new_league_stage(&options, &drawn, 0, 10, rc, true);
+            self.world.stage_mut(stage).name = self.world.competition(rc).name.clone();
+            self.world.competition_mut(rc).main_stage = Some(stage);
+            self.world.competition_mut(rc).season_finished = false;
+        }
+    }
+
+    /// `a.m()` + `a.l()`: fills Brazil's fourth division if needed and draws the Brazilian cup.
+    pub(crate) fn brazilian_cup_after_regionals(&mut self) {
+        let Some(brazil) = self.league_country(29) else { return };
+        let divisions = self.world.country(brazil).divisions.clone();
+        if self.world.game.flag_bc && divisions.len() == 4 {
+            if let Some(stage) = self.world.competition(divisions[3]).league {
+                let team_count = self.world.stage(stage).team_count.max(0) as usize;
+                let mut loose = self.world.country(brazil).clubs.clone();
+                loose.sort_by(|&a, &b| crate::sorting::by_level(self.world, a, b));
+                let picked: Vec<ClubId> = loose.into_iter().take(team_count).collect();
+                if picked.len() == team_count {
+                    self.world.country_mut(brazil).clubs.retain(|c| !picked.contains(c));
+                    self.world.stage_mut(stage).clubs = picked;
+                    for &c in &self.world.stage(stage).clubs.clone() {
+                        self.world.club_mut(c).division = 4;
+                    }
+                    self.reset_league_stage(stage);
+                }
+            }
+        }
+        let mut clubs: Vec<ClubId> = Vec::new();
+        for div in divisions {
+            if let Some(st) = self.world.competition(div).league {
+                clubs.extend(self.world.stage(st).clubs.iter().copied());
+            }
+        }
+        let mut others = self.world.country(brazil).clubs_hv.clone();
+        others.sort_by(|&a, &b| crate::sorting::by_level(self.world, a, b));
+        for c in others {
+            if !clubs.contains(&c) {
+                clubs.push(c);
+            }
+        }
+        self.national_cup_draw(brazil, clubs);
     }
 
     /// `Z.ee()`: the clubs go up and down between the divisions.
@@ -784,10 +945,47 @@ impl Sim<'_> {
     /// places, and the list comes reversed.
     pub(crate) fn promoted_from(&self, stage: StageId, count: i32, knockout: bool) -> Vec<ClubId> {
         let s = self.world.stage(stage);
-        if s.format_code == 1020 {
-            crate::unported!("f.s.l(int, boolean) of format 1020");
-        }
         let count = count.max(0) as usize;
+        if s.format_code == 1020 {
+            let mut list: Vec<ClubId> = Vec::new();
+            let comp = s.competition.expect("stage belongs to a competition");
+            if let Some(second) = self.world.competition(comp).second_league {
+                let sec = self.world.stage(second);
+                if let Some(ko) = sec.knockout
+                    && let Some(final_r) = self.world.stage(ko).rounds.first()
+                {
+                    if let Some(&w) = final_r.winners.first() {
+                        list.push(w);
+                    }
+                    for &m in &final_r.first_leg {
+                        let g = self.world.game_match(m);
+                        for c in [g.home, g.away].into_iter().flatten() {
+                            if list.len() < count && !list.contains(&c) {
+                                list.push(c);
+                            }
+                        }
+                    }
+                }
+                let mut runners: Vec<ClubId> = sec.groups.iter().filter_map(|g| g.clubs.get(1).copied()).collect();
+                runners.sort_by(|&a, &b| crate::sorting::standings(self.world, second, a, b));
+                for c in runners {
+                    if list.len() < count && !list.contains(&c) {
+                        list.push(c);
+                    }
+                }
+                for c in &sec.clubs {
+                    if list.len() < count && !list.contains(c) {
+                        list.push(*c);
+                    }
+                }
+            }
+            for &c in &s.clubs {
+                if list.len() < count && !list.contains(&c) {
+                    list.push(c);
+                }
+            }
+            return list;
+        }
         let mut list: Vec<ClubId> = Vec::new();
         if s.knockout_teams == 0 {
             if !s.clubs.is_empty() {
@@ -872,13 +1070,14 @@ impl Sim<'_> {
     }
 
     /// `f.s.aN(false)`: the table starts over with new fixtures.
-    fn reset_league_stage(&mut self, stage: StageId) {
+    pub(crate) fn reset_league_stage(&mut self, stage: StageId) {
         let s = self.world.stage(stage);
-        if s.format_code == 1020 || s.format_code == 1068 {
-            crate::unported!("f.s.aN(boolean) of format 1020 or 1068");
-        }
+        let format_code = s.format_code;
         let competition = s.competition.expect("a stage belongs to a competition");
         let country = s.country_ref;
+        if format_code == 1020 {
+            self.world.competition_mut(competition).second_league = None;
+        }
         let s = self.world.stage_mut(stage);
         s.club_ns = None;
         s.groups.clear();
@@ -894,17 +1093,19 @@ impl Sim<'_> {
                 c.selections_aaa.clear();
             }
         }
-        let s = self.world.stage(stage);
-        if !s.clubs.is_empty() {
-            if s.group_count <= 1 {
-                let clubs = s.clubs.clone();
-                let both = s.double_round;
-                self.league_fixtures(stage, &clubs, both);
+        let clubs = self.world.stage(stage).clubs.clone();
+        if format_code == 1068 && clubs.len() == 68 {
+            self.format_1068_preliminary(competition, &clubs);
+        } else if !clubs.is_empty() {
+            let two_rounds = self.world.stage(stage).double_round;
+            if self.world.stage(stage).group_count <= 1 {
+                self.league_fixtures(stage, &clubs, two_rounds);
             } else {
-                // f.s.j(int, false): the clubs dealt one to each group
                 self.group_fixtures(stage, false);
             }
         }
+        let days = self.world.stage(stage).numbers.len() as i32;
+        self.world.stage_mut(stage).value_ze = days;
     }
 
     /// `f.s.a(ArrayList, boolean, boolean, ArrayList)`: the rounds of a table.
@@ -928,7 +1129,36 @@ impl Sim<'_> {
             return;
         }
         if n == 19 {
-            crate::unported!("best.t.e(f.s, ArrayList): a table of 19 clubs");
+            // best.t.e(f.s, ArrayList): 19-club round-robin (19 rounds, 9 matches/round, 1 bye)
+            let competition = s.competition.expect("a stage belongs to a competition");
+            let days = self.free_days(kind, s.skip_two_dates);
+            let rounds_per_turn = 19usize;
+            let turns = if two_rounds { 2 } else { 1 };
+            let mut ring: Vec<Option<ClubId>> = clubs.iter().copied().map(Some).collect();
+            ring.push(None);
+            for turn in 0..turns {
+                for r in 0..rounds_per_turn {
+                    let round_idx = turn * rounds_per_turn + r;
+                    if round_idx >= days.len() {
+                        break;
+                    }
+                    let day = days[round_idx];
+                    for i in 0..10 {
+                        let (a, b) = (ring[i], ring[19 - i]);
+                        if let (Some(ca), Some(cb)) = (a, b) {
+                            let (home, away) = if (r + i + turn) % 2 == 0 { (ca, cb) } else { (cb, ca) };
+                            self.new_match(stage, round_idx as i32, home, away, day, competition, None);
+                        }
+                    }
+                    let d = day as i32;
+                    if !self.world.stage(stage).numbers.contains(&d) {
+                        self.world.stage_mut(stage).numbers.push(d);
+                    }
+                    let last = ring.pop().unwrap();
+                    ring.insert(1, last);
+                }
+            }
+            return;
         }
         let mut two_rounds = two_rounds;
         if kind == 1 {
@@ -1034,20 +1264,32 @@ impl Sim<'_> {
         all
     }
 
-    /// `Z.a(ArrayList, boolean, String)` with `f.f.a(f.f, ArrayList, boolean[])`: the national
-    /// cup's draw, the best half against the rest.
+    /// `Z.a(ArrayList, boolean, String)` with `f.f.a` or `f.f.b`: the national cup's draw.
     pub(crate) fn national_cup_draw(&mut self, country: CountryId, clubs: Vec<ClubId>) {
         let n = clubs.len();
-        let id = self.world.country(country).country;
-        if id == 29 && n >= 91 {
-            crate::unported!("f.f.b(): the Brazilian cup's new format");
-        }
         if n < 8 {
             return;
         }
-        let Some(cup) = self.world.country(country).cup else {
-            crate::unported!("new f.f(Z): a country's first cup");
+        let id = self.world.country(country).country;
+        let cup = match self.world.country(country).cup {
+            Some(cup) => cup,
+            None => {
+                // new f.f(Z): a country's first cup
+                let cup = CompetitionId(self.world.competitions.len() as u32);
+                self.world.competitions.push(Competition {
+                    class: CompetitionKind::NationalCup,
+                    kind: 2,
+                    subkind: brasfoot_model::countries::confederation(id),
+                    country_ref: Some(country),
+                    ..Default::default()
+                });
+                self.world.country_mut(country).cup = Some(cup);
+                cup
+            }
         };
+        if id == 29 && n >= 92 && self.brazilian_cup_new_draw(cup, &clubs) {
+            return;
+        }
         let size = match n {
             128.. => 128,
             64.. => 64,
@@ -1065,6 +1307,57 @@ impl Sim<'_> {
         let stage = self.new_knockout_stage(cup, None, pairs.len() as i32, 2, 0, two_legged, -1);
         self.world.competition_mut(cup).knockout = Some(stage);
         self.new_knockout_round(stage, &pairs, 0, true, 0, 2, false);
+    }
+
+    /// `f.f.b(f.f, ArrayList, boolean[])`: the Brazilian cup's new format (12 bye + 80 in 8 pots).
+    fn brazilian_cup_new_draw(&mut self, cup: CompetitionId, clubs: &[ClubId]) -> bool {
+        let mut seeded = self.world.competition(cup).cup_clubs.clone();
+        if seeded.len() < 12 {
+            seeded.clear();
+            if self.world.game.plays_international_clubs
+                && let Some(lib) = self.world.game.libertadores
+            {
+                let lc = self.world.competition(lib);
+                for &c in lc.clubs.iter().chain(lc.clubs_ys.iter()) {
+                    if self.world.club(c).country == 29 && !seeded.contains(&c) {
+                        seeded.push(c);
+                    }
+                }
+            }
+            for &c in clubs.iter().take(13) {
+                if !seeded.contains(&c) {
+                    seeded.push(c);
+                }
+            }
+            seeded.truncate(12);
+        }
+        if seeded.len() != 12 {
+            return false;
+        }
+        self.world.competition_mut(cup).cup_clubs = seeded.clone();
+        let remaining: Vec<ClubId> = clubs.iter().copied().filter(|c| !seeded.contains(c)).collect();
+        if remaining.len() < 80 {
+            return false;
+        }
+        let mut pots: Vec<Vec<ClubId>> = (0..8).map(|p| remaining[p * 10..(p + 1) * 10].to_vec()).collect();
+        for pot in &mut pots {
+            self.runtime.rng.shuffle(pot);
+        }
+        let mut pairs = Vec::with_capacity(80);
+        for i in 0..10 {
+            for (a, b) in [(4, 0), (7, 3), (5, 1), (6, 2)] {
+                pairs.push(pots[a][i]);
+                pairs.push(pots[b][i]);
+            }
+        }
+        let two_legged = vec![false, false, true, true, true, true, true, true];
+        let stage = self.new_knockout_stage(cup, None, pairs.len() as i32, 2, 0, two_legged, 2029);
+        self.world.competition_mut(cup).knockout = Some(stage);
+        self.new_knockout_round(stage, &pairs, 0, false, 0, 2, false);
+        if let Some(r) = self.world.stage_mut(stage).rounds.last_mut() {
+            r.format_code = 2129;
+        }
+        true
     }
 
     /// `ay.zj()`: three clubs from the bottom half of every league may want a coach.

@@ -556,6 +556,7 @@ dependencies = [
  "brasfoot-persistence",
  "brasfoot-simulation",
  "brasfoot-systems",
+ "deunicode",
  "eframe",
  "egui_extras",
  "egui_kittest",

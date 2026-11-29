@@ -1,7 +1,7 @@
-//! The opening screen (`a.gq`): new game, saved game and exit, in the app's own look instead of
-//! the game's picture (`aiconsj/tela_inicial.jpg`). The editor is not ported yet and stays out.
-//! A shortcut to the latest career of this app comes first, and the data sources (Patches) come
-//! after the saved games; the original has neither.
+//! The opening screen (`a.gq`): new game, saved game, editor, patches and exit, in the app's own
+//! look instead of the game's picture (`aiconsj/tela_inicial.jpg`). A shortcut to the latest
+//! career of this app comes first, and the Editor and data sources (Patches) come after the saved
+//! games.
 
 use std::path::PathBuf;
 
@@ -55,6 +55,9 @@ impl OpeningScreen {
             }
             if menu::row(ui, Glyph::Folder, &t.text("opening-saved-game", None), &t.text("opening-saved-game-detail", None), false, true).clicked() {
                 navigation = Navigation::SavedGame;
+            }
+            if menu::row(ui, Glyph::Edit, &t.text("opening-editor", None), &t.text("opening-editor-detail", None), false, true).clicked() {
+                navigation = Navigation::Editor;
             }
             if menu::row(ui, Glyph::Layers, &t.text("opening-patches", None), &t.text("opening-patches-detail", None), false, true).clicked() {
                 navigation = Navigation::Patches;

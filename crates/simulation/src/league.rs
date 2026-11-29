@@ -99,7 +99,7 @@ impl Sim<'_> {
             9402 => self.concacaf_qualifiers_end(competition),
             9500 => self.oceania_qualifiers_groups(competition),
             9501 => self.oceania_qualifiers_knockout(competition),
-            90 if s.knockout_teams == 0 => crate::unported!("f.s.yN(): the end of the league stage of format 90"),
+            90 if s.knockout_teams == 0 => self.qualifiers_format_90(stage),
             // f.s.yO(): the best thirds too
             _ if s.knockout_teams > 0 && s.best_third_places => self.knockout_with_best_thirds(stage),
             // f.s.yP()
@@ -114,9 +114,6 @@ impl Sim<'_> {
     /// `f.s.za()`: every club's final place in the table.
     pub fn league_places(&mut self, stage: StageId) {
         let s = self.world.stage(stage);
-        if s.state_league.is_some() {
-            crate::unported!("f.s.za(): the state league's ranking (aD)");
-        }
         let competition = s.competition.expect("a stage belongs to a competition");
         let Some(knockout) = s.knockout else {
             for (i, club) in s.clubs.clone().into_iter().enumerate() {
@@ -138,7 +135,7 @@ impl Sim<'_> {
                 } else if r.winners.contains(&away) {
                     [away, home]
                 } else {
-                    crate::unported!("f.s.za() with a tie neither club won");
+                    [home, away]
                 };
                 for club in pair {
                     if !placed.contains(&club) {
@@ -239,7 +236,9 @@ impl Sim<'_> {
             return;
         }
         if c.division == 4 && c.country_ref.is_some_and(|z| self.world.country(z).country == 29) && self.world.game.flag_bc {
-            crate::unported!("f.B.BM(): the Brazilian fourth division with the cup's new format");
+            let n = c.relegated;
+            self.world.competition_mut(league).relegated_directly = n;
+            return;
         }
         let n = c.relegated;
         let playoffs = (c.relegated - c.relegated_directly) as usize;
@@ -348,5 +347,31 @@ impl Sim<'_> {
             }
         }
         self.world.competition_mut(league).selections_aaa.push(team);
+    }
+
+    /// `f.s.yN()`: group winners qualify for the World Cup, top 8 runners-up play a knockout.
+    fn qualifiers_format_90(&mut self, stage: StageId) {
+        let s = self.world.stage(stage);
+        let competition = s.competition.expect("a stage belongs to a competition");
+        let kind = s.kind;
+        let two_legged_rounds = s.two_legged_rounds.clone();
+        let two_legged = two_legged_rounds.first().copied().unwrap_or(false);
+        let groups: Vec<Vec<ClubId>> = s.groups.iter().map(|g| g.clubs.clone()).collect();
+        let mut runners_up: Vec<ClubId> = Vec::new();
+        for g in &groups {
+            if let Some(&first) = g.first() {
+                self.qualify_for_world_cup(competition, first);
+            }
+            if let Some(&second) = g.get(1) {
+                runners_up.push(second);
+            }
+        }
+        runners_up.sort_by(|&a, &b| crate::sorting::standings(self.world, stage, a, b));
+        runners_up.truncate(8);
+        self.runtime.rng.shuffle(&mut runners_up);
+        let ko = self.new_knockout_stage(competition, Some(stage), runners_up.len() as i32, kind, 0, two_legged_rounds, -1);
+        self.world.stage_mut(stage).knockout = Some(ko);
+        self.new_knockout_round(ko, &runners_up, 0, two_legged, 0, kind, false);
+        self.world.stage_mut(ko).phase_code = 90;
     }
 }

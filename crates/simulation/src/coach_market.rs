@@ -257,7 +257,7 @@ impl Sim<'_> {
             // the club goes back to the AI, with new books (ah.lg()); the game remembers its
             // country (f.v(int)) and the coach's messages are gone (al.T(null))
             if self.world.club(club).country == 29 {
-                crate::unported!("f.u(int): the state of the Brazilian club a human coach leaves");
+                self.world.game.value_be = self.world.club(club).state;
             }
             self.world.game.value_bf = self.world.club(club).country;
             self.world.club_mut(club).human = false;

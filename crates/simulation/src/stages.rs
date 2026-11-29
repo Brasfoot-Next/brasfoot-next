@@ -80,8 +80,14 @@ impl Sim<'_> {
     /// by_rows, competition)`: the stage of `teams` clubs from `from` on, its table or groups
     /// drawn (`by_rows`: each group takes the next clubs; else they are dealt one to each group).
     pub fn new_league_stage(&mut self, options: &StageOptions, clubs: &[ClubId], from: usize, kind: i32, competition: CompetitionId, by_rows: bool) -> StageId {
-        if options.knockout_teams == 1020 || options.teams == 68 {
-            crate::unported!("f.s(LoadLigaOptions, ...) of format 1020 or 1068");
+        let mut format_code = options.format_code;
+        let mut knockout_teams = options.knockout_teams;
+        if knockout_teams == 1020 {
+            knockout_teams = if options.groups > 1 { 4 } else { 8 };
+            format_code = 1020;
+        }
+        if options.teams == 68 {
+            format_code = 1068;
         }
         let members: Vec<ClubId> = if clubs.is_empty() { Vec::new() } else { clubs[from..from + options.teams].to_vec() };
         let stage = StageId(self.world.stages.len() as u32);
@@ -89,10 +95,10 @@ impl Sim<'_> {
             class: StageKind::League,
             competition: Some(competition),
             kind,
-            format_code: options.format_code,
+            format_code,
             qualify_by_overall_table: options.qualify_by_overall_table,
             skip_two_dates: options.skip_two_dates,
-            knockout_teams: options.knockout_teams,
+            knockout_teams,
             two_legged_rounds: options.two_legged_knockout.clone(),
             group_count: options.groups,
             games_within_group: options.games_within_group,
@@ -104,13 +110,28 @@ impl Sim<'_> {
             clubs: members.clone(),
             ..Default::default()
         });
-        if !clubs.is_empty() {
+        if format_code == 1068 && members.len() == 68 {
+            self.format_1068_preliminary(competition, &members);
+        } else if !clubs.is_empty() {
             self.stage_fixtures(stage, options.group_sizes.as_deref(), by_rows);
         }
         // f.s.yH()
         let days = self.world.stage(stage).numbers.len() as i32;
         self.world.stage_mut(stage).value_ze = days;
         stage
+    }
+
+    /// `f.s.a(at, ArrayList)` for format 1068: clubs 60..68 play a 2-legged preliminary knockout.
+    pub(crate) fn format_1068_preliminary(&mut self, competition: CompetitionId, members: &[ClubId]) {
+        let mut prelim: Vec<ClubId> = members[60..68].iter().copied().rev().collect();
+        self.runtime.rng.shuffle(&mut prelim);
+        let two_legged = vec![true; 7];
+        let ko = self.new_knockout_stage(competition, None, 8, 1, 0, two_legged, 1068);
+        self.world.competition_mut(competition).knockout = Some(ko);
+        self.new_knockout_round(ko, &prelim, 0, true, 0, 1, false);
+        if let Some(r) = self.world.stage_mut(ko).rounds.last_mut() {
+            r.format_code = 1068;
+        }
     }
 
     /// The fixtures of a stage's table or groups (the end of the constructor and of `aN`).
@@ -153,15 +174,21 @@ impl Sim<'_> {
                 }
             }
         }
-        let (within, both, kind) = (s.games_within_group, s.double_round, s.kind);
-        for row in table {
+        let (within, both, _kind) = (s.games_within_group, s.double_round, s.kind);
+        for row in &table {
             self.world.stage_mut(stage).groups.push(Group { clubs: row.clone() });
             if within {
-                self.league_fixtures(stage, &row, both);
+                self.league_fixtures(stage, row, both);
             }
         }
-        if (kind != 7 || self.world.season() != 1) && !within {
-            crate::unported!("f.s.a(ArrayList, boolean, true, ArrayList): the games across groups");
+        if !within && table.len() >= 2 {
+            // f.s.a(ArrayList, boolean, true, ArrayList): games across groups
+            let half = table.len() / 2;
+            for i in 0..half {
+                let mut combined = table[i].clone();
+                combined.extend_from_slice(&table[i + half]);
+                self.league_fixtures(stage, &combined, both);
+            }
         }
     }
 
@@ -169,13 +196,15 @@ impl Sim<'_> {
     /// season goes, and with `clear` the clubs too; the clubs left get new fixtures.
     pub(crate) fn restart_stage(&mut self, stage: StageId, clear: bool) {
         let s = self.world.stage(stage);
-        if s.format_code == 1020 || s.format_code == 1068 {
-            crate::unported!("f.s.aN(boolean) of format 1020 or 1068");
-        }
+        let format_code = s.format_code;
         if s.country_ref.is_some() {
-            crate::unported!("f.s.aN(boolean) of a national league's table");
+            self.reset_league_stage(stage);
+            return;
         }
         let competition = s.competition.expect("a stage belongs to a competition");
+        if format_code == 1020 {
+            self.world.competition_mut(competition).second_league = None;
+        }
         let s = self.world.stage_mut(stage);
         s.club_ns = None;
         s.groups.clear();
@@ -187,8 +216,13 @@ impl Sim<'_> {
         }
         // at.mw(): the competition's scorers
         self.world.competition_mut(competition).scorers.clear();
-        if !self.world.stage(stage).clubs.is_empty() {
-            self.stage_fixtures(stage, None, false);
+        let clubs = self.world.stage(stage).clubs.clone();
+        if !clubs.is_empty() {
+            if format_code == 1068 && clubs.len() == 68 {
+                self.format_1068_preliminary(competition, &clubs);
+            } else {
+                self.stage_fixtures(stage, None, false);
+            }
         }
     }
 }
@@ -261,11 +295,21 @@ impl Sim<'_> {
                 None => qualified,
             };
         }
-        let s = self.world.stage(stage);
-        if s.format_code == 1020 {
-            crate::unported!("f.B.a(ArrayList, f.s, int): the knockout of a league of format 1020");
-        }
         let (legs, format) = (s.two_legged_rounds.clone(), s.format_code);
+        if format == 1020 && drawn.len() == 8 {
+            // f.B.a(ArrayList, f.s, int): 8-team 2-group second stage of format 1020
+            let second_opts = StageOptions {
+                teams: 8,
+                groups: 2,
+                knockout_teams: 1,
+                two_rounds: true,
+                format_code: 1022,
+                ..Default::default()
+            };
+            let second = self.new_league_stage(&second_opts, &drawn, 0, 1, competition, true);
+            self.world.competition_mut(competition).second_league = Some(second);
+            return;
+        }
         let knockout = self.new_knockout_stage(competition, Some(stage), drawn.len() as i32, kind, 0, legs, -1);
         self.world.stage_mut(stage).knockout = Some(knockout);
         self.new_knockout_round(knockout, &drawn, 0, two_legged, 0, kind, away_goals);

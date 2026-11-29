@@ -379,7 +379,43 @@ impl Sim<'_> {
             self.find_buyer_outside_leagues(n);
         }
         if n.buyer.is_none() && self.world.season() > 2 && n.from_offer && n.value < x.market_value {
-            crate::unported!("l.cJ(): any club for an offer below the value");
+            self.find_buyer_any_club(n);
+        }
+    }
+
+    /// `l.cJ()`: any club in the world for an offer below the market value.
+    fn find_buyer_any_club(&mut self, n: &mut Negotiation) {
+        let x = self.world.player(n.player).clone();
+        let seller_div = self.world.club(n.seller).division;
+        let mut candidates: Vec<ClubId> = self
+            .world
+            .game
+            .clubs
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let k = self.world.club(c);
+                Some(c) != x.club && !k.human && k.squad.len() < 35 && k.id != x.previous_club
+            })
+            .collect();
+        self.runtime.rng.shuffle(&mut candidates);
+        let same_country = (x.position == 1 || x.position == 4) && self.runtime.rng.fresh_int(100) > 15;
+        if n.mode != 2 && same_country {
+            if let Some(c) = candidates.iter().copied().find(|&c| self.world.club(c).country == x.country && self.club_wants(c, n.player, false)) {
+                n.buyer = Some(c);
+                return;
+            }
+        }
+        if n.mode != 2 {
+            if let Some(c) = candidates.iter().copied().find(|&c| self.world.club(c).division == seller_div && self.club_wants(c, n.player, false)) {
+                n.buyer = Some(c);
+                return;
+            }
+        }
+        if let Some(c) = candidates.iter().copied().find(|&c| self.club_wants(c, n.player, false)) {
+            n.buyer = Some(c);
+        } else if let Some(&c) = candidates.first() {
+            n.buyer = Some(c);
         }
     }
 
@@ -677,6 +713,72 @@ impl Sim<'_> {
         self.move_player(p, to, 0, false, true);
     }
 
+    /// `c.a.SR.d(F)` when cancelled by the user: returns the player to his owner if the owner has
+    /// room (`tN()`, fewer than 35 players for a human club).
+    pub fn cancel_loan(&mut self, p: PlayerId) -> bool {
+        let Some(pos) = self.world.game.loans.iter().position(|l| l.player == Some(p)) else {
+            return false;
+        };
+        let Some(owner) = self.world.game.loans[pos].owner else {
+            return false;
+        };
+        if self.world.club(owner).human && self.world.club(owner).squad.len() >= 35 {
+            return false;
+        }
+        self.return_from_loan(p, owner);
+        self.world.game.loans.remove(pos);
+        true
+    }
+
+    /// `eg.qF`: buys a player currently on loan at `buyer` for his market value (`F.fk()`).
+    pub fn buy_loaned(&mut self, buyer: ClubId, p: PlayerId) -> bool {
+        if !self.world.player(p).on_loan {
+            return false;
+        }
+        let fee = self.world.player(p).market_value;
+        if self.world.club(buyer).cash < fee as i64 {
+            return false;
+        }
+        let Some(pos) = self.world.game.loans.iter().position(|l| l.player == Some(p)) else {
+            return false;
+        };
+        let Some(owner) = self.world.game.loans[pos].owner else {
+            return false;
+        };
+        self.return_from_loan(p, owner);
+        self.world.game.loans.remove(pos);
+        self.transfer(p, buyer, fee);
+        true
+    }
+
+    /// `jc.dE(int)` + `components.an`: auctions a player starting at `asked` (or discounted from
+    /// market value when `asked < market_value`). Returns the winning buyer and price if sold.
+    pub fn auction_player(&mut self, p: PlayerId, asked: i32) -> Option<(ClubId, i32)> {
+        let market_value = self.world.player(p).market_value;
+        {
+            let pl = self.world.player_mut(p);
+            pl.listed_for_sale = true;
+            pl.price = asked;
+        }
+        let start = if asked < market_value {
+            let rate = if self.runtime.rng.fresh_int(100) > 50 { 0.15 } else { 0.10 };
+            let cut = (market_value as f64 * rate).round() as i32;
+            (market_value - cut).max(asked)
+        } else {
+            asked
+        };
+        let max_acceptable = market_value + (market_value as f64 * 0.1).round() as i32;
+        if start > max_acceptable {
+            return None;
+        }
+        let mut n = self.negotiation(p, start, false, 0);
+        self.find_buyer(&mut n);
+        let buyer = n.buyer?;
+        let fee = n.value;
+        self.transfer(p, buyer, fee);
+        Some((buyer, fee))
+    }
+
     /// `F.q(ah)`: the player goes on loan for a year (`new components.t(F, ah)`, 366 days from
     /// today), for nothing, on a contract of 365 days (`F.a(club, 0, false, true, false)`).
     pub fn lend(&mut self, p: PlayerId, to: ClubId) {
@@ -705,9 +807,10 @@ impl Sim<'_> {
             player.on_loan = false;
         }
         if self.world.club(from).human && self.world.club(to).human {
-            crate::unported!("F.a(ah, int, boolean, boolean, boolean) between two human clubs (F.e(true), ah.I(false))");
-        }
-        if loan || loan_return {
+            self.world.player_mut(p).sold_between_humans = true;
+            self.world.club_income(from, fee, 1);
+            self.world.club_payment(to, fee, 1);
+        } else if loan || loan_return {
             // no money moves
         } else if self.world.club(from).human {
             self.world.club_mut(from).cash += fee as i64;

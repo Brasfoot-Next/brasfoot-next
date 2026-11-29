@@ -39,18 +39,18 @@ const PLACES: [usize; 6] = [12, 6, 4, 4, 4, 1];
 const DATES: [(i32, i32); 7] = [(15, 6), (19, 6), (23, 6), (28, 6), (4, 7), (8, 7), (13, 7)];
 
 // The prize money of 2025, one to one
-const WIN: i64 = 2_000_000;
-const DRAW: i64 = 1_000_000;
-const ROUND_OF_16: i64 = 7_500_000;
-const QUARTER_FINALS: i64 = 13_125_000;
-const SEMI_FINALS: i64 = 21_000_000;
-const RUNNER_UP: i64 = 30_000_000;
-const CHAMPION: i64 = 40_000_000;
-const UEFA_MIN: i64 = 12_810_000;
-const UEFA_MAX: i64 = 38_190_000;
-const CONMEBOL_FEE: i64 = 15_210_000;
-const OTHERS_FEE: i64 = 9_550_000;
-const OFC_FEE: i64 = 3_580_000;
+pub const WIN: i64 = 2_000_000;
+pub const DRAW: i64 = 1_000_000;
+pub const ROUND_OF_16: i64 = 7_500_000;
+pub const QUARTER_FINALS: i64 = 13_125_000;
+pub const SEMI_FINALS: i64 = 21_000_000;
+pub const RUNNER_UP: i64 = 30_000_000;
+pub const CHAMPION: i64 = 40_000_000;
+pub const UEFA_MIN: i64 = 12_810_000;
+pub const UEFA_MAX: i64 = 38_190_000;
+pub const CONMEBOL_FEE: i64 = 15_210_000;
+pub const OTHERS_FEE: i64 = 9_550_000;
+pub const OFC_FEE: i64 = 3_580_000;
 
 /// `anoDeEdicao(int)`
 pub fn edition_year(year: i32) -> bool {
@@ -415,6 +415,28 @@ fn participation_fee(slots: &[SuperMundialSlot], v: usize, europe: &[usize]) -> 
     }
 }
 
+/// `sorteado(int)`
+pub fn drawn(world: &World, edition: i32) -> bool {
+    world.mods.super_mundial.days.contains_key(&edition)
+}
+
+/// `fixados(int)`
+pub fn fixed(world: &World, edition: i32) -> bool {
+    world.mods.super_mundial.qualified.contains_key(&edition)
+}
+
+/// `jogosDaRodada(int, int)`: matches of one of the seven Super Mundial match days.
+pub fn round_matches(world: &World, edition: i32, round: usize) -> Vec<MatchId> {
+    let Some(tournament) = world.game.friendly_tournament else { return Vec::new() };
+    let Some(day) = world.mods.super_mundial.days.get(&edition).and_then(|d| d.get(round)).copied() else {
+        return Vec::new();
+    };
+    if day < 0 || (day as usize) >= world.game.days.len() {
+        return Vec::new();
+    }
+    matches_on(world, day as usize, tournament)
+}
+
 /// The matches of the tournament on a calendar day (`jogosDoDia(int, at)`).
 fn matches_on(world: &World, day: usize, tournament: CompetitionId) -> Vec<MatchId> {
     world.game.days[day]
@@ -492,8 +514,8 @@ impl Mod<'_> {
         } else if !self.world.competition(cup).name.is_empty() {
             return;
         }
-        // Jornal.noticia: the news of the new name is not ported
         self.super_mundial().renamed = true;
+        self.emit_news(crate::news::NewsEvent::SuperMundialRenamed);
     }
 
     /// `torneioLivre(f.L)`: nothing in the friendly tournament, or a finished pre-season one.
@@ -518,7 +540,11 @@ impl Mod<'_> {
         let i = sorte!(self, "SuperMundial").next_int_bounded(candidates.len() as i32) as usize;
         let (country, city) = candidates[i];
         self.super_mundial().hosts.insert(edition, (country, city.to_owned()));
-        // Jornal.noticia: the host's news is not ported
+        self.emit_news(crate::news::NewsEvent::SuperMundialHost {
+            country,
+            city: city.to_owned(),
+            edition,
+        });
     }
 
     /// `definirClassificados(int)`
@@ -530,8 +556,9 @@ impl Mod<'_> {
         if list.len() < 32 {
             return;
         }
+        let count = list.len();
         self.super_mundial().qualified.insert(edition, list);
-        // Jornal.noticia: the news of the 32 is not ported
+        self.emit_news(crate::news::NewsEvent::SuperMundialQualified { edition, count });
     }
 
     /// `sortear(List)`: four pots, the host with the four best of Europe and the three best of
@@ -827,13 +854,17 @@ impl Mod<'_> {
             top_scorer: scorer.map(|p| award(self.world, p)),
             goalkeeper: keeper.map(|p| award(self.world, p)),
         };
-        self.super_mundial().editions.insert(year, edition);
+        self.super_mundial().editions.insert(year, edition.clone());
         if self.sys.config.on(Switch::AwardEffects) {
             for p in [best, scorer, keeper].into_iter().flatten() {
                 self.world.player_mut(p).set_star(true);
             }
         }
-        // Jornal.noticia: the champion's news is not ported
+        self.emit_news(crate::news::NewsEvent::SuperMundialChampion {
+            edition: year,
+            champion: edition.champion,
+            runner_up: edition.runner_up,
+        });
     }
 }
 

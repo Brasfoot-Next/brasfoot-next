@@ -16,6 +16,7 @@ use eframe::egui;
 use crate::career::Career;
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
+use crate::screens::editor::EditorScreen;
 use crate::screens::new_game::NewGameScreen;
 use crate::screens::opening::OpeningScreen;
 use crate::screens::patches::PatchesScreen;
@@ -48,11 +49,15 @@ impl App {
     /// The start screen, or with `BF_OPEN` a career at once (`BF_TAB` opens a dialog).
     pub fn new(t: Translator, files: GameFiles) -> Self {
         let mut state = State::Opening(OpeningScreen::new());
-        // development: BF_SCREEN=saved|new|patches starts on the saved games or new game screen
+        if crate::screens::editor::io::url_requests_editor() {
+            state = State::Editor(Box::new(EditorScreen::new(&files)));
+        }
+        // development: BF_SCREEN=saved|new|patches|editor starts on the requested screen
         match std::env::var("BF_SCREEN").as_deref() {
             Ok("saved") => state = State::SavedGame(StartScreen::new(&files)),
             Ok("new") => state = State::NewGame(NewGameScreen::new(&files)),
             Ok("patches") => state = State::Patches(PatchesScreen::new()),
+            Ok("editor") => state = State::Editor(Box::new(EditorScreen::new(&files))),
             _ => {}
         }
         if let Some(path) = std::env::var_os("BF_OPEN").map(std::path::PathBuf::from) {
@@ -207,6 +212,7 @@ pub enum State {
     NewGame(NewGameScreen),
     SavedGame(StartScreen),
     Patches(PatchesScreen),
+    Editor(Box<EditorScreen>),
     Support(SupportScreen),
     Career(Box<CareerScreen>),
 }
@@ -218,6 +224,9 @@ pub enum Navigation {
     NewGame,
     SavedGame,
     Patches,
+    Editor,
+    EditorNationalLeague(String),
+    EditorStateLeague(String),
     Support,
     OpenCareer(Career),
     CloseCareer,
@@ -251,6 +260,7 @@ impl App {
             State::NewGame(screen) => screen.show(ui, &self.t, &self.files),
             State::SavedGame(screen) => screen.show(ui, &self.t, &self.files),
             State::Patches(screen) => screen.show(ui, &self.t, &self.files),
+            State::Editor(screen) => screen.show(ui, &self.t, &self.files),
             State::Support(screen) => screen.show(ui, &self.t),
             State::Career(screen) => screen.show(ui, &self.t, &self.files),
         };
@@ -282,6 +292,13 @@ impl App {
             Navigation::NewGame => self.state = State::NewGame(NewGameScreen::new(&self.files)),
             Navigation::SavedGame => self.state = State::SavedGame(StartScreen::new(&self.files)),
             Navigation::Patches => self.state = State::Patches(PatchesScreen::new()),
+            Navigation::Editor => self.state = State::Editor(Box::new(EditorScreen::new(&self.files))),
+            Navigation::EditorNationalLeague(code) => {
+                self.state = State::Editor(Box::new(EditorScreen::with_national_league(&self.files, &code)));
+            }
+            Navigation::EditorStateLeague(code) => {
+                self.state = State::Editor(Box::new(EditorScreen::with_state_league(&self.files, &code)));
+            }
             Navigation::Support => self.state = State::Support(SupportScreen::new()),
             Navigation::OpenCareer(career) => self.state = State::Career(Box::new(CareerScreen::new(career))),
             Navigation::CloseCareer => self.state = State::Opening(OpeningScreen::new()),

@@ -53,6 +53,7 @@ impl Mod<'_> {
     pub(crate) fn window_loans(&mut self, number: i32) {
         let mut clubs = ai_clubs(self.world);
         sorte!(self, "Emprestimos").shuffle(&mut clubs);
+        let mut total_done = 0usize;
         for origin in clubs {
             let c = self.world.club(origin);
             if c.reputation < 3 || c.squad.len() <= 22 {
@@ -78,8 +79,11 @@ impl Mod<'_> {
                     done += 1;
                 }
             }
+            total_done += done;
         }
-        // Jornal.noticia: the window's loans are news only
+        if total_done > 0 {
+            self.emit_news(crate::news::NewsEvent::LoanWindowSummary { count: total_done });
+        }
     }
 
     /// `Emprestimos.pedidosParaHumanos()`: the AI clubs that ask to borrow the human clubs'
@@ -234,7 +238,12 @@ impl Mod<'_> {
                 continue;
             }
             self.pay_loan(team, owner, fine, true);
-            // Jornal.noticia: the fine's news is not ported
+            self.emit_news(crate::news::NewsEvent::LoanFine {
+                player: self.world.player(p).name.clone(),
+                owner: self.world.club(owner).name.clone(),
+                club: self.world.club(team).name.clone(),
+                fine,
+            });
         }
     }
 }

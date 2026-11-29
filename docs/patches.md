@@ -4,6 +4,8 @@ Times, elencos, ligas e imagens do Brasfoot Next ficam em **pacotes de dados**: 
 
 Um pacote é uma **base** (um banco completo) ou um **patch** (mudanças sobre uma base). No jogo, a tela Patches empilha as fontes: a base embaixo e os patches por cima, na ordem escolhida. Os dados só entram no **Novo jogo**, e carreiras em andamento nunca mudam.
 
+O **Editor** integrado ao jogo (acessível na tela inicial, pela tela **Patches**, pelos botões **Configurar** no **Novo jogo**, por `--editor` no desktop ou por `?editor` na versão web) cria e edita clubes, jogadores, elencos, ligas nacionais, estaduais, escudos e camisas diretamente nesse formato, salvando automaticamente uma camada de patch local pronta para jogar ou exportar em `.zip`.
+
 Código: `crates/datapack`. Ferramenta de linha de comando: `brasfoot-data`.
 
 ## Estrutura

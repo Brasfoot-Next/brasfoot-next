@@ -21,6 +21,11 @@ pub fn button(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool) -> egui:
     button_sized(ui, text, kind, enabled, 120.0)
 }
 
+/// A compact button sized to its label (used for top-left back links).
+pub fn compact_button(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool) -> egui::Response {
+    button_sized(ui, text, kind, enabled, 0.0)
+}
+
 /// A button as wide as the space it is in (the options of a choice).
 pub fn wide_button(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool) -> egui::Response {
     let width = ui.available_width();
@@ -49,7 +54,8 @@ fn button_sized(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool, width:
         .fill(if primary && enabled { theme::ACCENT } else { theme::CARD })
         .stroke(if primary && enabled { Stroke::NONE } else { Stroke::new(1.0, theme::BORDER) })
         .corner_radius(8)
-        .min_size(vec2(width, 32.0));
+        .min_size(vec2(width, 32.0))
+        .wrap_mode(egui::TextWrapMode::Extend);
     let response = ui.add_enabled(enabled, button);
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
@@ -61,7 +67,11 @@ pub fn tab(ui: &mut egui::Ui, text: &str, active: bool, enabled: bool, not_porte
 
 fn tab_sized(ui: &mut egui::Ui, text: &str, active: bool, enabled: bool, not_ported: &str, width: f32) -> egui::Response {
     let (fill, color) = if active { (GOLD, theme::HEADER) } else { (theme::CARD, if enabled { theme::TEXT } else { theme::MUTED }) };
-    let button = egui::Button::new(egui::RichText::new(text).font(theme::bold(12.0)).color(color)).fill(fill).corner_radius(6).min_size(vec2(width, 28.0));
+    let button = egui::Button::new(egui::RichText::new(text).font(theme::bold(12.0)).color(color))
+        .fill(fill)
+        .corner_radius(6)
+        .min_size(vec2(width, 28.0))
+        .wrap_mode(egui::TextWrapMode::Extend);
     let response = ui.add_enabled(enabled, button);
     if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)

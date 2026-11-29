@@ -171,14 +171,15 @@ pub fn jar_button(ui: &mut egui::Ui, files: &GameFiles, path: &str, size: f32) -
 
 /// The confidence bars of the club panel: a dark track filled with the club's text color and
 /// the percentage on it (`Visual.barra`).
-pub fn club_bar(ui: &mut egui::Ui, value: i32, color: egui::Color32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(122.0), 14.0), egui::Sense::hover());
+pub fn club_bar(ui: &mut egui::Ui, value: i32, color: egui::Color32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(122.0), 14.0), egui::Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme::HEADER);
     let fill = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * value.clamp(0, 100) as f32 / 100.0, rect.height()));
     ui.painter().rect_filled(fill, 0.0, color);
     ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, color), egui::StrokeKind::Inside);
     let light = color.r() as u32 + color.g() as u32 + color.b() as u32 > 380;
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("{value}%"), theme::regular(9.0), if light { theme::HEADER } else { theme::TEXT });
+    response
 }
 
 /// The energy column: a slim bar colored by what is left, with the percentage.
@@ -409,6 +410,24 @@ pub fn close_button(ui: &mut egui::Ui) -> bool {
 /// An icon (`glyphs`) painted centered in `rect`.
 pub fn paint_icon(painter: &egui::Painter, rect: egui::Rect, glyph: &str, color: egui::Color32) {
     painter.text(rect.center(), egui::Align2::CENTER_CENTER, glyph, theme::icon_font(rect.height()), color);
+}
+
+/// Paints a player's star or world-class star in `rect` (using the jar icon or a glyph fallback).
+pub fn paint_star(ui: &egui::Ui, files: &GameFiles, rect: egui::Rect, star: bool, world_class: bool) {
+    let icon = if world_class {
+        Some("aicons/estrelared.png")
+    } else if star {
+        Some("aicons/estrela.png")
+    } else {
+        None
+    };
+    let Some(icon) = icon else { return };
+    if let Some(uri) = files.jar_image(ui.ctx(), icon) {
+        egui::Image::new(uri).paint_at(ui, rect);
+    } else {
+        let color = if world_class { theme::BAD } else { theme::STAR };
+        paint_icon(ui.painter(), rect, crate::glyphs::STAR, color);
+    }
 }
 
 /// An icon of `size`.

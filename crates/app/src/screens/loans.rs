@@ -1,10 +1,10 @@
 //! The loans (`a.bs`, "Jogadores emprestados"): the players on loan at the club (`SR.e(ah)`,
-//! up to 4) and the club's players on loan elsewhere (`SR.f(ah)`, up to 10). Cancelling a loan
-//! (`SR.d(F)`) is not ported yet.
+//! up to 4) and the club's players on loan elsewhere (`SR.f(ah)`, up to 10).
 
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::world::World;
+use brasfoot_simulation::Sim;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -42,6 +42,7 @@ fn rows(world: &World, club: ClubId) -> (Vec<Row>, Vec<Row>) {
 pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
     let mut info = None;
+    let mut cancel = None;
     motion::dialog(ctx, "loans", open, egui::vec2(780.0, 620.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::LOANS), &t.text("loans-panel-tooltip-button", None)) {
             *open = false;
@@ -98,8 +99,13 @@ pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Trans
                     ui.add_space(start + width * 0.68 - ui.cursor().left());
                     ui.label(egui::RichText::new(format::date(t, clock, r.until)).font(theme::regular(13.0)));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // the cancel button (r_eli): not ported yet
-                        widgets::icon_button(ui, glyphs::ELIMINATED, 16.0, theme::TEXT_RED, false).on_hover_text(t.text("toolbar-not-ported", None));
+                        // the cancel button (r_eli)
+                        if widgets::icon_button(ui, glyphs::ELIMINATED, 16.0, theme::TEXT_RED, true)
+                            .on_hover_text(t.text("loans-panel-cancel", None))
+                            .clicked()
+                        {
+                            cancel = Some(r.player);
+                        }
                         // the info button: the player's card
                         if widgets::icon_button(ui, glyphs::CAREER, 16.0, theme::ACCENT, true).on_hover_text(t.text("teams-tab-career", None)).clicked() {
                             info = Some(r.player);
@@ -110,6 +116,10 @@ pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Trans
             ui.add_space(18.0);
         }
     });
+    if let Some(p) = cancel {
+        let mut sim = Sim { world: &mut s.career.world, runtime: &mut s.career.runtime, hooks: &mut s.career.systems, human: None };
+        sim.cancel_loan(p);
+    }
     if info.is_some() {
         s.open_player = info;
     }

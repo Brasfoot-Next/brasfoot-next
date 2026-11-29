@@ -118,6 +118,42 @@ newspaper-section-your-club = Seu clube
 newspaper-section-records = Craques e recordes
 newspaper-section-youth = Base
 newspaper-section-world = Mundo
+
+# Gazeta do Brasfoot: NewsEvent
+news-staff-hired-title = { $club } contrata { $name }
+news-staff-hired-body = <b>Reforço na comissão técnica</b><br><br>{ $name } ({ $role }, { $profile }, nível { $level }) chega com salário de { $wage }/mês.
+news-owner-arrived-title = Investidor compra o { $club }
+news-owner-arrived-body = <b>Dinheiro novo!</b><br><br>O fundo { $owner } assume o { $club } e injeta { $injection } no clube.
+news-owner-left-title = Dono abandona o { $club }
+news-owner-left-body = <b>Crise!</b><br><br>O dono do { $club } deixou o comando do clube.
+news-facility-title = { $club } inaugura { $facility } (nível { $level })
+news-facility-body = <b>Investimento de { $cost }!</b><br><br>O <b>{ $club }</b> concluiu a obra de { $facility } para o nível { $level }.
+news-satellite-facility-title = { $parent } moderniza { $facility } do { $satellite }
+news-satellite-facility-body = O <b>{ $parent }</b> financiou a evolução de { $facility } do { $satellite } para o nível { $level }.
+news-campaign-title-1 = { $club } lança campanha nacional
+news-campaign-title-2 = { $club } faz excursão internacional
+news-campaign-title-3 = { $club } realiza Tour Mundial histórico!
+news-campaign-body = <b>Marketing em alta!</b><br><br>O <b>{ $club }</b> investiu { $cost } em ação de marca e sócios.
+news-academy-trials-title = Peneira da Academia: +{ $count } jovens
+news-academy-trials-body = A Academia do <b>{ $club }</b> revelou { $count } novos talentos para a base.
+news-stadium-expanded-title = { $club } amplia estádio para { $capacity } lugares
+news-stadium-expanded-body = O <b>{ $club }</b> concluiu a ampliação de sua arena para { $capacity } torcedores.
+news-loan-window-title = Janela de empréstimos
+news-loan-window-body = <b>{ $count } jovens foram emprestados</b> por clubes grandes para ganhar minutos em clubes menores.
+news-loan-fine-title = Multa por enfrentar o dono
+news-loan-fine-body = <b>{ $player }</b>, emprestado pelo { $owner }, jogou pelo { $club } contra o clube de origem e gerou multa de { $fine }.
+news-sm-renamed-title = FIFA rebatiza o Mundial anual: agora é Copa Intercontinental
+news-sm-renamed-body = <b>O torneio anual dos campeões continentais muda de nome.</b><br><br>A partir desta temporada a competição anual passa a se chamar Copa Intercontinental.
+news-sm-host-title = { $country } vai sediar o Super Mundial de Clubes { $edition }
+news-sm-host-body = <b>A FIFA escolheu a sede do Super Mundial de Clubes de { $edition }.</b><br><br>O torneio será disputado em { $country }, com final prevista para { $city }.
+news-sm-qualified-title = Definidos os { $count } do Super Mundial de Clubes { $edition }
+news-sm-qualified-body = Todos os participantes da edição de { $edition } do Super Mundial estão confirmados.
+news-sm-draw-title = Sorteio do Super Mundial de Clubes { $edition }
+news-sm-draw-body = Os oito grupos do Super Mundial de Clubes { $edition } foram definidos.
+news-sm-payout-title = Super Mundial paga { $amount } ao { $club }
+news-sm-payout-body = O { $club } recebeu { $amount } em premiação pela campanha no Super Mundial.
+news-sm-champion-title = { $champion } conquista o Super Mundial de Clubes { $edition }
+news-sm-champion-body = <b>Campeão mundial!</b><br><br>O <b>{ $champion }</b> venceu o <b>{ $runner_up }</b> e conquistou o Super Mundial de Clubes { $edition }.
 toolbar-history = História
 toolbar-options = Opções
 toolbar-advance = Avançar dia
@@ -140,6 +176,7 @@ home-next-away = Próximo Jogo - Fora
 home-next-home-derby = Próximo Jogo - Casa - clássico
 home-next-away-derby = Próximo Jogo - Fora - clássico
 home-pick-team = Escalar Time
+home-back-to-my-club = Voltar ao meu time
 home-no-next-match = Sem jogos marcados nesta temporada.
 
 # Squad table (b.Q, the mod's Rating column)
@@ -902,6 +939,8 @@ sell-player-note-contract-fee = Jogadores com contrato pagam multa de rescisão.
 sell-player-note-estimated-fee = Multa estimada deste jogador: { $percent }% da venda
 sell-player-invalid-value = valor inválido
 sell-player-error-invalid-price = O preço do jogador não é válido.
+sell-player-auction-won = Comprador: { $club } vendido por { $price }
+sell-player-auction-none = Não houve compradores - tente com um preço menor...
 
 # a.ji: retire a player
 retire-title = Aposentar jogador
@@ -925,6 +964,19 @@ loans-panel-header-owner = Time a que pertence
 loans-panel-header-playing-at = Jogando no time
 loans-panel-header-end-date = Data fim do empréstimo
 loans-panel-none = Nenhum
+loans-panel-cancel = Cancelar empréstimo
+loans-panel-no-room = Não há vagas no time de origem
+
+# a.ce: squad numbering
+squad-numbers-title = Numeração do elenco
+squad-numbers-select = Selecione um jogador:
+squad-numbers-prompt = Escolha um número entre 1 e 99:
+squad-numbers-choose = escolher
+squad-numbers-auto = escolha automática
+squad-numbers-clear-all = limpar todos
+squad-numbers-clear-selected = limpa selecionado
+squad-numbers-taken = Número já escolhido
+squad-numbers-none-selected = Selecione um jogador
 
 # a.dk: player history
 player-history-title = { $name } ({ $position })

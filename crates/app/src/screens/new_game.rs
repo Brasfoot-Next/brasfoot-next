@@ -11,11 +11,12 @@ use brasfoot_model::countries;
 use brasfoot_model::ids::{ClubId, CountryId};
 use brasfoot_model::options::GameOptions;
 use brasfoot_simulation::new_game::{NewGame, STATES, coach_screen_divisions};
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, Color32, RichText, Stroke};
 
 use crate::Navigation;
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
+use crate::motion;
 use crate::patches::Loaded;
 use crate::screens::menu;
 use crate::theme;
@@ -48,6 +49,7 @@ struct Settings {
     year: usize,
     /// The league row selected (`JG`).
     row: Option<usize>,
+    prefs_open: bool,
     error: Option<String>,
 }
 
@@ -69,6 +71,7 @@ struct CoachStep {
     nationality: i32,
     /// `count`: coaches added with "Adicionar e incluir outro".
     added: usize,
+    friendly_tournament: bool,
     error: Option<String>,
 }
 
@@ -165,7 +168,7 @@ impl NewGameScreen {
             Step::Loading(rx) => match rx.try_recv() {
                 Ok((new_game, options)) => {
                     let row = new_game.leagues.iter().position(|l| l.selected);
-                    Step::Settings(Settings { new_game, options, year: 0, row, error: None })
+                    Step::Settings(Settings { new_game, options, year: 0, row, prefs_open: false, error: None })
                 }
                 Err(mpsc::TryRecvError::Empty) => {
                     ui.ctx().request_repaint();
@@ -198,7 +201,7 @@ impl NewGameScreen {
                 Step::NoData => match no_data(ui, t) {
                     SettingsAction::Back => navigation = Navigation::Opening,
                     SettingsAction::Start => navigation = Navigation::Patches,
-                    SettingsAction::Stay => {}
+                    SettingsAction::Stay | SettingsAction::ConfigureLeague(_) | SettingsAction::ConfigureStates => {}
                 },
                 Step::Creating(..) => {
                     waiting(ui, &t.text("add-human-coach-creating", None));
@@ -207,6 +210,8 @@ impl NewGameScreen {
                     SettingsAction::Stay => {}
                     SettingsAction::Back => navigation = Navigation::Opening,
                     SettingsAction::Start => next = Some(settings.start(files)),
+                    SettingsAction::ConfigureLeague(code) => navigation = Navigation::EditorNationalLeague(code),
+                    SettingsAction::ConfigureStates => navigation = Navigation::EditorStateLeague("SP".to_owned()),
                 },
                 Step::Coach(coach) => {
                     if let Some(career) = coach.show(ui, t, files) {
@@ -252,19 +257,14 @@ enum SettingsAction {
     Stay,
     Back,
     Start,
+    ConfigureLeague(String),
+    ConfigureStates,
 }
 
 impl Settings {
     /// `bW.oq()` without its message: the leagues chosen and the world made in the background.
     fn start(&mut self, files: &GameFiles) -> mpsc::Receiver<Result<Career, CareerError>> {
-        let mut options = self.options.clone();
-        // the parts of the new game not ported yet stay off
-        options.plays_state = false;
-        options.plays_regionals = false;
-        options.plays_international_clubs = false;
-        options.plays_all_national_teams = false;
-        // the real groups are Qatar 2022's; a career starts in 2026 or 2027
-        options.use_real_cup_groups = false;
+        let options = self.options.clone();
         let year = START_YEARS[self.year.min(START_YEARS.len() - 1)];
         let new_game = self.new_game.clone();
         let files = GameFiles::locate_at(&files.dir);
@@ -293,15 +293,23 @@ impl Settings {
         let wide = ui.available_width() >= 760.0;
         if wide {
             ui.columns(2, |cols| {
-                self.left_column(&mut cols[0], t, files);
-                self.right_column(&mut cols[1], t);
+                if let Some(code) = self.left_column(&mut cols[0], t, files) {
+                    action = SettingsAction::ConfigureLeague(code);
+                }
+                if self.right_column(&mut cols[1], t) {
+                    action = SettingsAction::ConfigureStates;
+                }
             });
         } else {
-            self.left_column(ui, t, files);
+            if let Some(code) = self.left_column(ui, t, files) {
+                action = SettingsAction::ConfigureLeague(code);
+            }
             ui.add_space(12.0);
-            self.right_column(ui, t);
+            if self.right_column(ui, t) {
+                action = SettingsAction::ConfigureStates;
+            }
         }
-        ui.add_space(18.0);
+        ui.add_space(10.0);
         ui.horizontal(|ui| {
             if let Some(e) = &self.error {
                 ui.label(RichText::new(e).color(theme::TEXT_RED).size(13.0));
@@ -320,30 +328,47 @@ impl Settings {
         action
     }
 
-    fn left_column(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
+    fn left_column(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Option<String> {
         menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            self.leagues(ui, t, files);
-        });
+            self.leagues(ui, t, files)
+        }).inner
     }
 
     /// The state leagues, the international competitions and the career's rules.
-    fn right_column(&mut self, ui: &mut egui::Ui, t: &Translator) {
-        menu::panel().show(ui, |ui| {
+    fn right_column(&mut self, ui: &mut egui::Ui, t: &Translator) -> bool {
+        let conf_states = menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            self.states(ui, t);
-        });
+            self.states(ui, t)
+        }).inner;
         ui.add_space(12.0);
         menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
             menu::panel_title(ui, &t.text("initial-settings-section-international", None), |ui| {
-                controls::button(ui, &t.text("initial-settings-button-preferences", None), controls::Kind::Secondary, false).on_disabled_hover_text(t.text("initial-settings-not-ported", None));
+                if controls::button(ui, &t.text("initial-settings-button-preferences", None), controls::Kind::Secondary, true).clicked() {
+                    self.prefs_open = true;
+                }
             });
-            let mut off = false;
-            labelled_check(ui, t, &t.text("initial-settings-checkbox-club-cups", None), &mut off, false);
+            labelled_check(ui, t, &t.text("initial-settings-checkbox-club-cups", None), &mut self.options.plays_international_clubs, true);
             ui.add_space(6.0);
-            labelled_check(ui, t, &t.text("initial-settings-checkbox-national-teams", None), &mut off, false);
+            labelled_check(ui, t, &t.text("initial-settings-checkbox-national-teams", None), &mut self.options.plays_all_national_teams, true);
         });
+        if self.prefs_open {
+            let mut open = self.prefs_open;
+            let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+            motion::dialog(ui.ctx(), "intl-prefs", &mut open, egui::vec2(460.0, 220.0), frame, |ui, open| {
+                ui.label(RichText::new(t.text("initial-settings-prefs-title", None)).font(theme::bold(16.0)).color(Color32::WHITE));
+                ui.add_space(12.0);
+                labelled_check(ui, t, &t.text("initial-settings-prefs-default-groups", None), &mut self.options.default_international_groups, true);
+                ui.add_space(8.0);
+                labelled_check(ui, t, &t.text("initial-settings-prefs-real-cup", None), &mut self.options.use_real_cup_groups, true);
+                ui.add_space(16.0);
+                if controls::button(ui, &t.text("initial-settings-prefs-close", None), controls::Kind::Primary, true).clicked() {
+                    *open = false;
+                }
+            });
+            self.prefs_open = open;
+        }
         ui.add_space(12.0);
         menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -366,16 +391,23 @@ impl Settings {
                 self.year = i;
             }
         });
+        conf_states
     }
 
     /// The national leagues (`JG`): play, country, teams.
-    fn leagues(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
+    fn leagues(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Option<String> {
         let mut all = false;
+        let mut configure = false;
         menu::panel_title(ui, &t.text("initial-settings-section-leagues", None), |ui| {
-            controls::button(ui, &t.text("initial-settings-button-configure", None), controls::Kind::Secondary, false).on_disabled_hover_text(t.text("initial-settings-not-ported", None));
+            configure = controls::button(ui, &t.text("initial-settings-button-configure", None), controls::Kind::Secondary, true).clicked();
             // f.bi(): every league
             all = controls::button(ui, &t.text("initial-settings-select-all", None), controls::Kind::Secondary, true).clicked();
         });
+        if configure {
+            let country_id = self.row.and_then(|r| self.new_game.leagues.get(r)).map_or(29, |l| l.country);
+            let code = brasfoot_datapack::codes::country_code(country_id).unwrap_or("BRA").to_owned();
+            return Some(code);
+        }
         if all {
             for i in 0..self.new_game.leagues.len() {
                 let country = self.new_game.leagues[i].country;
@@ -386,7 +418,7 @@ impl Settings {
         let chosen = self.new_game.leagues.iter().filter(|l| l.selected).count();
         ui.label(RichText::new(t.text("initial-settings-leagues-chosen", Some(&args([("count", chosen)])))).size(12.0).color(theme::MUTED));
         ui.add_space(6.0);
-        egui::ScrollArea::vertical().id_salt("leagues").max_height(470.0).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("leagues").max_height(380.0).auto_shrink([false, false]).show(ui, |ui| {
             for i in 0..self.new_game.leagues.len() {
                 let l = &self.new_game.leagues[i];
                 let (country, teams, selected) = (l.country, l.teams, l.selected);
@@ -430,14 +462,16 @@ impl Settings {
                 }
             }
         });
+        None
     }
 
     /// The state leagues (`Mz`) and the regionals.
-    fn states(&mut self, ui: &mut egui::Ui, t: &Translator) {
+    fn states(&mut self, ui: &mut egui::Ui, t: &Translator) -> bool {
+        let mut configure = false;
         menu::panel_title(ui, &t.text("initial-settings-section-states", None), |ui| {
-            controls::button(ui, &t.text("initial-settings-button-configure", None), controls::Kind::Secondary, false).on_disabled_hover_text(t.text("initial-settings-not-ported", None));
+            configure = controls::button(ui, &t.text("initial-settings-button-configure", None), controls::Kind::Secondary, true).clicked();
         });
-        egui::ScrollArea::vertical().id_salt("states").max_height(120.0).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("states").max_height(96.0).auto_shrink([false, false]).show(ui, |ui| {
             for state in 0..STATES {
                 let row_rect = ui.available_rect_before_wrap();
                 let row_rect = egui::Rect::from_min_size(row_rect.min, egui::vec2(row_rect.width(), 24.0));
@@ -459,15 +493,15 @@ impl Settings {
             }
         });
         ui.add_space(8.0);
-        let mut off = false;
-        labelled_check(ui, t, &t.text("initial-settings-checkbox-play-states", None), &mut off, false);
+        labelled_check(ui, t, &t.text("initial-settings-checkbox-play-states", None), &mut self.options.plays_state, true);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            labelled_check(ui, t, &t.text("initial-settings-checkbox-play-regionals", None), &mut off, false);
+            labelled_check(ui, t, &t.text("initial-settings-checkbox-play-regionals", None), &mut self.options.plays_regionals, true);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 controls::button(ui, &t.text("initial-settings-button-configure", None), controls::Kind::Secondary, false).on_disabled_hover_text(t.text("initial-settings-not-ported", None));
             });
         });
+        configure
     }
 }
 
@@ -481,6 +515,7 @@ impl CoachStep {
             name: String::new(),
             nationality: 29,
             added: 0,
+            friendly_tournament: false,
             error: None,
             country: 0,
             career: {
@@ -655,7 +690,9 @@ impl CoachStep {
                 }
             });
         });
-        ui.add_space(14.0);
+        ui.add_space(10.0);
+        labelled_check(ui, t, &t.text("add-human-coach-friendly-tournament", None), &mut self.friendly_tournament, true);
+        ui.add_space(10.0);
         if let Some(e) = &self.error {
             menu::error(ui, e);
         }
@@ -690,6 +727,22 @@ impl CoachStep {
         ui.add_space(32.0);
         if start {
             let mut career = std::mem::replace(&mut self.career, Career::empty());
+            if self.friendly_tournament
+                && let Some(first_human) = career.world.game.human_clubs.first().copied()
+            {
+                let mut invited = vec![first_human];
+                for &c in &career.world.game.clubs {
+                    if c != first_human && career.world.club(c).league_club {
+                        invited.push(c);
+                        if invited.len() == 8 {
+                            break;
+                        }
+                    }
+                }
+                if invited.len() >= 4 {
+                    career.create_friendly_tournament(&t.text("add-human-coach-friendly-name", None), invited);
+                }
+            }
             match career.begin() {
                 Ok(()) => return Some(career),
                 Err(e) => {

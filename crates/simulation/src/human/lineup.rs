@@ -82,14 +82,18 @@ impl LineupScreen {
         }
         let away = world.game_match(game_match).home != Some(club);
         let friendly = world.game_match(game_match).competition.is_some_and(|c| world.competition(c).kind == 0);
-        if friendly {
-            crate::unported!("bz.U(true) and bz.oe() of a friendly: the youth squad and the AY filter");
-        }
-        // bz.U(false)
+        // bz.U(friendly): friendly matches also allow youth_squad players
         let mut can_play = Vec::new();
         for p in world.club(club).squad.clone() {
             if available(world, p, Some(game_match), false) {
                 can_play.push(p);
+            }
+        }
+        if friendly {
+            for p in world.club(club).youth_squad.clone() {
+                if available(world, p, Some(game_match), true) && !can_play.contains(&p) {
+                    can_play.push(p);
+                }
             }
         }
         let mut screen = LineupScreen { club, game_match, available: can_play, grid: vec![Place::default(); PLACES], away };
@@ -182,6 +186,9 @@ impl LineupScreen {
                 Some(p) if self.available.contains(p) => Place { player: Some(*p), shirt: true },
                 _ => Place { player: None, shirt: true },
             };
+        }
+        if self.starters() == 0 {
+            self.empty_shirts();
         }
         self.fill_spare_places();
     }

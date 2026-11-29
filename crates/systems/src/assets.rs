@@ -498,7 +498,10 @@ impl Mod<'_> {
         }
         if made > 0 && Some(club) == my_club(self.world) {
             self.academy_tick();
-            // Jornal.noticia: the trials' news is not ported
+            self.emit_news(crate::news::NewsEvent::AcademyTrials {
+                club: self.world.club(club).name.clone(),
+                count: made as usize,
+            });
         }
         made
     }
@@ -549,7 +552,11 @@ impl Mod<'_> {
                     self.expand_stadium(club, add);
                     self.spend(club, cost);
                     spare -= cost;
-                    // the expansion's news is not ported
+                    let cap: i32 = self.world.stadium(stadium).capacity.iter().sum();
+                    self.emit_news(crate::news::NewsEvent::StadiumExpanded {
+                        club: self.world.club(club).name.clone(),
+                        capacity: cap,
+                    });
                 }
             }
 
@@ -574,7 +581,12 @@ impl Mod<'_> {
                         self.rename_generic_stadium(club);
                     }
                     self.spend(club, cost);
-                    // the inauguration's news is not ported
+                    self.emit_news(crate::news::NewsEvent::FacilityInaugurated {
+                        club: self.world.club(club).name.clone(),
+                        pillar,
+                        level: next,
+                        cost,
+                    });
                 }
             }
 
@@ -869,7 +881,12 @@ impl Mod<'_> {
         if inauguration {
             self.fans_event(3, FanEvent::Inauguration { pillar, level: next });
         }
-        // Jornal.noticia: the inauguration's news is not ported
+        self.emit_news(crate::news::NewsEvent::FacilityInaugurated {
+            club: self.world.club(club).name.clone(),
+            pillar,
+            level: next,
+            cost,
+        });
         Ok(())
     }
 
@@ -897,7 +914,12 @@ impl Mod<'_> {
         if pillar == Pillar::Academy {
             self.youth_trials(satellite, true);
         }
-        // Jornal.noticia: the investment's news is not ported
+        self.emit_news(crate::news::NewsEvent::SatelliteFacilityUpgraded {
+            parent: self.world.club(parent).name.clone(),
+            satellite: self.world.club(satellite).name.clone(),
+            pillar,
+            level: next,
+        });
         Ok(())
     }
 
@@ -1025,7 +1047,11 @@ impl Mod<'_> {
                 self.fans_event(fans, FanEvent::Campaign { kind });
             }
         }
-        // Jornal.noticia: the campaign's news is not ported
+        self.emit_news(crate::news::NewsEvent::MarketingCampaign {
+            club: self.world.club(club).name.clone(),
+            kind,
+            cost,
+        });
         Ok(())
     }
 

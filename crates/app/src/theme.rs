@@ -128,7 +128,8 @@ pub fn apply(ctx: &egui::Context) {
     ctx.all_styles_mut(|s| {
         // texts are not selectable, so a click on a table row's text picks the row
         s.interaction.selectable_labels = false;
-        s.animation_time = 0.12;
+        s.animation_time = 0.0;
+        s.scroll_animation = egui::style::ScrollAnimation::none();
         s.spacing.item_spacing = egui::vec2(6.0, 4.0);
         s.spacing.button_padding = egui::vec2(8.0, 4.0);
         s.text_styles.insert(egui::TextStyle::Body, regular(12.0));

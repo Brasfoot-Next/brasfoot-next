@@ -66,12 +66,20 @@ impl Mod<'_> {
             return Err(HireError::Reputation { minimum });
         }
         let year = crate::economy::year(self.world);
+        let club_name = self.world.club(club).name.clone();
         let staff = &mut self.world.mods.staff;
         staff.candidates.remove(candidate);
         staff.hired.retain(|m| m.role != p.role);
-        staff.hired.push(StaffMember { since: year, ..p });
+        staff.hired.push(StaffMember { since: year, ..p.clone() });
         staff.hired.sort_by_key(|m| m.role);
-        // Jornal.noticia: the news of the hiring is not ported
+        self.emit_news(crate::news::NewsEvent::StaffHired {
+            club: club_name,
+            name: p.name,
+            role: p.role,
+            profile: p.profile,
+            level: p.level,
+            wage: p.salary,
+        });
         Ok(())
     }
 

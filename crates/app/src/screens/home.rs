@@ -489,6 +489,7 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     let mut opened = None;
     let mut action = None;
     let human_squad = s.career.human_club() == Some(s.club);
+    let next_comp = view::next_match(world, s.club).and_then(|m| world.game_match(m).competition).filter(|&c| world.competition(c).kind != 0);
     egui::ScrollArea::vertical().id_salt("squad-rows").auto_shrink([false, false]).show(ui, |ui| {
         for (i, &p) in squad.iter().enumerate() {
             let (rect, response) = ui.allocate_exact_size(egui::vec2(total, 20.0), egui::Sense::click());
@@ -572,9 +573,15 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
                         painter.text(egui::pos2(tx, cell.center().y), egui::Align2::LEFT_CENTER, text, font, color);
                     }
                     "squad-column-energy" => widgets::paint_energy_bar(ui.painter(), cell, x.fitness),
-                    "" if x.is_injured(today) && cell.left() > rect.left() + 30.0 => {
-                        if let Some(icon) = files.jar_image(&ctx, "aicons/icontusao.png") {
-                            egui::Image::new(icon).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
+                    "" if cell.left() > rect.left() + 30.0 => {
+                        if x.is_injured(today) {
+                            if let Some(icon) = files.jar_image(&ctx, "aicons/icontusao.png") {
+                                egui::Image::new(icon).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
+                            }
+                        } else if next_comp.is_some() && x.competition_stats.iter().find(|h| h.competition_id == next_comp).is_some_and(|h| h.is_suspended()) {
+                            let card = egui::Rect::from_center_size(cell.center(), egui::vec2(9.0, 13.0));
+                            ui.painter().rect_filled(card, 1.5, theme::BAD);
+                            ui.painter().rect_stroke(card, 1.5, egui::Stroke::new(0.8, egui::Color32::from_white_alpha(180)), egui::StrokeKind::Inside);
                         }
                     }
                     _ => {

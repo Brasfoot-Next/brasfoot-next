@@ -443,6 +443,30 @@ fn spares(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wo
                 player_row(ui, t, world, state, slot, rect, &response, hovered_target);
             }
         });
+        let today = world.today_millis();
+        let unavailable: Vec<String> = world
+            .club(state.lineup.club)
+            .squad
+            .iter()
+            .filter(|p| !state.lineup.available.contains(p))
+            .map(|&p| {
+                let pl = world.player(p);
+                let reason = if pl.is_injured(today) {
+                    t.text("lineup-reason-injured", None)
+                } else {
+                    t.text("lineup-reason-suspended", None)
+                };
+                format!("{} ({})", pl.name, reason)
+            })
+            .collect();
+        if !unavailable.is_empty() {
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(t.text("lineup-unavailable-list", Some(&args([("names", unavailable.join(", "))]))))
+                    .font(theme::regular(11.0))
+                    .color(theme::MUTED),
+            );
+        }
     });
 }
 

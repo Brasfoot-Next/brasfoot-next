@@ -8,10 +8,37 @@ use eframe::egui;
 use crate::game_files::GameFiles;
 use crate::theme;
 
+/// A club's display name, falling back to its country's name for national teams with empty `name`.
+pub fn club_name(t: &Translator, world: &World, club: ClubId) -> String {
+    let c = world.club(club);
+    if c.name.trim().is_empty() && c.country >= 0 {
+        brasfoot_i18n::labels::country(t, c.country)
+    } else {
+        c.name.clone()
+    }
+}
+
+/// Paints a club's crest (or national flag for national teams) inside `rect`. Returns true if painted.
+pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: ClubId, rect: egui::Rect) -> bool {
+    let c = world.club(club);
+    let uri = files
+        .crest(ui.ctx(), &c.file_ref)
+        .or_else(|| (c.team_file_id < 0 && c.country >= 0).then(|| files.jar_image(ui.ctx(), &format!("aflags/{}.png", c.country))).flatten());
+    if let Some(uri) = uri {
+        egui::Image::new(uri).paint_at(ui, rect);
+        true
+    } else {
+        false
+    }
+}
+
 /// A club's crest, or its initial on the theme's card when the game has no picture.
 pub fn crest(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: ClubId, size: f32) {
     let c = world.club(club);
-    if let Some(uri) = files.crest(ui.ctx(), &c.file_ref) {
+    let uri = files
+        .crest(ui.ctx(), &c.file_ref)
+        .or_else(|| (c.team_file_id < 0 && c.country >= 0).then(|| files.jar_image(ui.ctx(), &format!("aflags/{}.png", c.country))).flatten());
+    if let Some(uri) = uri {
         ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(size, size)));
     } else {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());

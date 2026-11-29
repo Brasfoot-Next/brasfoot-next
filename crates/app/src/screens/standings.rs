@@ -338,12 +338,12 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
             let numbers_rect = egui::Rect::from_min_max(egui::pos2(rect.left() + 186.0, rect.top()), egui::pos2(rect.right(), rect.bottom() - 1.0));
             p.rect_filled(numbers_rect, 0.0, motion::mix(theme::PANEL_HIGH, theme::CARD_HOVER, hover));
             let mut x = name_rect.left() + 4.0;
-            if let Some(uri) = files.crest(ui.ctx(), &world.club(r.club).file_ref) {
-                egui::Image::new(uri).paint_at(ui, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 2.5), egui::vec2(20.0, 20.0)));
+            if widgets::paint_club_badge(ui, files, world, r.club, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 2.5), egui::vec2(20.0, 20.0))) {
                 x += 24.0;
             }
             let p = ui.painter();
-            let name = widgets::fit_text(p, &world.club(r.club).name, theme::bold(12.0), name_rect.right() - x - 4.0);
+            let club_label = widgets::club_name(t, world, r.club);
+            let name = widgets::fit_text(p, &club_label, theme::bold(12.0), name_rect.right() - x - 4.0);
             p.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, name, theme::bold(12.0), theme::TEXT);
             for (k, v) in r.numbers.iter().enumerate() {
                 p.text(egui::pos2(rect.left() + xs[k] + 15.0, rect.center().y), egui::Align2::CENTER_CENTER, v.to_string(), theme::bold(12.0), theme::TEXT);
@@ -379,9 +379,9 @@ fn knockout(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator,
             let h = if second.is_some() { 55.0 } else { 30.0 };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(470.0, h), egui::Sense::hover());
             ui.painter().rect_filled(rect.shrink2(egui::vec2(0.0, 1.0)), 0.0, theme::CARD);
-            tie_line(world, ui, files, egui::Rect::from_min_size(rect.min, egui::vec2(470.0, 27.0)), first);
+            tie_line(world, ui, files, t, egui::Rect::from_min_size(rect.min, egui::vec2(470.0, 27.0)), first);
             if let Some(second) = second {
-                tie_line(world, ui, files, egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 27.0), egui::vec2(470.0, 27.0)), second);
+                tie_line(world, ui, files, t, egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 27.0), egui::vec2(470.0, 27.0)), second);
             }
         }
         ui.add_space(8.0);
@@ -389,9 +389,9 @@ fn knockout(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator,
 }
 
 /// `components.av`: one leg, the winner in bold, penalties after the score.
-fn tie_line(world: &World, ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect, m: MatchId) {
+fn tie_line(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator, rect: egui::Rect, m: MatchId) {
     let g = world.game_match(m);
-    let side = |c: Option<ClubId>| c.map(|c| world.club(c).name.clone()).unwrap_or_default();
+    let side = |c: Option<ClubId>| c.map(|c| widgets::club_name(t, world, c)).unwrap_or_default();
     let winner = g.winner.or(if g.home_goals > g.away_goals { g.home } else if g.away_goals > g.home_goals { g.away } else { None });
     let font = |c: Option<ClubId>| if g.played && winner == c && c.is_some() { theme::bold(12.0) } else { theme::regular(12.0) };
     let p = ui.painter();
@@ -405,10 +405,8 @@ fn tie_line(world: &World, ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rec
     p.text(rect.center(), egui::Align2::CENTER_CENTER, score, theme::bold(12.0), theme::TEXT);
     p.text(egui::pos2(rect.center().x + 40.0, rect.center().y), egui::Align2::LEFT_CENTER, widgets::fit_text(p, &side(g.away), font(g.away), room), font(g.away), theme::TEXT);
     for (c, x) in [(g.home, rect.left() + 4.0), (g.away, rect.right() - 24.0)] {
-        if let Some(c) = c
-            && let Some(uri) = files.crest(ui.ctx(), &world.club(c).file_ref)
-        {
-            egui::Image::new(uri).paint_at(ui, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 3.0), egui::vec2(20.0, 20.0)));
+        if let Some(c) = c {
+            widgets::paint_club_badge(ui, files, world, c, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 3.0), egui::vec2(20.0, 20.0)));
         }
     }
 }
@@ -421,9 +419,8 @@ fn card_rows(world: &World, ui: &mut egui::Ui, files: &GameFiles, rows: &[(Optio
             Some((club, name, a, b)) => {
                 let mut left = rect.left() + 6.0;
                 if let Some(c) = *club
-                    && let Some(uri) = files.crest(ui.ctx(), &world.club(c).file_ref)
+                    && widgets::paint_club_badge(ui, files, world, c, egui::Rect::from_center_size(egui::pos2(left + 9.0, rect.center().y), egui::vec2(18.0, 18.0)))
                 {
-                    egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(egui::pos2(left + 9.0, rect.center().y), egui::vec2(18.0, 18.0)));
                     left += 22.0;
                 }
                 let p = ui.painter();
@@ -476,12 +473,12 @@ fn statistics(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     lines.push((t.text("tables-goal-average", None), t.text("tables-goal-average-value", Some(&args([("average", average), ("goals", h.goals.to_string()), ("games", h.games.to_string())])))));
     let biggest = h.biggest_win.map(|m| {
         let g = world.game_match(m);
-        let name = |c: Option<ClubId>| c.map(|c| world.club(c).name.clone()).unwrap_or_default();
+        let name = |c: Option<ClubId>| c.map(|c| widgets::club_name(t, world, c)).unwrap_or_default();
         format!("{} {} x {} {}", name(g.home), g.home_goals, g.away_goals, name(g.away))
     });
     lines.push((t.text("tables-biggest-win", None), biggest.unwrap_or_else(|| t.text("tables-no-big-win", None))));
-    lines.push((t.text("tables-last-champion", None), h.last_champion.map(|c| world.club(c).name.clone()).unwrap_or_else(|| empty.clone())));
-    let winners = if h.most_titles.is_empty() { empty.clone() } else { h.most_titles.iter().map(|(c, n)| format!("{} ({n})", world.club(*c).name)).collect::<Vec<_>>().join("\n") };
+    lines.push((t.text("tables-last-champion", None), h.last_champion.map(|c| widgets::club_name(t, world, c)).unwrap_or_else(|| empty.clone())));
+    let winners = if h.most_titles.is_empty() { empty.clone() } else { h.most_titles.iter().map(|(c, n)| format!("{} ({n})", widgets::club_name(t, world, *c))).collect::<Vec<_>>().join("\n") };
     lines.push((t.text("tables-most-titles", None), winners));
     egui::Frame::new().fill(theme::CARD).inner_margin(5).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -505,7 +502,7 @@ fn rounds_list(world: &World, ui: &mut egui::Ui, t: &Translator, stage: StageId)
         ui.label(egui::RichText::new(t.text("tables-round", Some(&args([("number", i + 1)])))).font(theme::bold(12.0)));
         for &m in round {
             let g = world.game_match(m);
-            let name = |c: Option<ClubId>| c.map(|c| world.club(c).name.clone()).unwrap_or_default();
+            let name = |c: Option<ClubId>| c.map(|c| widgets::club_name(t, world, c)).unwrap_or_default();
             ui.horizontal(|ui| {
                 ui.add_sized([120.0, 20.0], egui::Label::new(egui::RichText::new(name(g.home)).font(theme::regular(11.0))).halign(egui::Align::Max).truncate());
                 ui.add_sized([30.0, 20.0], egui::Label::new(egui::RichText::new(if g.played { format!("{}x{}", g.home_goals, g.away_goals) } else { "x".into() }).font(theme::bold(11.0))));

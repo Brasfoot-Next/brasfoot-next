@@ -73,16 +73,30 @@ pub fn paint_pitch(painter: &egui::Painter, rect: Rect) {
 
 /// A player on the pitch: a disc in the position's color with the strength, the name under it.
 pub fn token(painter: &egui::Painter, center: Pos2, position: i32, strength: i32, name: &str, selected: bool, captain: bool) {
+    token_with_energy(painter, center, position, strength, None, name, selected, captain);
+}
+
+/// A player on the pitch with an optional energy bar (`0..=100`) under the name.
+#[allow(clippy::too_many_arguments)]
+pub fn token_with_energy(painter: &egui::Painter, center: Pos2, position: i32, strength: i32, energy: Option<i32>, name: &str, selected: bool, captain: bool) {
     painter.circle_filled(center, TOKEN, theme::position_color(position));
     let ring = if selected { Stroke::new(3.0, Color32::WHITE) } else { Stroke::new(1.5, Color32::from_white_alpha(170)) };
     painter.circle_stroke(center, TOKEN, ring);
     painter.text(center, egui::Align2::CENTER_CENTER, strength.to_string(), theme::bold(13.0), Color32::WHITE);
     let mut job = egui::text::LayoutJob::simple_singleline(name.to_owned(), theme::bold(10.0), Color32::WHITE);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(86.0);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(104.0);
     let galley = painter.layout_job(job);
     let pill = Rect::from_center_size(center + vec2(0.0, TOKEN + 10.0), galley.size() + vec2(10.0, 3.0));
     painter.rect_filled(pill, 7.0, Color32::from_black_alpha(165));
     painter.galley(pill.min + vec2(5.0, 1.5), galley, Color32::WHITE);
+    if let Some(e) = energy {
+        let e = e.clamp(0, 100);
+        let bar_w = pill.width().max(48.0);
+        let bar = Rect::from_min_size(pos2(center.x - bar_w / 2.0, pill.bottom() + 2.0), vec2(bar_w, 4.0));
+        painter.rect_filled(bar, 2.0, Color32::from_black_alpha(190));
+        let fill = Rect::from_min_size(bar.min, vec2(bar.width() * e as f32 / 100.0, bar.height()));
+        painter.rect_filled(fill, 2.0, theme::energy_color(e));
+    }
     if captain {
         let badge = center + vec2(TOKEN * 0.8, -TOKEN * 0.8);
         painter.circle_filled(badge, 7.5, theme::STAR);

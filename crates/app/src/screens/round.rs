@@ -532,7 +532,7 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                         && w.dragging != Some(slot)
                     {
                         let x = s.career.world.player(p);
-                        token(ui.painter(), center, x.position, x.strength, &x.name, w.selected == Some(slot) || target, false);
+                        super::pitch::token_with_energy(ui.painter(), center, x.position, x.strength, Some(x.fitness), &x.name, w.selected == Some(slot) || target, false);
                     } else if w.dragging.is_some_and(|d| (2..=25).contains(&d)) {
                         ui.painter().circle_filled(center, if target { 9.0 } else { 4.0 }, Color32::from_white_alpha(if target { 200 } else { 70 }));
                     }

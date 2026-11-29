@@ -268,6 +268,8 @@ tables-most-titles = Maior vencedor:
 tables-group-letter = Grupo { $letter }
 tables-round = { $number }ª Rodada
 tables-knockout-round = { $number }ª fase
+tables-legend-promotion = Acesso
+tables-legend-relegation = Rebaixamento
 
 # Club calendar (a.L)
 calendar-title = Jogos do seu time

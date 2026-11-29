@@ -15,7 +15,7 @@ use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
-use crate::screens::pitch::{TOKEN, paint_pitch, slot_center, token};
+use crate::screens::pitch::{TOKEN, paint_pitch, slot_center};
 use crate::screens::widgets::{self, crest};
 use crate::{motion, theme, view};
 use crate::screens::controls;
@@ -215,7 +215,7 @@ fn drop_dragged(state: &mut LineupState, ui: &egui::Ui, world: &World, targets: 
         let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("lineup-drag")));
         let x = world.player(p);
         painter.circle_filled(pos + vec2(0.0, 3.0), TOKEN + 2.0, Color32::from_black_alpha(90));
-        token(&painter, pos, x.position, x.strength, &x.name, true, false);
+        super::pitch::token_with_energy(&painter, pos, x.position, x.strength, Some(x.fitness), &x.name, true, false);
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     if released || !down {
@@ -252,10 +252,53 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
             Some(p) if state.dragging != Some(slot) => {
                 let x = world.player(p);
                 let selected = state.selected_slot == Some(slot) || hovered_target;
-                token(painter, center, x.position, x.strength, &x.name, selected, captain == Some(p));
+                super::pitch::token_with_energy(painter, center, x.position, x.strength, Some(x.fitness), &x.name, selected, captain == Some(p));
                 if response.hovered() && state.dragging.is_none() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
                 }
+                let response = if state.dragging.is_none() {
+                    let is_cap = captain == Some(p);
+                    let is_fk = free_kicks == Some(p);
+                    let is_ck = corners == Some(p);
+                    response.on_hover_ui(|ui| {
+                        ui.label(egui::RichText::new(&x.name).font(theme::bold(13.0)).color(theme::TEXT));
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} · {} · {} anos",
+                                widgets::position_name(t, x.position),
+                                widgets::side_short(t, x.side),
+                                x.age,
+                            ))
+                            .font(theme::regular(11.0))
+                            .color(theme::MUTED),
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(format!("{} {}", t.text("squad-column-strength", None), x.strength)).font(theme::bold(12.0)).color(theme::TEXT));
+                            ui.add_space(6.0);
+                            ui.label(egui::RichText::new(format!("{} {}%", t.text("squad-column-energy", None), x.fitness)).font(theme::bold(12.0)).color(theme::energy_color(x.fitness)));
+                        });
+                        ui.label(
+                            egui::RichText::new(format!("{}/{}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2)))
+                                .font(theme::regular(11.0))
+                                .color(theme::MUTED),
+                        );
+                        let mut roles = Vec::new();
+                        if is_cap {
+                            roles.push(t.text("lineup-context-captain", None));
+                        }
+                        if is_fk {
+                            roles.push(t.text("lineup-context-free-kick", None));
+                        }
+                        if is_ck {
+                            roles.push(t.text("lineup-context-corner", None));
+                        }
+                        if !roles.is_empty() {
+                            ui.label(egui::RichText::new(roles.join(" · ")).font(theme::bold(11.0)).color(theme::STAR));
+                        }
+                    })
+                } else {
+                    response
+                };
                 // bz.AW: the right button's menu
                 response.context_menu(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;

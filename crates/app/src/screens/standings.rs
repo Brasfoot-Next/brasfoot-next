@@ -120,21 +120,89 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
     }
 }
 
-/// The row band of a club (`components.e.td()`): promotion, relegation or neutral.
-fn band(world: &World, stage: StageId, index: usize, count: usize) -> Color32 {
+struct StageZones {
+    bands: Vec<(usize, Color32, String)>,
+    relegated: usize,
+}
+
+fn country_continental_slots(world: &World, comp: brasfoot_model::ids::CompetitionId, country_id: i32) -> usize {
+    let c = world.competition(comp);
+    c.country_slots
+        .iter()
+        .chain(&c.country_slots_yw)
+        .filter(|s| s.country == country_id)
+        .map(|s| s.slots.max(0) as usize)
+        .sum()
+}
+
+fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
     let s = world.stage(stage);
     let relegated = brasfoot_simulation::league::relegated_places(world, stage) as usize;
-    let promoted = s
-        .competition
-        .map(|c| {
-            let comp = world.competition(c);
-            let divisions = comp.country_ref.map(|k| world.country(k).divisions.clone()).unwrap_or_default();
-            if comp.division > 1 && (comp.division as usize - 2) < divisions.len() { world.competition(divisions[comp.division as usize - 2]).relegated as usize } else { 0 }
-        })
-        .unwrap_or(0);
-    if index < promoted {
-        theme::BAND_GREEN
-    } else if relegated > 0 && index >= count.saturating_sub(relegated) {
+    let Some(comp_id) = s.competition else {
+        return StageZones { bands: Vec::new(), relegated };
+    };
+    let comp = world.competition(comp_id);
+    if comp.division > 1 {
+        let divisions = comp.country_ref.map(|k| world.country(k).divisions.clone()).unwrap_or_default();
+        let promoted = if (comp.division as usize - 2) < divisions.len() {
+            world.competition(divisions[comp.division as usize - 2]).relegated as usize
+        } else {
+            0
+        };
+        let mut bands = Vec::new();
+        if promoted > 0 {
+            bands.push((promoted, theme::BAND_GREEN, t.text("tables-legend-promotion", None)));
+        }
+        return StageZones { bands, relegated };
+    }
+
+    let country_id = comp.country_ref.map(|k| world.country(k).country).unwrap_or(-1);
+    if country_id < 0 {
+        return StageZones { bands: Vec::new(), relegated };
+    }
+    let g = &world.game;
+    let mut bands = Vec::new();
+    let tier1 = [
+        g.champions_league,
+        g.libertadores,
+        g.caf_champions_league,
+        g.afc_champions_league,
+        g.concacaf_champions_cup,
+        g.ofc_champions_league,
+    ];
+    for c in tier1.into_iter().flatten() {
+        let slots = country_continental_slots(world, c, country_id);
+        if slots > 0 {
+            bands.push((slots, theme::BAND_BLUE, widgets::competition_name(t, world, c)));
+            break;
+        }
+    }
+    for c in [g.europa_league, g.copa_sudamericana].into_iter().flatten() {
+        let slots = country_continental_slots(world, c, country_id);
+        if slots > 0 {
+            bands.push((slots, theme::BAND_YELLOW, widgets::competition_name(t, world, c)));
+            break;
+        }
+    }
+    if let Some(c) = g.conference_league {
+        let slots = country_continental_slots(world, c, country_id);
+        if slots > 0 {
+            bands.push((slots, theme::BAND_GREEN, widgets::competition_name(t, world, c)));
+        }
+    }
+    StageZones { bands, relegated }
+}
+
+/// The row band of a club (`components.e.td()`): continental/promotion, relegation or neutral.
+fn band(zones: &StageZones, index: usize, count: usize) -> Color32 {
+    let mut end = 0;
+    for &(slots, color, _) in &zones.bands {
+        end += slots;
+        if index < end {
+            return color;
+        }
+    }
+    if zones.relegated > 0 && index >= count.saturating_sub(zones.relegated) {
         theme::BAND_RED
     } else {
         theme::BAND_NEUTRAL
@@ -144,12 +212,15 @@ fn band(world: &World, stage: StageId, index: usize, count: usize) -> Color32 {
 fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, stage: StageId) {
     let world = &s.career.world;
     let groups = view::standings(world, stage);
+    let zones = stage_zones(world, t, stage);
     let columns = ["tables-column-points", "tables-column-games", "tables-column-wins", "tables-column-draws", "tables-column-losses", "tables-column-for", "tables-column-against", "tables-column-difference"];
-    let xs = [210.0, 240.0, 270.0, 300.0, 330.0, 365.0, 400.0, 435.0];
+    let xs = [188.0, 218.0, 248.0, 278.0, 308.0, 342.0, 376.0, 410.0];
+    let table_width = 446.0;
+    ui.spacing_mut().item_spacing.y = 0.0;
     for (g, rows) in groups.iter().enumerate() {
         // `components.aw`: the group's header
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(470.0, 25.0), egui::Sense::hover());
-        ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left() + 200.0, rect.top()), rect.max), 0.0, theme::HEADER);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(table_width, 24.0), egui::Sense::hover());
+        ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(rect.left() + 186.0, rect.top()), rect.max), 0.0, theme::HEADER);
         if groups.len() > 1 {
             ui.painter().text(rect.left_center() + egui::vec2(4.0, 0.0), egui::Align2::LEFT_CENTER, t.text("tables-group-letter", Some(&args([("letter", ((b'A' + g as u8) as char).to_string())]))), theme::bold(12.0), theme::TEXT);
         }
@@ -159,22 +230,22 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
         let n = rows.len();
         for (i, r) in rows.iter().enumerate() {
             // `components.au`: a table row
-            let (rect, response) = ui.allocate_exact_size(egui::vec2(470.0, 26.0), egui::Sense::hover());
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(table_width, 25.0), egui::Sense::hover());
             let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
             let p = ui.painter();
             let tied = i > 0 && rows[i - 1].numbers[0] == r.numbers[0] && rows[i - 1].numbers[2] == r.numbers[2] && rows[i - 1].numbers[7] == r.numbers[7] && rows[i - 1].numbers[5] == r.numbers[5];
             if !tied {
                 p.text(egui::pos2(rect.left() + 10.0, rect.center().y), egui::Align2::CENTER_CENTER, (i + 1).to_string(), theme::regular(12.0), theme::TEXT);
             }
-            let band_color = if groups.len() == 1 { band(world, stage, i, n) } else { theme::BAND_NEUTRAL };
+            let band_color = if groups.len() == 1 { band(&zones, i, n) } else { theme::BAND_NEUTRAL };
             p.rect_filled(egui::Rect::from_min_size(egui::pos2(rect.left() + 25.0, rect.top()), egui::vec2(5.0, rect.height() - 1.0)), 0.0, band_color);
-            let name_rect = egui::Rect::from_min_max(egui::pos2(rect.left() + 32.0, rect.top()), egui::pos2(rect.left() + 208.0, rect.bottom() - 1.0));
+            let name_rect = egui::Rect::from_min_max(egui::pos2(rect.left() + 32.0, rect.top()), egui::pos2(rect.left() + 186.0, rect.bottom() - 1.0));
             p.rect_filled(name_rect, 0.0, motion::mix(theme::CARD, theme::CARD_HOVER, hover));
-            let numbers_rect = egui::Rect::from_min_max(egui::pos2(rect.left() + 208.0, rect.top()), egui::pos2(rect.right(), rect.bottom() - 1.0));
+            let numbers_rect = egui::Rect::from_min_max(egui::pos2(rect.left() + 186.0, rect.top()), egui::pos2(rect.right(), rect.bottom() - 1.0));
             p.rect_filled(numbers_rect, 0.0, motion::mix(theme::PANEL_HIGH, theme::CARD_HOVER, hover));
             let mut x = name_rect.left() + 4.0;
             if let Some(uri) = files.crest(ui.ctx(), &world.club(r.club).file_ref) {
-                egui::Image::new(uri).paint_at(ui, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 3.0), egui::vec2(20.0, 20.0)));
+                egui::Image::new(uri).paint_at(ui, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 2.5), egui::vec2(20.0, 20.0)));
                 x += 24.0;
             }
             let p = ui.painter();
@@ -184,7 +255,23 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
                 p.text(egui::pos2(rect.left() + xs[k] + 15.0, rect.center().y), egui::Align2::CENTER_CENTER, v.to_string(), theme::bold(12.0), theme::TEXT);
             }
         }
-        ui.add_space(20.0);
+        if groups.len() == 1 && (!zones.bands.is_empty() || zones.relegated > 0) {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(10.0, 4.0);
+                for &(_, color, ref label) in &zones.bands {
+                    let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(dot, 2.0, color);
+                    ui.label(egui::RichText::new(label).font(theme::regular(11.0)).color(theme::MUTED));
+                }
+                if zones.relegated > 0 {
+                    let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(dot, 2.0, theme::BAND_RED);
+                    ui.label(egui::RichText::new(t.text("tables-legend-relegation", None)).font(theme::regular(11.0)).color(theme::MUTED));
+                }
+            });
+        }
+        ui.add_space(16.0);
     }
 }
 

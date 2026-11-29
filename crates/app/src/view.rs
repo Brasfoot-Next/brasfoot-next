@@ -46,6 +46,30 @@ pub fn competitions(world: &World) -> Vec<CompetitionId> {
         out.extend(k.cup);
     }
     out.extend(world.game.national_super_cups.iter().copied());
+    if world.game.plays_international_clubs {
+        let g = &world.game;
+        for c in [
+            g.champions_league,
+            g.europa_league,
+            g.conference_league,
+            g.libertadores,
+            g.copa_sudamericana,
+            g.caf_champions_league,
+            g.afc_champions_league,
+            g.concacaf_champions_cup,
+            g.ofc_champions_league,
+            g.super_cup_e,
+            g.super_cup_d,
+            g.intercontinental_cup,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !out.contains(&c) {
+                out.push(c);
+            }
+        }
+    }
     for (i, c) in world.competitions.iter().enumerate() {
         let id = CompetitionId(i as u32);
         if !out.contains(&id) && !stages_of(world, id).is_empty() && world.game.days.iter().any(|d| d.competitions.contains(&id)) {

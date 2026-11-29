@@ -334,7 +334,6 @@ lineup-title = Escalação
 lineup-bench-title = Banco de reservas
 lineup-available-title = Jogadores disponíveis
 lineup-default-checkbox = Escalação padrão
-lineup-saved-tactics = Táticas salvas:
 lineup-saved-slot-empty = Tática { $number } (vazia)
 lineup-saved-default-name = Tática { $number }
 lineup-saved-load = Carregar

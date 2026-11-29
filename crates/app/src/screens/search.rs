@@ -389,6 +389,9 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
 
     let Some(list) = &state.results else { return };
     let mut opened = None;
+    let mut offer_target = None;
+    let mut history_target = None;
+    let human_club = s.career.human_club();
     let ctx = ui.ctx().clone();
     ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical().id_salt("search-results").auto_shrink([false, false]).show_rows(ui, 24.0, list.len(), |ui, rows| {
@@ -396,12 +399,23 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             let p = list[i];
             let pl = world.player(p);
             let (rect, response) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::click());
-            if response.clicked() {
+            if response.clicked() || response.secondary_clicked() {
                 state.selected = Some(p);
             }
             if response.double_clicked() {
                 opened = Some(p);
             }
+            let can_offer = pl.club != human_club;
+            response.context_menu(|ui| {
+                if ui.add_enabled(can_offer, egui::Button::new(t.text("teams-button-offer", None))).clicked() {
+                    offer_target = Some(p);
+                    ui.close();
+                }
+                if ui.button(t.text("player-menu-history", None)).clicked() {
+                    history_target = Some(p);
+                    ui.close();
+                }
+            });
             let hover = motion::toward(&ctx, response.id, response.hovered(), motion::HOVER);
             let selected = state.selected == Some(p);
             let base = if i % 2 == 1 { theme::ROW_ALT } else { theme::PANEL };
@@ -459,6 +473,13 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         }
     });
     // gx.rQ(): the player's club in Teams
+    if let Some(p) = offer_target {
+        s.offer_state = Some(super::offer::OfferState::new(&s.career.world, p));
+        s.offer_open = true;
+    }
+    if let Some(p) = history_target {
+        s.open_player = Some(p);
+    }
     if let Some(p) = opened
         && let Some(club) = world.player(p).club
     {

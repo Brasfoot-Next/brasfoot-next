@@ -220,13 +220,6 @@ impl CareerScreen {
             self.contract_state = state;
             self.contract_open = open;
         }
-        let mut open = self.offer_open;
-        if open {
-            let mut state = self.offer_state.take();
-            offer::window(self, &mut state, &ctx, t, files, &mut open);
-            self.offer_state = state;
-            self.offer_open = open;
-        }
         squad_offer::window(self, &ctx, t, files);
         let mut open = self.youth_open;
         if open {
@@ -246,6 +239,13 @@ impl CareerScreen {
             search::window(self, &mut state, &ctx, t, files, &mut open);
             self.search_state = state;
             self.search_open = open;
+        }
+        let mut open = self.offer_open;
+        if open {
+            let mut state = self.offer_state.take();
+            offer::window(self, &mut state, &ctx, t, files, &mut open);
+            self.offer_state = state;
+            self.offer_open = open;
         }
         if ctx.input(|i| i.key_pressed(egui::Key::F3)) && !self.round_open {
             self.preferences_open = true;

@@ -187,10 +187,45 @@ impl LineupScreen {
                 _ => Place { player: None, shirt: true },
             };
         }
-        if self.starters() == 0 {
+        let has_pitch_shirts = saved.slots.iter().any(|&s| (1..FIRST_BENCH_PLACE as i32).contains(&s));
+        if !has_pitch_shirts {
             self.empty_shirts();
         }
         self.fill_spare_places();
+    }
+
+    fn to_saved(&self, name: String) -> SavedLineup {
+        let mut saved = SavedLineup { name, ..Default::default() };
+        for (slot, place) in self.grid[..FIRST_SPARE_PLACE].iter().enumerate() {
+            if place.player.is_some() || place.shirt {
+                saved.players.push(place.player);
+                saved.slots.push(slot as i32);
+            }
+        }
+        saved
+    }
+
+    /// Saves the current grid as the club's working draft / default line-up.
+    pub fn save_draft(&self, world: &mut World) {
+        world.club_mut(self.club).saved_lineup = Some(self.to_saved(String::new()));
+    }
+
+    /// Saves the current grid into one of the club's named tactical presets (`saved_lineups`).
+    pub fn save_preset(&self, world: &mut World, slot: usize, name: String) {
+        let list = &mut world.club_mut(self.club).saved_lineups;
+        if list.len() <= slot {
+            list.resize(slot + 1, None);
+        }
+        list[slot] = Some(self.to_saved(name));
+    }
+
+    /// Restores a tactical preset (`saved_lineups[slot]`) onto the grid. Returns false if empty.
+    pub fn load_preset(&mut self, world: &World, slot: usize) -> bool {
+        let Some(saved) = world.club(self.club).saved_lineups.get(slot).and_then(|s| s.as_ref()).cloned() else {
+            return false;
+        };
+        self.restore(&saved);
+        true
     }
 
     /// `bz.cU(int)`: a formation of the combo (`aq.rB`); 0 clears the grid, the others pick the
@@ -250,15 +285,7 @@ impl LineupScreen {
             return Err(NotEleven(starters));
         }
         // W(true)
-        let saved = world.club_mut(self.club).saved_lineup.get_or_insert_with(SavedLineup::default);
-        saved.players.clear();
-        saved.slots.clear();
-        for (slot, place) in self.grid[..FIRST_SPARE_PLACE].iter().enumerate() {
-            if place.player.is_some() || place.shirt {
-                saved.players.push(place.player);
-                saved.slots.push(slot as i32);
-            }
-        }
+        self.save_draft(world);
         // oi()
         world.club_mut(self.club).last_starters.clear();
         {

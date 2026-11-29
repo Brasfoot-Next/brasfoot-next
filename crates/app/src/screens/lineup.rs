@@ -50,12 +50,23 @@ pub struct LineupState {
     pub error: Option<String>,
     /// The place a player is being dragged from (`bz.AP`).
     dragging: Option<usize>,
+    /// Selected saved-tactic slot (0..3).
+    preset_slot: usize,
+    /// Editable name for saving a tactical preset.
+    preset_name: String,
 }
 
 impl LineupState {
     pub fn new(world: &mut World, club: ClubId, next_match: MatchId) -> Self {
         let lineup = LineupScreen::open(world, club, next_match);
-        LineupState { lineup, selected_slot: None, selected_formation: 0, error: None, dragging: None }
+        let preset_name = world
+            .club(club)
+            .saved_lineups
+            .first()
+            .and_then(|s| s.as_ref())
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
+        LineupState { lineup, selected_slot: None, selected_formation: 0, error: None, dragging: None, preset_slot: 0, preset_name }
     }
 
     /// A press, a drag or a click on a place.
@@ -111,6 +122,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
         });
     });
     if close {
+        state.lineup.save_draft(&mut s.career.world);
         *open = false;
     }
 
@@ -150,6 +162,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
             }
             ui.horizontal(|ui| {
                 if controls::button(ui, &t.text("lineup-button-back", None), controls::Kind::Secondary, true).clicked() {
+                    state.lineup.save_draft(&mut s.career.world);
                     *open = false;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -398,8 +411,69 @@ fn tactics(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &m
             ui.vertical(|ui| {
                 // bz.bS, bT, bU
                 widgets::tactics_combos(ui, t, "lineup-tactics", &mut world.club_mut(club).tactics);
+                ui.add_space(8.0);
+                saved_presets_row(state, ui, t, world);
             });
         });
+    });
+}
+
+fn saved_presets_row(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &mut World) {
+    const PRESET_SLOTS: usize = 3;
+    let club = state.lineup.club;
+    let slot_label = |world: &World, i: usize| -> String {
+        match world.club(club).saved_lineups.get(i).and_then(|s| s.as_ref()) {
+            Some(saved) if !saved.name.trim().is_empty() => format!("{} - {}", i + 1, saved.name),
+            Some(_) => t.text("lineup-saved-default-name", Some(&args([("number", (i + 1).to_string())]))),
+            None => t.text("lineup-saved-slot-empty", Some(&args([("number", (i + 1).to_string())]))),
+        }
+    };
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(t.text("lineup-saved-tactics", None)).font(theme::bold(12.0)).color(theme::MUTED));
+        let mut picked_slot = None;
+        egui::ComboBox::from_id_salt("lineup-preset")
+            .width(150.0)
+            .selected_text(slot_label(world, state.preset_slot))
+            .show_ui(ui, |ui| {
+                for i in 0..PRESET_SLOTS {
+                    if ui.selectable_label(state.preset_slot == i, slot_label(world, i)).clicked() {
+                        picked_slot = Some(i);
+                    }
+                }
+            });
+        if let Some(i) = picked_slot {
+            state.preset_slot = i;
+            state.preset_name = world
+                .club(club)
+                .saved_lineups
+                .get(i)
+                .and_then(|s| s.as_ref())
+                .map(|s| s.name.clone())
+                .unwrap_or_default();
+        }
+        ui.add(
+            egui::TextEdit::singleline(&mut state.preset_name)
+                .desired_width(110.0)
+                .hint_text(t.text("lineup-saved-default-name", Some(&args([("number", (state.preset_slot + 1).to_string())]))))
+                .font(theme::regular(12.0)),
+        );
+        let has_saved = world.club(club).saved_lineups.get(state.preset_slot).is_some_and(|s| s.is_some());
+        if controls::compact_button(ui, &t.text("lineup-saved-load", None), controls::Kind::Secondary, has_saved).clicked()
+            && state.lineup.load_preset(world, state.preset_slot)
+        {
+            state.selected_slot = None;
+            state.error = None;
+        }
+        if controls::compact_button(ui, &t.text("lineup-saved-save", None), controls::Kind::Primary, true).clicked() {
+            let trimmed = state.preset_name.trim().to_owned();
+            let name = if trimmed.is_empty() {
+                t.text("lineup-saved-default-name", Some(&args([("number", (state.preset_slot + 1).to_string())])))
+            } else {
+                trimmed
+            };
+            state.lineup.save_preset(world, state.preset_slot, name.clone());
+            state.preset_name = name;
+        }
     });
 }
 

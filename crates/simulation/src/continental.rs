@@ -474,6 +474,7 @@ impl Sim<'_> {
             _ => "J",
         };
         self.runtime.checkpoint(&format!("f.{label}.yq"));
+        self.ensure_default_continental_slots(cup);
         match class {
             ConcacafChampionsCup => self.concacaf_champions_cup_draw(cup),
             Libertadores => self.libertadores_draw(cup),
@@ -484,6 +485,115 @@ impl Sim<'_> {
             ConferenceLeague => self.conference_league_draw(cup),
             other => unreachable!("{other:?} is not a continental cup"),
         }
+    }
+
+    fn ensure_default_continental_slots(&mut self, cup: CompetitionId) {
+        use brasfoot_model::saved::CompetitionKind::*;
+        let c = self.world.competition(cup);
+        if !c.country_slots.is_empty() || !c.country_slots_yw.is_empty() {
+            return;
+        }
+        let class = c.class;
+        let conf = match class {
+            ChampionsLeague | EuropaLeague | ConferenceLeague => 0,
+            Libertadores | CopaSudamericana => 1,
+            CafChampionsLeague => 2,
+            AfcChampionsLeague => 3,
+            ConcacafChampionsCup => 4,
+            OfcChampionsLeague => 5,
+            _ => return,
+        };
+        let mut countries: Vec<(i32, i32)> = self
+            .world
+            .game
+            .countries
+            .iter()
+            .filter_map(|&cid| {
+                let country = self.world.country(cid);
+                if country.clubs_hv.is_empty() && country.divisions.is_empty() {
+                    return None;
+                }
+                let info = brasfoot_model::countries::country(country.country)?;
+                (info.confederation == conf).then_some((country.country, info.level))
+            })
+            .collect();
+        countries.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+
+        let mut slots = Vec::new();
+        let mut qualifier_slots = Vec::new();
+        let slot = |country, n| CountrySlots { country, slots: n, flag_ry: false };
+        match class {
+            ChampionsLeague => {
+                for (id, level) in countries {
+                    match level {
+                        20.. => slots.push(slot(id, 4)),
+                        19 => {
+                            slots.push(slot(id, 2));
+                            qualifier_slots.push(slot(id, 1));
+                        }
+                        18 => {
+                            slots.push(slot(id, 1));
+                            qualifier_slots.push(slot(id, 1));
+                        }
+                        _ => qualifier_slots.push(slot(id, 1)),
+                    }
+                }
+            }
+            EuropaLeague => {
+                for (id, level) in countries {
+                    if level >= 19 {
+                        slots.push(slot(id, 2));
+                    } else if level >= 16 {
+                        qualifier_slots.push(slot(id, 1));
+                    }
+                }
+            }
+            ConferenceLeague => {
+                for (id, level) in countries {
+                    let count = if level >= 18 { 2 } else { 1 };
+                    qualifier_slots.push(slot(id, count));
+                }
+            }
+            Libertadores => {
+                for (id, level) in countries {
+                    match id {
+                        29 => {
+                            slots.push(slot(id, 5));
+                            qualifier_slots.push(slot(id, 2));
+                        }
+                        11 => {
+                            slots.push(slot(id, 5));
+                            qualifier_slots.push(slot(id, 1));
+                        }
+                        _ if level >= 16 => {
+                            slots.push(slot(id, 2));
+                            qualifier_slots.push(slot(id, 2));
+                        }
+                        _ => {
+                            slots.push(slot(id, 1));
+                            qualifier_slots.push(slot(id, 1));
+                        }
+                    }
+                }
+            }
+            CopaSudamericana => {
+                for (id, _) in countries {
+                    if id == 29 || id == 11 {
+                        slots.push(slot(id, 6));
+                    } else {
+                        qualifier_slots.push(slot(id, 4));
+                    }
+                }
+            }
+            _ => {
+                for (id, level) in countries {
+                    slots.push(slot(id, if level >= 18 { 2 } else { 1 }));
+                }
+            }
+        }
+        let c = self.world.competition_mut(cup);
+        c.country_slots = slots;
+        c.country_slots_yw = qualifier_slots;
     }
 
     /// `yq()` of f.t, f.u and f.y: the title holder (but in Oceania) and the countries' places,
@@ -590,7 +700,9 @@ impl Sim<'_> {
     fn europa_league_draw(&mut self, cup: CompetitionId) {
         if self.world.season() == 3 {
             // f.x.Bd()
-            self.world.competition_mut(cup).country_slots_yw[6].country = 162;
+            if let Some(s) = self.world.competition_mut(cup).country_slots_yw.get_mut(6) {
+                s.country = 162;
+            }
         }
         if let Some(main) = self.world.competition(cup).main_stage {
             self.restart_stage(main, true);
@@ -642,8 +754,12 @@ impl Sim<'_> {
         if self.world.season() == 3 {
             // f.J.Bd()
             let c = self.world.competition_mut(cup);
-            c.country_slots_yw[40].country = 162;
-            c.country_slots_yw[87].country = 162;
+            if let Some(s) = c.country_slots_yw.get_mut(40) {
+                s.country = 162;
+            }
+            if let Some(s) = c.country_slots_yw.get_mut(87) {
+                s.country = 162;
+            }
         }
         if let Some(main) = self.world.competition(cup).main_stage {
             self.restart_stage(main, true);
@@ -958,11 +1074,14 @@ impl Sim<'_> {
         if self.world.season() == 3 {
             // f.v.Bd(): the countries' places move in the third season
             let c = self.world.competition_mut(cup);
-            c.country_slots[8].country = 192;
-            c.country_slots_yw[0].country = 15;
-            c.country_slots_yw[43].country = 102;
-            c.country_slots_yw[48].country = 92;
-            c.country_slots_yw[2].country = 162;
+            if let Some(s) = c.country_slots.get_mut(8) {
+                s.country = 192;
+            }
+            for (idx, country) in [(0, 15), (43, 102), (48, 92), (2, 162)] {
+                if let Some(s) = c.country_slots_yw.get_mut(idx) {
+                    s.country = country;
+                }
+            }
         }
         if let Some(main) = self.world.competition(cup).main_stage {
             self.restart_stage(main, true);

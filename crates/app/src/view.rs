@@ -26,9 +26,37 @@ pub fn standings(world: &World, stage: StageId) -> Vec<Vec<StandingRow>> {
 pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
     let comp = world.competition(c);
     let mut out = Vec::new();
-    for s in [comp.league, comp.second_league, comp.main_stage, comp.knockout, comp.final_stage, comp.playoff, comp.promotion_knockout, comp.relegation_playoff]
-        .into_iter()
-        .flatten()
+    for s in [
+        comp.qualifying_round_1,
+        comp.qualifying_round_2,
+        comp.qualifying_round_3,
+        comp.qualifying_round_4,
+        comp.playoff_round,
+        comp.league,
+        comp.second_league,
+        comp.league_a,
+        comp.league_b,
+        comp.league_c,
+        comp.league_d,
+        comp.stage_afx,
+        comp.stage_afz,
+        comp.stage_agb,
+        comp.main_stage,
+        comp.knockout,
+        comp.knockout_afv,
+        comp.knockout_afy,
+        comp.knockout_agd,
+        comp.knockout_agx,
+        comp.quarter_finals,
+        comp.semi_finals,
+        comp.final_round,
+        comp.final_stage,
+        comp.playoff,
+        comp.promotion_knockout,
+        comp.relegation_playoff,
+    ]
+    .into_iter()
+    .flatten()
     {
         if !out.contains(&s) {
             out.push(s);

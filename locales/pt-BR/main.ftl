@@ -939,7 +939,7 @@ sell-player-note-contract-fee = Jogadores com contrato pagam multa de rescisão.
 sell-player-note-estimated-fee = Multa estimada deste jogador: { $percent }% da venda
 sell-player-invalid-value = valor inválido
 sell-player-error-invalid-price = O preço do jogador não é válido.
-sell-player-auction-won = Comprador: { $club } vendido por { $price }
+sell-player-auction-won = Vendido para { $club } por { $price }
 sell-player-auction-none = Não houve compradores - tente com um preço menor...
 
 # a.ji: retire a player

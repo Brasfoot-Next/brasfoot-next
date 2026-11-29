@@ -139,7 +139,8 @@ pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Cont
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
     let mut listed = None;
     let mut run_auction = None;
-    motion::dialog(ctx, "sell-player", open, egui::vec2(440.0, 420.0), frame, |ui, open| {
+    let height = if state.result.is_some() { 205.0 } else { 335.0 };
+    motion::dialog(ctx, "sell-player", open, egui::vec2(440.0, height), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::FOR_SALE), &t.text("sell-player-title", None)) {
             *open = false;
         }
@@ -151,26 +152,37 @@ pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Cont
             match outcome {
                 Some((buyer, fee)) => {
                     let club = world.club(buyer);
-                    ui.horizontal(|ui| {
-                        widgets::crest(ui, files, world, buyer, 26.0);
-                        ui.label(
-                            egui::RichText::new(t.text(
-                                "sell-player-auction-won",
-                                Some(&args([("club", club.name.clone()), ("price", format::money(t, fee as i64))])),
-                            ))
-                            .font(theme::bold(13.0))
-                            .color(theme::GOOD),
-                        );
-                    });
+                    egui::Frame::new()
+                        .fill(theme::CARD)
+                        .stroke(Stroke::new(1.0, theme::BORDER))
+                        .corner_radius(8)
+                        .inner_margin(12)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                widgets::crest(ui, files, world, buyer, 32.0);
+                                ui.add_space(8.0);
+                                ui.label(
+                                    egui::RichText::new(t.text(
+                                        "sell-player-auction-won",
+                                        Some(&args([("club", club.name.clone()), ("price", format::money(t, fee as i64))])),
+                                    ))
+                                    .font(theme::bold(14.0))
+                                    .color(theme::GOOD),
+                                );
+                            });
+                        });
                 }
                 None => {
                     ui.label(egui::RichText::new(t.text("sell-player-auction-none", None)).font(theme::regular(13.0)).color(theme::WARN));
                 }
             }
-            ui.add_space(16.0);
-            if controls::button(ui, &t.text("awards-ceremony-button-close", None), controls::Kind::Primary, true).clicked() {
-                *open = false;
-            }
+            ui.add_space(14.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if controls::button(ui, &t.text("awards-ceremony-button-close", None), controls::Kind::Primary, true).clicked() {
+                    *open = false;
+                }
+            });
             return;
         }
         // Km, Kn: auction (`dE`) or fixed price (`dD`)

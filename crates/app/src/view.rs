@@ -25,8 +25,10 @@ pub fn standings(world: &World, stage: StageId) -> Vec<Vec<StandingRow>> {
 /// The stages of a competition worth showing, main first.
 pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
     let comp = world.competition(c);
+    let final_is_prelim = comp.final_round.is_some_and(|st| world.stage(st).format_code == 4000);
     let mut out = Vec::new();
     for s in [
+        if final_is_prelim { comp.final_round } else { None },
         comp.qualifying_round_1,
         comp.qualifying_round_2,
         comp.qualifying_round_3,
@@ -49,7 +51,7 @@ pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
         comp.knockout_agx,
         comp.quarter_finals,
         comp.semi_finals,
-        comp.final_round,
+        if final_is_prelim { None } else { comp.final_round },
         comp.final_stage,
         comp.playoff,
         comp.promotion_knockout,

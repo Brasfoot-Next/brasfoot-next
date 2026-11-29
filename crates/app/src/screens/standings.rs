@@ -43,9 +43,60 @@ fn competition_category(world: &World, c: brasfoot_model::ids::CompetitionId) ->
     }
 }
 
+fn stage_label(world: &World, t: &Translator, comp_id: brasfoot_model::ids::CompetitionId, stages: &[StageId], idx: usize) -> String {
+    let comp = world.competition(comp_id);
+    let st = stages[idx];
+    let stage = world.stage(st);
+    match stage.class {
+        StageKind::League => {
+            if comp.main_stage == Some(st) && stage.groups.len() > 1 {
+                t.text("tables-stage-groups", None)
+            } else {
+                t.text("tables-stage", Some(&args([("number", idx + 1)])))
+            }
+        }
+        StageKind::Knockout => {
+            let main_pos = comp.main_stage.and_then(|m| stages.iter().position(|&s| s == m));
+            if let Some(mp) = main_pos {
+                if idx < mp {
+                    let prelim_num = stages[..=idx].iter().filter(|&&s| world.stage(s).class == StageKind::Knockout).count();
+                    return t.text("tables-stage-preliminary", Some(&args([("number", prelim_num)])));
+                }
+                return t.text("tables-stage-knockout", None);
+            }
+            t.text("tables-stage", Some(&args([("number", idx + 1)])))
+        }
+    }
+}
+
+fn stage_started(world: &World, st: StageId) -> bool {
+    let stage = world.stage(st);
+    match stage.class {
+        StageKind::League => stage.groups.iter().any(|g| !g.clubs.is_empty()),
+        StageKind::Knockout => stage.rounds.iter().any(|r| !r.first_leg.is_empty()),
+    }
+}
+
+fn default_stage_index(world: &World, comp_id: brasfoot_model::ids::CompetitionId) -> usize {
+    let stages = view::stages_of(world, comp_id);
+    let comp = world.competition(comp_id);
+    if let Some(main) = comp.main_stage
+        && let Some(mp) = stages.iter().position(|&s| s == main)
+    {
+        if let Some(ko_after) = stages.iter().enumerate().skip(mp + 1).rev().find(|&(_, &s)| stage_started(world, s)) {
+            return ko_after.0;
+        }
+        if stage_started(world, main) {
+            return mp;
+        }
+    }
+    stages.iter().rposition(|&s| stage_started(world, s)).unwrap_or(0)
+}
+
 fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, open: &mut bool) {
     let world = &s.career.world;
     let competitions = view::competitions(world);
+    let had_selection = s.standings_competition.is_some_and(|c| competitions.contains(&c));
     let current = s
         .standings_competition
         .filter(|c| competitions.contains(c))
@@ -89,8 +140,10 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
         && let Some(&first) = competitions.iter().find(|&&c| competition_category(world, c) == cat)
     {
         s.standings_competition = Some(first);
-        s.standings_stage = 0;
+        s.standings_stage = default_stage_index(world, first);
         chosen = Some(first);
+    } else if !had_selection && let Some(c) = chosen {
+        s.standings_stage = default_stage_index(world, c);
     }
     let Some(current) = chosen else {
         ui.label(t.text("tables-nothing-yet", None));
@@ -112,11 +165,14 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
                     chosen = c;
                 }
                 if stages.len() > 1 {
-                    egui::ComboBox::from_id_salt("stage").width(180.0).selected_text(t.text("tables-stage", Some(&args([("number", stage_index + 1)])))).show_ui(ui, |ui| {
-                        for i in 0..stages.len() {
-                            ui.selectable_value(&mut stage_index, i, t.text("tables-stage", Some(&args([("number", i + 1)]))));
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("stage")
+                        .width(180.0)
+                        .selected_text(stage_label(world, t, current, &stages, stage_index))
+                        .show_ui(ui, |ui| {
+                            for i in 0..stages.len() {
+                                ui.selectable_value(&mut stage_index, i, stage_label(world, t, current, &stages, i));
+                            }
+                        });
                 }
             });
             ui.add_space(14.0);
@@ -159,7 +215,7 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
     s.standings_rounds = show_rounds;
     if chosen != current {
         s.standings_competition = Some(chosen);
-        s.standings_stage = 0;
+        s.standings_stage = default_stage_index(world, chosen);
     } else {
         s.standings_competition = Some(current);
         s.standings_stage = stage_index;
@@ -370,11 +426,24 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
 }
 
 fn knockout(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator, stage: StageId) {
-    for (i, round) in view::knockout_rounds(world, stage).iter().enumerate().rev() {
+    let rounds = view::knockout_rounds(world, stage);
+    let total = rounds.len();
+    for (i, round) in rounds.iter().enumerate().rev() {
         // `components.ax`: the round's header
         let (rect, _) = ui.allocate_exact_size(egui::vec2(470.0, 25.0), egui::Sense::hover());
         ui.painter().rect_filled(rect, 0.0, theme::HEADER);
-        ui.painter().text(rect.left_center() + egui::vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, t.text("tables-knockout-round", Some(&args([("number", i + 1)]))), theme::bold(12.0), Color32::from_rgb(0xef, 0xef, 0xef));
+        let title = if total > 1 {
+            match round.len() {
+                1 => t.text("tables-round-final", None),
+                2 => t.text("tables-round-semi", None),
+                4 => t.text("tables-round-quarter", None),
+                8 => t.text("tables-round-round16", None),
+                _ => t.text("tables-knockout-round", Some(&args([("number", i + 1)]))),
+            }
+        } else {
+            t.text("tables-knockout-round", Some(&args([("number", i + 1)])))
+        };
+        ui.painter().text(rect.left_center() + egui::vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, title, theme::bold(12.0), Color32::from_rgb(0xef, 0xef, 0xef));
         for &(first, second) in round {
             let h = if second.is_some() { 55.0 } else { 30.0 };
             let (rect, _) = ui.allocate_exact_size(egui::vec2(470.0, h), egui::Sense::hover());

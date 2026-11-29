@@ -263,6 +263,13 @@ player-column-average = Nota
 # Tables (a.ay)
 tables-nothing-yet = Ainda não definido
 tables-stage = Fase { $number }
+tables-stage-groups = Fase de grupos
+tables-stage-knockout = Mata-mata
+tables-stage-preliminary = { $number }ª Pré-eliminatória
+tables-round-final = Final
+tables-round-semi = Semifinais
+tables-round-quarter = Quartas de final
+tables-round-round16 = Oitavas de final
 tables-group = Grupo { $number }
 tables-column-club = Time
 tables-column-points = PG

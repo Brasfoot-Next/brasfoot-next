@@ -157,6 +157,35 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
             ui.add_space(10.0);
             tactics(state, ui, t, &mut s.career.world);
             ui.add_space(12.0);
+            if state.lineup.available.len() < 11 {
+                let today = s.career.world.today_millis();
+                let mut expired = 0usize;
+                let mut injured = 0usize;
+                let mut suspended = 0usize;
+                for &p in &s.career.world.club(human_club).squad {
+                    if state.lineup.available.contains(&p) {
+                        continue;
+                    }
+                    let pl = s.career.world.player(p);
+                    if pl.is_injured(today) {
+                        injured += 1;
+                    } else if pl.contract_until < today {
+                        expired += 1;
+                    } else {
+                        suspended += 1;
+                    }
+                }
+                let msg = t.text(
+                    "lineup-warn-short-squad",
+                    Some(&args([
+                        ("available", state.lineup.available.len().to_string()),
+                        ("expired", expired.to_string()),
+                        ("injured", injured.to_string()),
+                        ("suspended", suspended.to_string()),
+                    ])),
+                );
+                menu::error(ui, &msg);
+            }
             if let Some(err) = &state.error {
                 menu::error(ui, err);
             }

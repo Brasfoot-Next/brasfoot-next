@@ -21,7 +21,7 @@ use crate::{motion, theme, view};
 use crate::screens::controls;
 
 /// `aq.rB`: the automatic selection combo.
-const FORMATION_KEYS: [&str; 14] = [
+pub const FORMATION_KEYS: [&str; 14] = [
     "lineup-formation-select",
     "lineup-formation-reset",
     "lineup-formation-541",

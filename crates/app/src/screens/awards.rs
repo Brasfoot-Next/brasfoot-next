@@ -88,6 +88,7 @@ pub struct AwardsState {
     clubs: Option<ClubsChoice>,
     super_mundial_tab: usize,
     super_mundial_conf: usize,
+    hall_cache: Option<(usize, Vec<Vec<Cell>>)>,
 }
 
 impl AwardsState {
@@ -104,6 +105,7 @@ impl AwardsState {
             clubs: None,
             super_mundial_tab: 0,
             super_mundial_conf: 0,
+            hall_cache: None,
         }
     }
 
@@ -725,7 +727,24 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
         }
     });
     ui.add_space(6.0);
-    match state.hall_tab {
+    if !state.hall_cache.as_ref().is_some_and(|(cached_tab, _)| *cached_tab == state.hall_tab) {
+        let rows = build_hall_rows(t, world, config, state.hall_tab);
+        state.hall_cache = Some((state.hall_tab, rows));
+    }
+    let rows = &state.hall_cache.as_ref().expect("cached").1;
+    let (id, cols, highlight_first): (&str, Vec<(String, f32)>, bool) = match state.hall_tab {
+        0 => ("awards-gallery", columns(t, GALLERY_COLUMNS), false),
+        1 => ("awards-scorers", columns(t, SCORERS_COLUMNS), false),
+        2 => ("awards-legends", columns(t, LEGENDS_COLUMNS), false),
+        3 => ("awards-records", columns(t, RECORDS_COLUMNS), false),
+        4 => ("awards-gems", columns(t, GEMS_COLUMNS), false),
+        _ => ("awards-squads", columns(t, SQUADS_COLUMNS), true),
+    };
+    table(ui, files, id, &cols, rows, highlight_first);
+}
+
+fn build_hall_rows(t: &Translator, world: &World, config: &ModConfig, hall_tab: usize) -> Vec<Vec<Cell>> {
+    match hall_tab {
         0 => {
             // tabelaGaleria: each player's name and country from his last award
             let situations = hall_of_fame::situations(world);
@@ -734,7 +753,7 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
                 last.insert(a.key.as_str(), a);
             }
             let count = |m: &history::AwardYears, kind| m.get(&kind).map(|y| y.len().to_string()).unwrap_or_default();
-            let rows: Vec<Vec<Cell>> = hall_of_fame::gallery(world)
+            hall_of_fame::gallery(world)
                 .iter()
                 .filter_map(|(key, m)| {
                     let a = last.get(key.as_str())?;
@@ -748,34 +767,30 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
                         situation(t, situations.get(key)).into(),
                     ])
                 })
-                .collect();
-            table(ui, files, "awards-gallery", &columns(t, GALLERY_COLUMNS), &rows, false);
+                .collect()
         }
-        1 => {
-            let rows: Vec<Vec<Cell>> = hall_of_fame::top_scorers(world)
-                .iter()
-                .enumerate()
-                .map(|(i, c)| {
-                    let status = if c.retired > 0 {
-                        t.text("hall-retired-in", Some(&args([("year", c.retired.to_string())])))
-                    } else {
-                        c.club.clone().unwrap_or_else(|| "-".to_owned())
-                    };
-                    let per_game = if c.games > 0 { format::rating_two(t, c.goals as f64 / c.games as f64) } else { "-".to_owned() };
-                    vec![
-                        Cell::from(i + 1),
-                        Cell::flagged(&c.name, c.country),
-                        widgets::position_name(t, c.position).into(),
-                        c.games.into(),
-                        c.goals.into(),
-                        c.assists.into(),
-                        per_game.into(),
-                        status.into(),
-                    ]
-                })
-                .collect();
-            table(ui, files, "awards-scorers", &columns(t, SCORERS_COLUMNS), &rows, false);
-        }
+        1 => hall_of_fame::top_scorers(world)
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let status = if c.retired > 0 {
+                    t.text("hall-retired-in", Some(&args([("year", c.retired.to_string())])))
+                } else {
+                    c.club.clone().unwrap_or_else(|| "-".to_owned())
+                };
+                let per_game = if c.games > 0 { format::rating_two(t, c.goals as f64 / c.games as f64) } else { "-".to_owned() };
+                vec![
+                    Cell::from(i + 1),
+                    Cell::flagged(&c.name, c.country),
+                    widgets::position_name(t, c.position).into(),
+                    c.games.into(),
+                    c.goals.into(),
+                    c.assists.into(),
+                    per_game.into(),
+                    status.into(),
+                ]
+            })
+            .collect(),
         2 => {
             let awards = history::by_player(&world.mods.awards);
             let mut rows: Vec<Vec<Cell>> = hall_of_fame::legends(world)
@@ -797,7 +812,7 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
             if rows.is_empty() {
                 rows.push(vec![t.text("awards-ceremony-legends-empty", None).into()]);
             }
-            table(ui, files, "awards-legends", &columns(t, LEGENDS_COLUMNS), &rows, false);
+            rows
         }
         3 => {
             // tabelaRecordes: five per record, the record's name on its first row
@@ -816,7 +831,7 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
                     ]);
                 }
             }
-            table(ui, files, "awards-records", &columns(t, RECORDS_COLUMNS), &rows, false);
+            rows
         }
         4 => {
             // tabelaJoias
@@ -863,14 +878,13 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
             if rows.is_empty() {
                 rows.push(vec![t.text("awards-ceremony-gems-empty", None).into()]);
             }
-            table(ui, files, "awards-gems", &columns(t, GEMS_COLUMNS), &rows, false);
+            rows
         }
         _ => {
             // tabelaElencos
             let human = world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id);
             let list = hall_of_fame::strongest_squads(world);
-            let rows: Vec<Vec<Cell>> = list
-                .into_iter()
+            list.into_iter()
                 .enumerate()
                 .filter(|(i, r)| *i < 100 || Some(r.club) == human)
                 .map(|(i, r)| {
@@ -885,20 +899,20 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
                         "awards-ceremony-squads-best",
                         Some(&args([("name", r.best_player), ("value", r.best_value.to_string())])),
                     );
+                    let formation = super::lineup::FORMATION_KEYS.get(r.formation + 1).map(|k| t.text(k, None)).unwrap_or_default();
                     vec![
                         Cell::from(i + 1),
                         Cell::flagged(&club_label, r.country),
                         r.league.as_ref().map(|l| labels::competition(t, l)).unwrap_or_default().into(),
                         format::rating(t, r.starters).into(),
                         format::rating(t, r.reserves).into(),
-                        t.text(&format!("formation-{}", r.formation + 1), None).into(),
+                        formation.into(),
                         r.stars.into(),
                         t.text("awards-ceremony-squads-value-mi", Some(&args([("value", val_mi)]))).into(),
                         best.into(),
                     ]
                 })
-                .collect();
-            table(ui, files, "awards-squads", &columns(t, SQUADS_COLUMNS), &rows, true);
+                .collect()
         }
     }
 }

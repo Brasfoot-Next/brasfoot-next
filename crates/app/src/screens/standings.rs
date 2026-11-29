@@ -183,7 +183,10 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
                 if let Some(&stage) = stages.get(stage_index) {
                     match world.stage(stage).class {
                         StageKind::League => league(s, ui, t, files, stage),
-                        StageKind::Knockout => knockout(world, ui, files, t, stage),
+                        StageKind::Knockout => {
+                            let is_prelim = world.competition(current).main_stage.and_then(|m| stages.iter().position(|&st| st == m)).is_some_and(|mp| stage_index < mp);
+                            knockout(world, ui, files, t, stage, is_prelim);
+                        }
                     }
                 } else {
                     ui.label(t.text("tables-nothing-yet", None));
@@ -428,14 +431,14 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
     }
 }
 
-fn knockout(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator, stage: StageId) {
+fn knockout(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator, stage: StageId, is_prelim: bool) {
     let rounds = view::knockout_rounds(world, stage);
     let total = rounds.len();
     for (i, round) in rounds.iter().enumerate().rev() {
         // `components.ax`: the round's header
         let (rect, _) = ui.allocate_exact_size(egui::vec2(470.0, 25.0), egui::Sense::hover());
         ui.painter().rect_filled(rect, 0.0, theme::HEADER);
-        let title = if total > 1 {
+        let title = if !is_prelim && total > 1 {
             match round.len() {
                 1 => t.text("tables-round-final", None),
                 2 => t.text("tables-round-semi", None),

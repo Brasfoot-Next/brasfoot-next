@@ -754,6 +754,9 @@ impl Sim<'_> {
     /// `jc.dE(int)` + `components.an`: auctions a player starting at `asked` (or discounted from
     /// market value when `asked < market_value`). Returns the winning buyer and price if sold.
     pub fn auction_player(&mut self, p: PlayerId, asked: i32) -> Option<(ClubId, i32)> {
+        if !self.world.player(p).club.is_some_and(|c| self.world.club(c).human) {
+            return None;
+        }
         let market_value = self.world.player(p).market_value;
         {
             let pl = self.world.player_mut(p);

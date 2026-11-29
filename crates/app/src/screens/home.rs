@@ -198,6 +198,9 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     ui.add_space(14.0);
     s.play_button(ui, t, files);
     ui.add_space(6.0);
+    if s.selected_player.is_some_and(|p| s.career.world.player(p).club != Some(s.club)) {
+        s.selected_player = None;
+    }
     let opt_p = s.selected_player.or_else(|| listed_squad(&s.career.world, s.club).first().copied());
     if let Some(p) = opt_p {
         player_card(s, ui, t, files, p, text, back);

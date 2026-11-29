@@ -237,7 +237,11 @@ pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Cont
     });
     if let Some(price) = run_auction {
         let mut sim = Sim { world: &mut s.career.world, runtime: &mut s.career.runtime, hooks: &mut s.career.systems, human: None };
-        state.result = Some(sim.auction_player(state.player, price));
+        let outcome = sim.auction_player(state.player, price);
+        if outcome.is_some() {
+            s.selected_player = None;
+        }
+        state.result = Some(outcome);
     }
     // jc.dD(): for sale (c(true)) at the asked price (ag(int))
     if let Some(price) = listed {

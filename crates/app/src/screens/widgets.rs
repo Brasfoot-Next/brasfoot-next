@@ -52,7 +52,41 @@ pub fn flag(ui: &mut egui::Ui, files: &GameFiles, id: i32, size: f32) {
 /// A competition's name: the saved one, or composed from the catalog for the competitions this
 /// app created (the original composed them in Portuguese when it created them).
 pub fn competition_name(t: &Translator, world: &World, c: CompetitionId) -> String {
-    brasfoot_i18n::labels::competition(t, &world.competition_label(c))
+    let label = world.competition_label(c);
+    if !matches!(label, brasfoot_model::labels::CompetitionLabel::Unnamed) {
+        return brasfoot_i18n::labels::competition(t, &label);
+    }
+    use brasfoot_model::saved::CompetitionKind;
+    let key = match world.competition(c).class {
+        CompetitionKind::ChampionsLeague => "competition-kind-champions-league",
+        CompetitionKind::EuropaLeague => "competition-kind-europa-league",
+        CompetitionKind::ConferenceLeague => "competition-kind-conference-league",
+        CompetitionKind::Libertadores => "competition-kind-libertadores",
+        CompetitionKind::CopaSudamericana => "competition-kind-copa-sudamericana",
+        CompetitionKind::CafChampionsLeague => "competition-kind-caf-champions",
+        CompetitionKind::AfcChampionsLeague => "competition-kind-afc-champions",
+        CompetitionKind::ConcacafChampionsCup => "competition-kind-concacaf-champions",
+        CompetitionKind::OfcChampionsLeague => "competition-kind-ofc-champions",
+        CompetitionKind::SuperCupE => "competition-kind-super-cup-e",
+        CompetitionKind::SuperCupD => "competition-kind-super-cup-d",
+        CompetitionKind::WorldCup => "competition-kind-world-cup",
+        CompetitionKind::EuropeanChampionship => "competition-kind-euro",
+        CompetitionKind::CopaAmerica => "competition-kind-copa-america",
+        CompetitionKind::AfricaCupOfNations => "competition-kind-afcon",
+        CompetitionKind::AsianCup => "competition-kind-asian-cup",
+        CompetitionKind::GoldCup => "competition-kind-gold-cup",
+        CompetitionKind::OceaniaNationsCup => "competition-kind-ofc-cup",
+        CompetitionKind::NationsLeagueM | CompetitionKind::NationsLeagueN => "competition-kind-nations-league",
+        CompetitionKind::Finalissima => "competition-kind-finalissima",
+        CompetitionKind::EuroQualifiers
+        | CompetitionKind::SouthAmericanQualifiers
+        | CompetitionKind::AfricanQualifiers
+        | CompetitionKind::AsianQualifiers
+        | CompetitionKind::ConcacafQualifiers
+        | CompetitionKind::OceaniaQualifiers => "competition-kind-qualifiers",
+        _ => return brasfoot_i18n::labels::competition(t, &label),
+    };
+    t.text(key, None)
 }
 
 /// The country of a national competition (league, cup, super cup, state or regional

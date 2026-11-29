@@ -179,6 +179,7 @@ impl Sim<'_> {
     pub(crate) fn national_competition(&mut self, class: CompetitionKind, kind: i32, subkind: i32) -> CompetitionId {
         let g = &self.world.game;
         let existing = match class {
+            CompetitionKind::WorldCup => g.world_cup,
             CompetitionKind::EuroQualifiers => g.euro_qualifiers,
             CompetitionKind::EuropeanChampionship => g.european_championship,
             CompetitionKind::CopaAmerica => g.copa_america,

@@ -330,13 +330,32 @@ impl Sim<'_> {
     }
 
     /// `f.b.a(ArrayList, ArrayList, int, ArrayList)`: short of `target`, one more club of each
-    /// country of the slots in turn.
+    /// country of the slots in turn; if over `target`, trims the excess back out of `taken`.
     fn fill_from_slots(&mut self, out: &mut Vec<ClubId>, slots: &[CountrySlots], target: usize, taken: &mut Vec<ClubId>) {
-        let mut i = 0;
-        while i < slots.len() && out.len() < target {
-            let one = [CountrySlots { country: slots[i].country, slots: 1, flag_ry: false }];
-            self.slot_picks(&one, out, taken, false);
-            i += 1;
+        if slots.is_empty() {
+            return;
+        }
+        while out.len() < target {
+            let before = out.len();
+            let mut i = 0;
+            while i < slots.len() && out.len() < target {
+                let one = [CountrySlots { country: slots[i].country, slots: 1, flag_ry: false }];
+                self.slot_picks(&one, out, taken, false);
+                i += 1;
+            }
+            if out.len() == before {
+                break;
+            }
+        }
+    }
+
+    fn fit_slots(&mut self, out: &mut Vec<ClubId>, slots: &[CountrySlots], target: usize, taken: &mut Vec<ClubId>) {
+        if out.len() > target {
+            for removed in out.drain(target..) {
+                taken.retain(|&c| c != removed);
+            }
+        } else if out.len() < target {
+            self.fill_from_slots(out, slots, target, taken);
         }
     }
 
@@ -736,12 +755,8 @@ impl Sim<'_> {
         let mut qualifiers = Vec::new();
         self.slot_picks(&slots, &mut groups, &mut taken, false);
         self.slot_picks(&qualifier_slots, &mut qualifiers, &mut taken, false);
-        if groups.len() < 12 {
-            self.fill_from_slots(&mut groups, &slots, 12, &mut taken);
-        }
-        if qualifiers.len() < 9 {
-            self.fill_from_slots(&mut qualifiers, &qualifier_slots, 9, &mut taken);
-        }
+        self.fit_slots(&mut groups, &slots, 12, &mut taken);
+        self.fit_slots(&mut qualifiers, &qualifier_slots, 9, &mut taken);
         groups.sort_by(|&a, &b| by_level_and_reputation(self.world, a, b));
         let c = self.world.competition_mut(cup);
         c.clubs = groups;
@@ -782,9 +797,7 @@ impl Sim<'_> {
         }
         let mut qualifiers = Vec::new();
         self.slot_picks(&qualifier_slots, &mut qualifiers, &mut taken, false);
-        if qualifiers.len() < 134 {
-            self.fill_from_slots(&mut qualifiers, &qualifier_slots, 134, &mut taken);
-        }
+        self.fit_slots(&mut qualifiers, &qualifier_slots, 134, &mut taken);
         self.world.competition_mut(cup).clubs_ys = qualifiers.clone();
         if qualifiers.len() == 134 {
             let mut first = qualifiers[74..=133].to_vec();
@@ -903,12 +916,8 @@ impl Sim<'_> {
         self.slot_picks(&extra, &mut groups, &mut taken, false);
         self.slot_picks(&slots, &mut groups, &mut taken, false);
         self.slot_picks(&qualifier_slots, &mut qualifiers, &mut taken, false);
-        if groups.len() < 28 {
-            self.fill_from_slots(&mut groups, &slots, 28, &mut taken);
-        }
-        if qualifiers.len() < 19 {
-            self.fill_from_slots(&mut qualifiers, &qualifier_slots, 19, &mut taken);
-        }
+        self.fit_slots(&mut groups, &slots, 28, &mut taken);
+        self.fit_slots(&mut qualifiers, &qualifier_slots, 19, &mut taken);
         groups.sort_by(|&a, &b| by_level_and_reputation(self.world, a, b));
         let c = self.world.competition_mut(cup);
         c.clubs = groups.clone();
@@ -1126,11 +1135,10 @@ impl Sim<'_> {
             taken.push(e);
         }
         self.slot_picks(&qualifier_slots, &mut qualifiers, &mut taken, false);
-        if groups.len() < 26 {
-            self.fill_from_slots(&mut groups, &slots, 26, &mut taken);
-        }
+        self.fit_slots(&mut groups, &slots, 26, &mut taken);
+        self.fit_slots(&mut qualifiers, &qualifier_slots, 52, &mut taken);
         if qualifiers.len() < 52 {
-            self.fill_from_slots(&mut qualifiers, &qualifier_slots, 52, &mut taken);
+            self.fill_from_slots(&mut qualifiers, &slots, 52, &mut taken);
         }
         groups.sort_by(|&a, &b| by_level_and_reputation(self.world, a, b));
         let c = self.world.competition_mut(cup);

@@ -64,7 +64,7 @@ fn placement(t: &Translator, world: &World, r: &CompetitionRecord, cup_rounds: &
             }
             1091 => Some(t.text("placement-lost-playoff", None)),
             1001 => Some(t.text("placement-group-stage", None)),
-            4101 | 4102 | 4103 | 6000 | 6001 | 6002 | 6003 | 6006 | 6004 | 6100 | 4000 | 4001 | 4002 | 4003 | 4004 | 12001 | 12002 | 12003 | 12004 | 12006 => {
+            4101 | 4102 | 4103 | 6000 | 6001 | 6002 | 6003 | 6006 | 6004 | 6100 | 4000 | 4001 | 4002 | 4003 | 4004 | 12001 | 12002 | 12003 | 12004 | 12006 | 4006 | 4007 => {
                 Some(t.text(&format!("placement-code-{code}"), None))
             }
             _ => None,

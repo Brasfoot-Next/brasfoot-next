@@ -940,7 +940,7 @@ pub fn import_mods(s22: &Path, world: &mut World) {
                 _ => {}
             }
         }
-        world.mods.cash_book = CashBook { months, days };
+        world.mods.cash_book = CashBook { months, days, borrowed: Default::default() };
     }
 }
 

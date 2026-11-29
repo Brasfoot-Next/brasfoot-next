@@ -20,7 +20,10 @@ use crate::screens::widgets;
 use crate::{format, motion, theme};
 use crate::screens::controls;
 
-const TABS: [&str; 7] = ["finances-tab-summary", "finances-tab-statement", "finances-tab-wages", "finances-tab-sponsors", "finances-tab-transfers", "finances-tab-bank", "finances-tab-comparison"];
+#[path = "finance_analysis.rs"]
+mod analysis;
+
+const TABS: [&str; 8] = ["finances-tab-summary", "finances-tab-analysis", "finances-tab-statement", "finances-tab-wages", "finances-tab-sponsors", "finances-tab-transfers", "finances-tab-bank", "finances-tab-comparison"];
 const BLUE: Color32 = Color32::from_rgb(0x39, 0x87, 0xe5);
 const ORANGE: Color32 = Color32::from_rgb(0xd9, 0x59, 0x26);
 const GRID: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 24);
@@ -52,8 +55,7 @@ pub struct FinancesState {
     question: Option<Question>,
     pending: Option<Pending>,
     history_open: bool,
-    /// "Tela original do jogo"
-    classic: bool,
+    analysis: analysis::AnalysisState,
     sponsors_cache: Option<(ClubId, i32, Vec<i64>, i64)>,
 }
 
@@ -69,7 +71,7 @@ impl FinancesState {
             question: None,
             pending: None,
             history_open: false,
-            classic: false,
+            analysis: Default::default(),
             sponsors_cache: None,
         }
     }
@@ -136,11 +138,12 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
             ui.set_min_height(body);
             match state.tab {
                 0 => summary_tab(ui, s, me, t),
-                1 => statement_tab(ui, s, t, files),
-                2 => wages_tab(ui, s, me, t, files),
-                3 => sponsors_tab(ui, s, state, me, t, files),
-                4 => transfers_tab(ui, s, me, t, files),
-                5 => bank_tab(ui, s, state, me, t, files),
+                1 => analysis::tab(ui, s, &mut state.analysis, me, t, files),
+                2 => statement_tab(ui, s, t, files),
+                3 => wages_tab(ui, s, me, t, files),
+                4 => sponsors_tab(ui, s, state, me, t, files),
+                5 => transfers_tab(ui, s, me, t, files),
+                6 => bank_tab(ui, s, state, me, t, files),
                 _ => comparison_tab(ui, s, me, t, files),
             }
         });
@@ -151,17 +154,9 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
                 if controls::button(ui, &t.text("finances-button-close", None), controls::Kind::Secondary, true).clicked() {
                     *open = false;
                 }
-                if controls::button(ui, &t.text("finances-button-classic", None), controls::Kind::Secondary, true).clicked() {
-                    state.classic = true;
-                }
             });
         });
     });
-    if state.classic {
-        let mut keep = true;
-        classic_window(s, me, ctx, t, files, &mut keep);
-        state.classic = keep;
-    }
     if state.history_open {
         let mut keep = true;
         history_window(s, ctx, t, files, &mut keep);
@@ -764,6 +759,14 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
             }
         });
     });
+    // its own row: next to the total it ran over the text
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        let mut auto = world.mods.sponsor_slots.auto;
+        if crate::screens::menu::check_row(ui, &mut auto, &t.text("finances-sponsors-auto", None), true) {
+            action = Some(SponsorAction::Auto(auto));
+        }
+    });
     ui.add_space(8.0);
     let slots = &world.mods.sponsor_slots;
     let mut cards = vec![Card::Master { contract: master.clone(), market: master_market }];
@@ -842,6 +845,12 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     let career = &mut s.career;
     match action {
         Some(SponsorAction::History) => state.history_open = true,
+        Some(SponsorAction::Auto(on)) => {
+            career.world.mods.sponsor_slots.auto = on;
+            if on {
+                career.systems.with(&mut career.world, &mut career.runtime, |m| m.auto_sponsors());
+            }
+        }
         Some(SponsorAction::SearchAll) => {
             let n = career.systems.with(&mut career.world, &mut career.runtime, |m| {
                 let mut n = 0;
@@ -953,6 +962,8 @@ fn draw_card(ui: &mut egui::Ui, t: &Translator, card: &Card) -> Option<SponsorAc
 
 enum SponsorAction {
     History,
+    /// The automatic sponsors switched (not in the mod).
+    Auto(bool),
     SearchAll,
     OpenMaster,
     EndMaster(i64),
@@ -1409,81 +1420,4 @@ fn comparison_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Trans
     );
     let mut none = None;
     modkit::select_table(ui, files, "finances-comparison", &columns, &rows, &mut none, ui.available_height());
-}
-
-// The game's own screen
-
-/// `a.cW`: the season's ledger, the wage bill, the cash and the quick loan.
-fn classic_window(s: &mut CareerScreen, me: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(16);
-    let mut quick = None;
-    motion::dialog(ctx, "classic-finances", open, vec2(440.0, 640.0), frame, |ui, open| {
-        let world = &s.career.world;
-        let year = world.season() + world.game.start_year - 1;
-        ui.horizontal(|ui| {
-            widgets::crest(ui, files, world, me, 22.0);
-            ui.label(egui::RichText::new(t.text("club-finances-title", Some(&args([("year", year.to_string())])))).font(theme::bold(14.0)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::close_button(ui) {
-                    *open = false;
-                }
-            });
-        });
-        ui.add_space(8.0);
-        let v = cash::totals(world, me);
-        let income: i64 = v[..INCOME_LINES].iter().sum();
-        let expenses: i64 = v[INCOME_LINES..].iter().sum();
-        let mut rows: Vec<(String, Option<i64>, bool)> = vec![(t.text("club-finances-header-income", None), None, true)];
-        for i in 0..INCOME_LINES {
-            rows.push((t.text(&format!("club-finances-line-{i}"), None), Some(v[i]), false));
-        }
-        rows.push((t.text("club-finances-income-total", None), Some(income), true));
-        rows.push((t.text("club-finances-header-expenses", None), None, true));
-        for i in INCOME_LINES..INCOME_LINES + EXPENSE_LINES {
-            rows.push((t.text(&format!("club-finances-line-{i}"), None), Some(v[i]), false));
-        }
-        rows.push((t.text("club-finances-expense-total", None), Some(expenses), true));
-        rows.push((t.text("club-finances-balance", None), Some(income - expenses), true));
-        egui::Grid::new("classic-finances-rows").num_columns(2).spacing(vec2(16.0, 4.0)).striped(true).show(ui, |ui| {
-            for (name, value, strong) in rows {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(egui::RichText::new(name).font(if strong { theme::bold(12.0) } else { theme::regular(12.0) }));
-                });
-                ui.label(egui::RichText::new(value.map(|v| format::money(t, v)).unwrap_or_default()).font(if strong { theme::bold(12.0) } else { theme::regular(12.0) }));
-                ui.end_row();
-            }
-        });
-        ui.add_space(10.0);
-        let key = if world.game.monthly_salary { "club-finances-wages-month" } else { "club-finances-wages-week" };
-        ui.label(egui::RichText::new(t.text(key, Some(&args([("amount", format::money(t, world.club_wages(me)))])))).font(theme::regular(12.0)));
-        ui.label(egui::RichText::new(t.text("club-finances-cash", Some(&args([("amount", format::money(t, world.club(me).cash))])))).font(theme::bold(12.0)));
-        ui.add_space(10.0);
-        modkit::item(None, None).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let f = &world.club(me).finances;
-            let at_limit = f.bank_loan >= quick_loan::emergency_limit(world, me);
-            let title = if at_limit { t.text("club-finances-loan-limit", None) } else { t.text("club-finances-loan", None) };
-            ui.label(egui::RichText::new(title).font(theme::bold(12.0)));
-            ui.label(egui::RichText::new(t.text("club-finances-loaned", Some(&args([("amount", format::money(t, f.bank_loan as i64))])))).font(theme::regular(12.0)));
-            ui.label(egui::RichText::new(t.text("club-finances-interest", Some(&args([("amount", format::money(t, f.bank_interest as i64))])))).font(theme::regular(12.0)));
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if controls::button(ui, &t.text("finances-bank-quick-take", None), controls::Kind::Secondary, true).clicked() {
-                    quick = Some(true);
-                }
-                if controls::button(ui, &t.text("finances-bank-quick-pay", None), controls::Kind::Secondary, true).clicked() {
-                    quick = Some(false);
-                }
-            });
-        });
-    });
-    match quick {
-        Some(true) => {
-            quick_loan::borrow_emergency(&mut s.career.world, me);
-        }
-        Some(false) => {
-            quick_loan::repay_emergency(&mut s.career.world, me);
-        }
-        None => {}
-    }
 }

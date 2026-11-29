@@ -272,6 +272,16 @@ impl Mod<'_> {
     /// `Economia.novaTemporada()`: the season's income of every AI club, then the owners'
     /// events and the reputations.
     fn new_economy_season(&mut self) {
+        if self.world.mods.smart_ai {
+            self.new_smart_economy_season();
+        } else {
+            self.new_original_economy_season();
+        }
+        self.owner_events();
+        self.update_reputations();
+    }
+
+    fn new_original_economy_season(&mut self) {
         let last = (self.world.season() > 1).then(|| Season::new(self.world, self.world.season() - 1));
         let weights = league_weights(self.world);
         let year = year(self.world);
@@ -298,8 +308,24 @@ impl Mod<'_> {
                 c.fortune -= java_round((c.fortune - 200 * MI) as f64 * 0.15);
             }
         }
-        self.owner_events();
-        self.update_reputations();
+    }
+
+    /// With the smart AI the AI pays wages and earns gates, prizes, the division's income,
+    /// sponsors and members during the season like a human club, so only the sponsor's renewal
+    /// and the owner's money are left for the season's turn.
+    fn new_smart_economy_season(&mut self) {
+        let last = (self.world.season() > 1).then(|| Season::new(self.world, self.world.season() - 1));
+        let weights = league_weights(self.world);
+        let year = year(self.world);
+        for t in ai_clubs(self.world) {
+            if self.club(t).brand.is_none() || year >= self.club(t).sponsorship_until {
+                self.new_sponsorship(t, last.as_ref(), &weights, true);
+            }
+            let c = self.club(t);
+            if c.has_owner {
+                c.fortune += c.owner_funding;
+            }
+        }
     }
 
     /// `Economia.atualizarReputacoes()`: money and a strong squad lift an AI club's reputation.
@@ -465,6 +491,36 @@ impl Mod<'_> {
             }
         }
         self.state().processed.retain(|s| s.split('|').next().and_then(|y| y.parse::<i32>().ok()).is_none_or(|y| y >= first_year));
+    }
+
+    /// What a human club earns every month, for every AI club: the master sponsor's instalment,
+    /// the other sponsor slots as if all were signed at their market value and the members'
+    /// fees with an even crowd (`Patrocinio.pagarMes`, `Cotas.pagarMes`, `Torcida.pagarMes`).
+    pub(crate) fn pay_ai_month(&mut self) {
+        if !self.world.mods.smart_ai {
+            return;
+        }
+        let sponsors = self.sys.config.on(crate::config::Switch::Sponsorship);
+        let fans = self.sys.config.on(crate::config::Switch::Fans);
+        let slots: f64 = brasfoot_model::mods::SponsorSlot::ALL.iter().map(|s| s.weight()).sum();
+        let weights = if sponsors { league_weights(self.world) } else { HashMap::new() };
+        for t in ai_clubs(self.world) {
+            let mut month = 0i64;
+            if sponsors {
+                month += self.club(t).sponsorship / 12;
+                // Patrocinio.base(ah) with the crowd's confidence at 50
+                let base = self.expected_sponsorship(t, &weights) as f64 * self.sponsorship_factor(t);
+                month += java_round(base * slots) / 12;
+            }
+            if fans {
+                // Torcida.socioMensal() with the crowd's confidence at 50
+                let members = self.world.club_wages(t) as f64 * 0.06;
+                month += java_round(members * self.members_factor(t));
+            }
+            if month > 0 {
+                self.world.club_earning(t, month.min(i32::MAX as i64) as i32, 6);
+            }
+        }
     }
 
     /// `Economia.sincronizar()`: the fortunes into the game's cash; a club the player just left

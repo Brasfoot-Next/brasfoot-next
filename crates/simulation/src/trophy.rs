@@ -97,6 +97,8 @@ pub struct GalleryCard {
     pub count: i32,
     /// Seasons (`H()`), newest first.
     pub seasons: Vec<i32>,
+    /// Not in the game: the mod's Super Mundial, kept in its own state, not in the club's titles.
+    pub super_mundial: bool,
 }
 
 /// Port of `a.di.py()`: the club's titles (`ah.cT()`) grouped as the gallery shows them, at
@@ -105,9 +107,14 @@ pub fn club_gallery(world: &World, club: brasfoot_model::ids::ClubId) -> Vec<Gal
     let c = world.club(club);
     let trophies = &c.trophies;
     let mut cards = Vec::new();
+    // not in the game or the mod's gallery: the Super Mundial's editions won, first
+    let seasons: Vec<i32> = world.mods.super_mundial.editions.values().rev().filter(|e| e.champion_id == c.id).map(|e| e.year - world.game.start_year + 1).collect();
+    if !seasons.is_empty() {
+        cards.push(GalleryCard { competition: None, count: seasons.len() as i32, seasons, super_mundial: true });
+    }
     // a.di.M(kind, _) and N(kind, sub): newest first, one entry per season
     let mut add = |kind: i32, sub: Option<i32>| {
-        let mut card = GalleryCard { competition: None, count: 0, seasons: Vec::new() };
+        let mut card = GalleryCard { competition: None, count: 0, seasons: Vec::new(), super_mundial: false };
         let mut last_season = -1;
         for t in trophies.iter().rev() {
             if t.competition_kind == kind && sub.is_none_or(|s| t.competition_subkind == s) && t.season != last_season {

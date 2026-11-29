@@ -4,6 +4,7 @@
 //! Every class of the original becomes a module of methods on [`Sim`], which borrows the world,
 //! the transient state and the hooks of the mod systems for the length of a call.
 
+pub mod champions_2024;
 pub mod clubs;
 pub mod coach_market;
 pub mod coaches;
@@ -49,6 +50,11 @@ pub struct Sim<'a> {
 /// Where the mod systems step into the game's own simulation, beyond the match. The defaults
 /// are the game without the mod.
 pub trait SimulationHooks: MatchHooks {
+    /// The `IA_INTELIGENTE` switch (see `ModState::smart_ai`).
+    fn smart_ai(&self) -> bool {
+        false
+    }
+
     /// `Mercado.compradorDoJogo`: the buyer of a sale of the game's yearly market, given the one
     /// the game drew.
     fn game_buyer(&mut self, _world: &mut World, _runtime: &mut Runtime, _player: PlayerId, drawn: Option<ClubId>) -> Option<ClubId> {
@@ -58,6 +64,17 @@ pub trait SimulationHooks: MatchHooks {
     /// `Mercado.aprovarVendaDoJogo`: whether a sale of the game's market goes ahead.
     fn approve_game_sale(&mut self, _world: &mut World, _runtime: &mut Runtime, _player: PlayerId, _buyer: ClubId, _fee: i32) -> bool {
         true
+    }
+
+    /// Not in the game: the dates of a year kept free of every competition, (day, month from 0)
+    /// of the first and the last, for the mod's Super Mundial.
+    fn calendar_break(&self, _year: i32) -> Option<[(i32, i32); 2]> {
+        None
+    }
+
+    /// Not in the game: the Champions League drawn from now on has the format of 2024 on.
+    fn real_champions(&self) -> bool {
+        false
     }
 
     /// The season-end screen `a.cR` opens (`S.aY(6)`, right after `f.al()`); the mod's patched

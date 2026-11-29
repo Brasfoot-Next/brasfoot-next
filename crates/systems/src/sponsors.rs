@@ -210,6 +210,31 @@ impl Mod<'_> {
         }
     }
 
+    /// Not in the mod: with the automatic sponsors on, the best paying offer of the master and
+    /// of each slot is signed at once, and the free slots are searched.
+    pub fn auto_sponsors(&mut self) {
+        if !self.world.mods.sponsor_slots.auto || !self.sys.config.on(Switch::Sponsorship) || my_club(self.world).is_none() {
+            return;
+        }
+        let master = &self.world.mods.master_sponsor;
+        if master.active().is_none()
+            && let Some(best) = (0..master.offers.len()).max_by_key(|&i| master.offers[i].yearly)
+        {
+            self.sign_master_sponsor(best);
+        }
+        for slot in SponsorSlot::ALL {
+            let offers = &self.world.mods.sponsor_slots.offers;
+            if let Some(best) = (0..offers.len()).filter(|&i| offers[i].slot == slot).max_by_key(|&i| offers[i].yearly) {
+                self.sign_sponsor_slot(best);
+            }
+            let st = &self.world.mods.sponsor_slots;
+            let free = !st.deals.iter().any(|k| k.slot == slot) && !st.searches.iter().any(|x| x.0 == slot) && !st.offers.iter().any(|o| o.slot == slot);
+            if free {
+                let _ = self.search_sponsor_slot(slot);
+            }
+        }
+    }
+
     /// `Cotas.buscar(Cota)`: sends the commercial department after a sponsor.
     pub fn search_sponsor_slot(&mut self, slot: SponsorSlot) -> Result<(), SearchError> {
         if my_club(self.world).is_none() {

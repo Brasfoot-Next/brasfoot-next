@@ -191,11 +191,11 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
         s.messages_state = Default::default();
         s.messages_open = true;
     }
-    ui.add_space(14.0);
+    ui.add_space(10.0);
     if next_match(s, ui, t, files, text, back) {
         s.open_head_to_head();
     }
-    ui.add_space(14.0);
+    ui.add_space(8.0);
     s.play_button(ui, t, files);
     ui.add_space(6.0);
     if s.selected_player.is_some_and(|p| s.career.world.player(p).club != Some(s.club)) {
@@ -203,7 +203,11 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     }
     let opt_p = s.selected_player.or_else(|| listed_squad(&s.career.world, s.club).first().copied());
     if let Some(p) = opt_p {
-        player_card(s, ui, t, files, p, text, back);
+        // the card never runs into the buttons at the bottom: on a short window it scrolls
+        let room = (ui.available_height() - BOTTOM_BAR).max(60.0);
+        egui::ScrollArea::vertical().id_salt("player-card").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+            player_card(s, ui, t, files, p, text, back);
+        });
     }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         // `Iv`: trophy gallery, the club's record, loaned players; and the squad count. The
@@ -284,6 +288,9 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
 }
 
 /// `components.m`: the selected player.
+/// The height of the row of buttons at the column's bottom, with its gap.
+const BOTTOM_BAR: f32 = 46.0;
+
 fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, p: PlayerId, text: Color32, back: Color32) {
     let (name, country, position, side, age, contract_until, injured_until, is_injured, market_value, salary, assists, goals, games, career, average, career_average) = {
         let world = &s.career.world;

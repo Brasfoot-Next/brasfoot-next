@@ -23,6 +23,8 @@ const AUCTION_MINIMUM: i64 = 15 * MI;
 const BUYER_FORTUNE: i64 = 60 * MI;
 const BIG_SPENDER: i64 = 300 * MI;
 const MAGNATE: i64 = 650 * MI;
+/// Smart AI: the months of wages a club keeps in hand after a signing.
+const WAGE_CUSHION_MONTHS: i64 = 4;
 /// `ELENCO_ALVO`: the squad size AI clubs aim for; above it they shed players in a window.
 pub const SQUAD_TARGET: usize = 28;
 /// `ELENCO_MINIMO`
@@ -270,7 +272,16 @@ impl Mod<'_> {
             if policy == Some(SatellitePolicy::Profit) {
                 continue;
             }
-            let minimum = if policy == Some(SatellitePolicy::Promotion) { 25 * MI } else { BUYER_FORTUNE };
+            let mut minimum = if policy == Some(SatellitePolicy::Promotion) { 25 * MI } else { BUYER_FORTUNE };
+            if self.world.mods.smart_ai {
+                // a club shops by its own size: some money beyond the wage cushion (a gambling
+                // board keeps none)
+                minimum = if crate::boards::gambling(self.world, t) {
+                    minimum.min(2 * MI)
+                } else {
+                    minimum.min((5 * MI).max((WAGE_CUSHION_MONTHS + 2) * self.world.club_wages(t)))
+                };
+            }
             let fortune = self.fortune(t);
             if fortune >= minimum {
                 out.push((t, fortune));
@@ -409,7 +420,11 @@ impl Mod<'_> {
             let signings = self.how_many(buyer, fortune, number, intensity);
             if signings > 0 {
                 let aggressive = fortune >= MAGNATE || self.has_owner(buyer) || self.satellite_policy(buyer) == Some(SatellitePolicy::Promotion);
-                let share = if number == 1 {
+                let gambling = crate::boards::gambling(self.world, buyer);
+                let share = if gambling {
+                    // smart AI: a gambling board puts nearly all its money into the window
+                    0.9
+                } else if number == 1 {
                     if aggressive { 0.72 } else if fortune >= BIG_SPENDER { 0.65 } else { 0.60 }
                 } else if aggressive {
                     0.45
@@ -503,8 +518,13 @@ impl Mod<'_> {
             aging[pos] = starters_average_age(self.world, buyer, pos) >= 29.5;
         }
         let mut pool: [Vec<PlayerId>; 5] = Default::default();
-        for i in 0..self.world.game.players.len() {
-            let p = self.world.game.players[i];
+        let market = if self.world.mods.smart_ai { Some(self.smart_market()) } else { None };
+        let count = market.as_ref().map_or(self.world.game.players.len(), |m| m.len());
+        for i in 0..count {
+            let (p, known_value) = match &market {
+                Some(m) => (m[i].0, Some(m[i].1)),
+                None => (self.world.game.players[i], None),
+            };
             let x = self.world.player(p);
             let pos = x.position;
             if !(0..5).contains(&pos) || x.age < 18 || x.age > max_age || x.strength < min_strength || x.on_loan {
@@ -517,14 +537,23 @@ impl Mod<'_> {
             if owner == buyer || is_national_team(self.world, owner) || is_human(self.world, owner) || self.world.club(owner).squad.len() <= 18 || self.sys.traded.contains(&p) {
                 continue;
             }
-            if value(self.world, p) < min_upgrade[pos as usize] {
+            if known_value.unwrap_or_else(|| value(self.world, p)) < min_upgrade[pos as usize] {
                 continue;
             }
             if !self.accepts_offer(p, buyer, owner) || !self.seller_accepts(p, buyer, owner) {
                 continue;
             }
-            if self.price(p, owner, Some(buyer)) > budget {
+            let price = self.price(p, owner, Some(buyer));
+            if price > budget {
                 continue;
+            }
+            if self.world.mods.smart_ai {
+                // the wages after the signing still covered for a few months
+                let wages = self.world.club_wages(buyer) + self.world.player(p).salary as i64;
+                let cushion = if crate::boards::gambling(self.world, buyer) { 0 } else { WAGE_CUSHION_MONTHS };
+                if buyer_fortune - price < cushion * wages {
+                    continue;
+                }
             }
             pool[pos as usize].push(p);
         }
@@ -542,8 +571,11 @@ impl Mod<'_> {
                 if candidates.is_empty() {
                     continue;
                 }
-                candidates.sort_by(|&a, &b| signing_score(self.world, b, top).cmp(&signing_score(self.world, a, top)));
-                let limit = if top { 2 } else if buyer_fortune >= 150 * MI { 4 } else { 7 };
+                let smart = self.world.mods.smart_ai;
+                // the smart AI weighs age at every club, and the strength it gets for the money
+                let score = |world: &World, p: PlayerId| if smart { smart_signing_score(world, p) } else { signing_score(world, p, top) as f64 };
+                candidates.sort_by(|&a, &b| score(self.world, b).total_cmp(&score(self.world, a)));
+                let limit = if smart { 2 } else if top { 2 } else if buyer_fortune >= 150 * MI { 4 } else { 7 };
                 let n = limit.min(candidates.len());
                 let chosen = candidates[sorte!(self, "Mercado").next_int_bounded(n as i32) as usize];
                 let from = self.world.player(chosen).club.expect("a candidate has a club");
@@ -557,6 +589,32 @@ impl Mod<'_> {
         None
     }
 
+    /// Smart AI: the players of 18 to 31 with a strength of 60 or more, not on loan, at an AI
+    /// club: the only ones [`Self::sign_one`] can sign; with their value, once a day.
+    fn smart_market(&mut self) -> std::sync::Arc<Vec<(PlayerId, i32)>> {
+        let today = self.world.today_millis();
+        if let Some((day, list)) = &self.sys.smart_market
+            && *day == today
+        {
+            return list.clone();
+        }
+        let world = &*self.world;
+        let list: Vec<(PlayerId, i32)> = world
+            .game
+            .players
+            .iter()
+            .copied()
+            .filter(|&p| {
+                let x = world.player(p);
+                (0..5).contains(&x.position) && (18..=31).contains(&x.age) && x.strength >= 60 && !x.on_loan && x.club.is_some_and(|c| !world.club(c).human)
+            })
+            .map(|p| (p, value(world, p)))
+            .collect();
+        let list = std::sync::Arc::new(list);
+        self.sys.smart_market = Some((today, list.clone()));
+        list
+    }
+
     /// `Mercado.posicoesPorUrgencia(ah)`: the five positions, the weakest first (with a little
     /// noise).
     pub(crate) fn urgency(&mut self, club: ClubId) -> Vec<usize> {
@@ -568,6 +626,63 @@ impl Mod<'_> {
         let mut order: Vec<usize> = (0..5).collect();
         order.sort_by(|&a, &b| score[a].total_cmp(&score[b]));
         order
+    }
+
+    /// Smart AI: a club in the red sells, one player a day, the most valuable player outside its
+    /// eleven best (or its best paid one if the bench is worth nothing) to the richest AI club
+    /// that needs him and can pay, at the market value.
+    pub(crate) fn crisis_sales(&mut self) {
+        if !self.world.mods.smart_ai {
+            return;
+        }
+        // a bold board does not sell its way out: it rides the red until the bank steps in
+        let sellers: Vec<ClubId> = ai_clubs(self.world)
+            .into_iter()
+            .filter(|&t| self.fortune(t) < 0 && self.world.club(t).squad.len() > SQUAD_MINIMUM && !crate::boards::bold_board(self.world, t))
+            .collect();
+        if sellers.is_empty() {
+            return;
+        }
+        // the buyers' starters by position and spare money, worked out once
+        let mut buyers: Vec<(ClubId, [f64; 5], i64)> = Vec::new();
+        for b in self.buyers() {
+            if self.world.club(b).squad.len() >= SQUAD_TARGET + 2 {
+                continue;
+            }
+            let averages = std::array::from_fn(|pos| starters_average(self.world, b, pos));
+            let spare = self.fortune(b) - WAGE_CUSHION_MONTHS * self.world.club_wages(b);
+            buyers.push((b, averages, spare));
+        }
+        for t in sellers {
+            let world = &*self.world;
+            let mut squad: Vec<(i32, PlayerId)> = world.club(t).squad.iter().copied().filter(|&p| !world.player(p).on_loan && !self.sys.traded.contains(&p)).map(|p| (value(world, p), p)).collect();
+            squad.sort_by(|a, b| b.0.cmp(&a.0));
+            let mut bench: Vec<(i32, PlayerId)> = squad.iter().copied().skip(11).collect();
+            bench.sort_by(|a, b| world.player(b.1).market_value.cmp(&world.player(a.1).market_value));
+            let mut starters: Vec<(i32, PlayerId)> = squad.iter().copied().take(11).collect();
+            starters.sort_by(|a, b| world.player(b.1).salary.cmp(&world.player(a.1).salary));
+            let mut sale = None;
+            'players: for (worth, p) in bench.into_iter().chain(starters) {
+                let price = world.player(p).market_value as i64;
+                let position = world.player(p).position;
+                if price <= 0 || !(0..5).contains(&position) {
+                    continue;
+                }
+                for (i, (b, averages, spare)) in buyers.iter().enumerate() {
+                    if *b != t && worth as f64 >= averages[position as usize] && *spare >= price {
+                        sale = Some((p, i, price));
+                        break 'players;
+                    }
+                }
+            }
+            if let Some((p, i, price)) = sale {
+                let b = buyers[i].0;
+                self.move_player(p, b, price as i32);
+                self.account_transfers();
+                buyers[i].2 -= price;
+                buyers[i].1 = std::array::from_fn(|pos| starters_average(self.world, b, pos));
+            }
+        }
     }
 
     /// `Mercado.enxugar(ah, int, Set)`: up to `limit` departures from a bloated AI squad.
@@ -680,6 +795,15 @@ fn starters_average_age(world: &World, club: ClubId, position: usize) -> f64 {
 fn filter_candidates(world: &World, list: &[PlayerId], minimum: i32, avoid_thirties: bool) -> Vec<PlayerId> {
     let max_age = if avoid_thirties { 28 } else { 31 };
     list.iter().copied().filter(|&p| world.player(p).age <= max_age && value(world, p) >= minimum).collect()
+}
+
+/// Smart AI: the signing score at every club (prime age counts), a little less for a player
+/// whose price is far above what his strength is worth on the market.
+fn smart_signing_score(world: &World, p: PlayerId) -> f64 {
+    let base = signing_score(world, p, true) as f64;
+    let x = world.player(p);
+    let price = (x.market_value.max(1) as f64 / MI as f64).max(0.1);
+    base - 4.0 * price.ln().max(0.0)
 }
 
 /// `Mercado.notaContratacao(F, boolean)`: the engine's value, the screen strength and, for the

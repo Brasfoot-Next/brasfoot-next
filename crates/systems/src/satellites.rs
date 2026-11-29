@@ -194,6 +194,39 @@ impl Mod<'_> {
         self.satellites().links.iter().filter(|l| l.parent == id).filter_map(|l| clubs.get(&l.satellite).copied()).collect()
     }
 
+    /// Not in the mod: each satellite of `parent` with the money it has cost and given back,
+    /// from the network's history (fees, purchase, injections, costs of players taken against
+    /// withdrawals, sell-on shares and sales), and an owned one's resale value.
+    pub fn network_report(&mut self, parent: ClubId) -> Vec<SatelliteReport> {
+        let parent_name = self.world.club(parent).name.clone();
+        let mut out = Vec::new();
+        for club in self.satellites_of(parent) {
+            let Some(link) = self.satellite_link(club) else { continue };
+            let name = self.world.club(club).name.clone();
+            let (mut spent, mut received) = (0i64, 0i64);
+            for note in &self.satellites().history {
+                if note.satellite.as_deref() != Some(name.as_str()) || note.parent.as_deref().is_some_and(|p| p != parent_name) {
+                    continue;
+                }
+                match &note.event {
+                    SatelliteEvent::Partnership { fee } | SatelliteEvent::Renewal { fee, .. } => spent += fee,
+                    SatelliteEvent::Termination { fine } => spent += fine,
+                    SatelliteEvent::Acquisition { price } => spent += price,
+                    SatelliteEvent::CashInjection { amount } => spent += amount,
+                    SatelliteEvent::ToParent { cost, .. } | SatelliteEvent::YouthPull { cost, .. } => spent += cost,
+                    SatelliteEvent::ProfitWithdrawal { net, .. } => received += net,
+                    SatelliteEvent::SellOn { amount, .. } => received += amount,
+                    SatelliteEvent::ClubSale { price } => received += price,
+                    _ => {}
+                }
+            }
+            let value = if link.owned { self.resale_value(club) } else { 0 };
+            let cash = self.fortune(club);
+            out.push(SatelliteReport { club, owned: link.owned, policy: link.policy, cash, spent, received, value });
+        }
+        out
+    }
+
     /// `Satelites.suspenso(ah)`: parent and satellite in the same division this season.
     pub fn suspended(&mut self, satellite: ClubId) -> bool {
         match self.parent_of(satellite) {
@@ -1158,4 +1191,27 @@ pub fn satellite_directive_in(world: &World, config: &crate::config::ModConfig, 
         }
     }
     Some([t.style, t.marking, t.side])
+}
+
+/// Not in the mod: a satellite of the player's network and what it has given back.
+#[derive(Clone, Debug)]
+pub struct SatelliteReport {
+    pub club: ClubId,
+    pub owned: bool,
+    pub policy: SatellitePolicy,
+    /// Its cash now.
+    pub cash: i64,
+    /// What the parent has put in.
+    pub spent: i64,
+    /// What the parent has taken out.
+    pub received: i64,
+    /// An owned satellite's resale value, 0 for a partnership.
+    pub value: i64,
+}
+
+impl SatelliteReport {
+    /// Taken out plus what it would sell for, less what was put in.
+    pub fn result(&self) -> i64 {
+        self.received + self.value - self.spent
+    }
 }

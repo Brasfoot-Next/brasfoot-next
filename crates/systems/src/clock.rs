@@ -33,6 +33,7 @@ impl Mod<'_> {
         self.investor_tick();
         self.runtime.checkpoint("mod Cotas");
         self.sponsor_slots_tick();
+        self.auto_sponsors();
         self.runtime.checkpoint("mod Caixa");
         self.cash_tick();
         self.runtime.checkpoint("mod Emprestimos");

@@ -9,6 +9,7 @@ use crate::Sim;
 impl Sim<'_> {
     /// `f.V()` with the screens off.
     pub fn advance(&mut self) {
+        self.world.mods.smart_ai = self.hooks.smart_ai();
         if self.world.game.season_over {
             self.new_season();
             return;
@@ -163,13 +164,15 @@ impl Sim<'_> {
             "cw" => self.intercontinental_cup_draw(),
             "ds" => {
                 // a.n(): each human club pays its wages (ah.kJ()) if it plays in the task day's
-                // month of any year of the calendar (ah.bY(int))
+                // month of any year of the calendar (ah.bY(int)); with the smart AI every club
                 let month = self.runtime.clock.fields(self.world.game.days[day].date).month;
-                for club in self.world.game.human_clubs.clone() {
-                    if self.plays_in_month(club, month) {
-                        let wages = self.world.club_wages(club);
-                        self.world.club_expense(club, wages);
+                let smart = self.world.mods.smart_ai;
+                for club in self.clubs_playing_in_month(month) {
+                    if !smart && !self.world.club(club).human {
+                        continue;
                     }
+                    let wages = self.world.club_wages(club);
+                    self.world.club_spending(club, wages);
                 }
             }
             "aj" => self.evolve_players(),
@@ -278,14 +281,19 @@ impl Sim<'_> {
     }
 
     /// `ah.bY(int)`: some calendar day of that month has a match of the club.
-    fn plays_in_month(&self, club: brasfoot_model::ids::ClubId, month: i32) -> bool {
-        self.world.game.days.iter().any(|d| {
-            self.runtime.clock.fields(d.date).month == month
-                && d.matches.iter().any(|&m| {
-                    let g = self.world.game_match(m);
-                    g.home == Some(club) || g.away == Some(club)
-                })
-        })
+    fn clubs_playing_in_month(&self, month: i32) -> Vec<brasfoot_model::ids::ClubId> {
+        let mut clubs = std::collections::BTreeSet::new();
+        for d in &self.world.game.days {
+            if self.runtime.clock.fields(d.date).month != month {
+                continue;
+            }
+            for &m in &d.matches {
+                let g = self.world.game_match(m);
+                clubs.extend(g.home);
+                clubs.extend(g.away);
+            }
+        }
+        clubs.into_iter().collect()
     }
 
     /// `f.aw()`: the stadium works whose end is before today add their seats (`B.ex()`).

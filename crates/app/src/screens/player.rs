@@ -151,7 +151,7 @@ fn career(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, p
             let club = world.club_by_game_id(k.club_id);
             let cells = [
                 (k.season + base_year).to_string(),
-                club.map(|c| world.club(c).name.clone()).unwrap_or_default(),
+                club.map(|c| club_or_country_name(t, world, c)).unwrap_or_default(),
                 k.games.to_string(),
                 k.goals.to_string(),
                 k.yellow_cards.to_string(),
@@ -182,6 +182,18 @@ fn career(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, p
         ];
         table_row(ui, rect, &cells, &shares, None, files, world, true);
     });
+}
+
+/// A club's name; a national team carries none in the data, so its country's.
+fn club_or_country_name(t: &Translator, world: &World, club: brasfoot_model::ids::ClubId) -> String {
+    let name = &world.club(club).name;
+    if !name.is_empty() {
+        return name.clone();
+    }
+    match world.game.countries.iter().find(|&&k| world.country(k).national_team == Some(club)) {
+        Some(&k) => crate::screens::new_game::country_name(t, world.country(k).country),
+        None => String::new(),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

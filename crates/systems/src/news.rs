@@ -188,6 +188,7 @@ impl Mod<'_> {
             self.pay_fans_month();
             self.pay_assets_month();
             self.pay_bank_month();
+            self.pay_ai_month();
         }
         // Emprestimos.relatorioMensal(): the report on the loanees is news only
     }

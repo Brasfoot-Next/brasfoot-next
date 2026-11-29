@@ -83,6 +83,8 @@ impl Sim<'_> {
             14002 | 14004 | 14402 | 14403 => {}
             // f.v.yt(), f.r.yt(), f.H.yt(): the knockouts of the continental groups
             4005 => self.champions_league_knockout(competition),
+            // not in the game: the table of 36 of 2024 on
+            crate::champions_2024::LEAGUE_PHASE => self.champions_league_playoff(competition),
             4104 => self.libertadores_knockout(competition),
             6105 => self.sudamericana_knockout(competition),
             // f.x.Be(), f.J.Be(): the playoff rounds of the second tiers
@@ -148,8 +150,24 @@ impl Sim<'_> {
         }
         let kind = self.world.competition(competition).kind;
         let rest_depth = if matches!(kind, 4 | 6 | 12) { 1001 } else { -1 };
+        // not in the game: out in the play-off or in the table of 36
+        let mut playoff_clubs = Vec::new();
+        let league_phase = self.world.stage(stage).format_code == crate::champions_2024::LEAGUE_PHASE;
+        if league_phase && let Some(p) = self.world.competition(competition).playoff_round {
+            for r in &self.world.stage(p).rounds {
+                for &m in &r.first_leg {
+                    let g = self.world.game_match(m);
+                    playoff_clubs.extend([g.home, g.away].into_iter().flatten());
+                }
+            }
+        }
         for club in self.world.stage(stage).clubs.clone() {
             if !placed.contains(&club) {
+                let rest_depth = match (league_phase, playoff_clubs.contains(&club)) {
+                    (true, true) => crate::champions_2024::PLAYOFF,
+                    (true, false) => crate::champions_2024::LEAGUE_PHASE,
+                    _ => rest_depth,
+                };
                 self.place(club, competition, position, rest_depth);
                 position += 1;
             }

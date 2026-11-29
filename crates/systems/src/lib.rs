@@ -4,6 +4,7 @@
 pub mod academy;
 pub mod assets;
 pub mod awards;
+pub mod boards;
 pub mod cash;
 pub mod clock;
 pub mod config;
@@ -72,6 +73,9 @@ pub struct ModSystems {
     humans_before: Option<HashSet<i32>>,
     /// `Janelas.negociados`: the players the window has moved already.
     traded: HashSet<PlayerId>,
+    /// Smart AI: today's market, the players any AI buyer could want with their value
+    /// (`market::value`), worked out once a day instead of on every signing.
+    smart_market: Option<(i64, std::sync::Arc<Vec<(PlayerId, i32)>>)>,
     /// `Taticas.preparado` and what was written with it.
     prepared_tactic: Option<tactics::PreparedTactic>,
     /// `Base.garotos != null`: the academy's state was loaded in this run.
@@ -142,6 +146,7 @@ impl ModSystems {
     /// `BolaDeOuro.tick`: what the mod does each time the main screen is built, as far as it is
     /// ported (the windows' calendar).
     pub fn main_screen_tick(&mut self, world: &mut World, runtime: &mut Runtime) {
+        world.mods.smart_ai = self.config.on(Switch::SmartAi);
         Mod { world, runtime, sys: self }.main_screen_tick();
     }
 
@@ -209,6 +214,18 @@ impl MatchHooks for ModSystems {
 }
 
 impl SimulationHooks for ModSystems {
+    fn smart_ai(&self) -> bool {
+        self.config.on(Switch::SmartAi)
+    }
+
+    fn calendar_break(&self, year: i32) -> Option<[(i32, i32); 2]> {
+        (self.config.on(Switch::SuperMundialBreak) && super_mundial::edition_year(year)).then_some(super_mundial::BREAK)
+    }
+
+    fn real_champions(&self) -> bool {
+        self.config.on(Switch::RealChampions)
+    }
+
     fn game_buyer(&mut self, world: &mut World, runtime: &mut Runtime, player: PlayerId, drawn: Option<ClubId>) -> Option<ClubId> {
         ModSystems::game_buyer(self, world, runtime, player, drawn)
     }

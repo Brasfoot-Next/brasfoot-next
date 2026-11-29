@@ -187,8 +187,14 @@ fn body(
             .stroke(Stroke::new(1.0, Color32::from_rgb(0xd8, 0xd0, 0xc0)))
             .inner_margin(24.0);
 
+        // the sheet is a column of its own: inside the row it would lay the article out in one
+        // line, wider than the window
+        let width = ui.available_width() - 48.0;
+        let height = avail_height - 48.0;
         paper_frame.show(ui, |ui| {
-            ui.set_min_size(vec2(ui.available_width(), avail_height));
+            ui.set_min_size(vec2(width, height));
+            ui.set_max_width(width);
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("newspaper-body")
                 .show(ui, |ui| {
@@ -202,6 +208,7 @@ fn body(
                         ui.label(egui::RichText::new(t.text("newspaper-no-selection", None)).color(INK_MUTED));
                     }
                 });
+            });
         });
     });
 }

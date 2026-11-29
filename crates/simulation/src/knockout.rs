@@ -69,7 +69,7 @@ impl Sim<'_> {
                 }
                 match s.phase_code {
                     4101..=4103 => 500000,
-                    4000..=4004 => 1000000,
+                    4000..=4004 | crate::champions_2024::PLAYOFF => 1000000,
                     _ => at(&PRIZES[confederation as usize], round),
                 }
             }
@@ -256,13 +256,14 @@ impl Sim<'_> {
         }
     }
 
-    /// `f.G.V(ah)`: the winner of a tie takes the prize (human clubs only).
+    /// `f.G.V(ah)`: the winner of a tie takes the prize (human clubs only; every club with the
+    /// smart AI).
     fn collect_round_prize(&mut self, stage: StageId, index: usize, winner: ClubId) {
         let r = &self.world.stage(stage).rounds[index];
         let prize = self.round_prize(stage, r.kind, r.round);
         self.world.stage_mut(stage).rounds[index].prize = prize;
-        if prize > 0 && self.world.club(winner).human {
-            self.world.club_income(winner, prize, 3);
+        if prize > 0 && (self.world.club(winner).human || self.world.mods.smart_ai) {
+            self.world.club_earning(winner, prize, 3);
             if let Some(coach) = self.world.club(winner).coach
                 && self.world.coach(coach).human
             {
@@ -312,6 +313,12 @@ impl Sim<'_> {
                     4003 => self.champions_league_playoffs(cup, &winners, &losers),
                     _ => self.champions_league_groups(cup, &winners, &losers),
                 }
+            }
+            // not in the game: the play-off of the Champions League of 2024 on
+            crate::champions_2024::PLAYOFF => {
+                let cup = s.competition.expect("the Champions League");
+                let winners = winners.to_vec();
+                self.champions_league_round_of_16(cup, &winners);
             }
             // f.r.g, h, i: the Libertadores' qualifying rounds
             4101..=4103 => {

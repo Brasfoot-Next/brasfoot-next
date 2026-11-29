@@ -28,6 +28,8 @@ const CYCLE: f64 = 0.4;
 const CYCLE_DUEL: f64 = 0.06;
 const AI_NOISE: i32 = 25;
 const CARD_COST: f64 = 0.01;
+/// The smart AI reads its rival like a human whose analyst is of this level.
+const SMART_AI_ANALYST: i32 = 4;
 
 /// `Taticas.Escalacao`: a side's players and, for a forecast, the slots they would take.
 #[derive(Clone, Debug, Default)]
@@ -58,6 +60,32 @@ pub struct TacticsMatch {
     pub automatic: bool,
     pub answered_style: i32,
     pub rival_initial_style: i32,
+    /// Smart AI: the rival style each AI side last answered, and how many answers it gave.
+    pub ai_answered: [i32; 2],
+    pub ai_replies: [i32; 2],
+    /// Smart AI: the match is one the human clubs care about (see [`matters_to_human`]).
+    pub matters: bool,
+    /// The line-ups' sums `goals` reads (midfield, attack, defence, keeper per side), which do
+    /// not depend on the tactics: worked out once per forecast. Cleared when a line-up changes.
+    pub sums: std::cell::OnceCell<[[f64; 4]; 2]>,
+}
+
+/// Smart AI: a match of a human club, of a competition of a human club's country or of a
+/// continental or world competition. These get the full forecast; the rest the AI rules
+/// without their noise, which is far cheaper.
+pub fn matters_to_human(world: &World, m: brasfoot_model::ids::MatchId) -> bool {
+    let g = world.game_match(m);
+    if [g.home, g.away].into_iter().flatten().any(|c| world.club(c).human) {
+        return true;
+    }
+    let Some(c) = g.competition else { return false };
+    let competition = world.competition(c);
+    if matches!(competition.kind, 4 | 5 | 6 | 8 | 12) {
+        return true;
+    }
+    // the leagues and cups of a human club's country
+    let countries: Vec<i32> = world.game.human_clubs.iter().map(|&h| world.club(h).country).collect();
+    matches!(competition.kind, 1 | 2) && [g.home, g.away].into_iter().flatten().any(|c| countries.contains(&world.club(c).country))
 }
 
 /// What a forecast or an advice needs besides the match: the attribute mode.
@@ -300,6 +328,17 @@ fn ai_pick(world: &mut World, runtime: &mut Runtime, hooks: &dyn MatchHooks, p: 
         set_club_tactic(world, club, directive);
         return;
     }
+    if world.mods.smart_ai && !p.matters {
+        set_club_tactic(world, club, ai_choice(world, p, side));
+        return;
+    }
+    if world.mods.smart_ai {
+        // the advice a human's assistant gives, from a good analyst's reading of the rival
+        let rival = p.clubs[1 - side].expect("a match has two clubs");
+        let advice = advise(world, p, side, SMART_AI_ANALYST, advice_seed(world, rival));
+        set_club_tactic(world, club, advice.best);
+        return;
+    }
     let t = ai_choice(world, p, side);
     let r = runtime.tactics_random.get_or_insert_with(|| JavaRandom::new(0));
     let mut noisy = |value: i32, choices: i32| if r.next_int_bounded(100) < AI_NOISE { r.next_int_bounded(choices) } else { value };
@@ -330,6 +369,7 @@ pub fn kickoff(world: &mut World, runtime: &mut Runtime, hooks: &mut dyn MatchHo
     let lineups = [Lineup { players: m.home_played.clone(), slots: None }, Lineup { players: m.away_played.clone(), slots: None }];
     let [hl, al] = lineups;
     let mut p = measure(world, home, away, hl, al);
+    p.matters = world.mods.smart_ai && matters_to_human(world, match_id);
     for side in 0..2 {
         if !is_human(world, p.clubs[side]) && p.clubs[side].is_some() {
             ai_pick(world, runtime, hooks, &p, side);
@@ -359,6 +399,9 @@ pub fn kickoff(world: &mut World, runtime: &mut Runtime, hooks: &mut dyn MatchHo
             p.rival_initial_style = club_style(world, rival);
         }
     }
+    for side in 0..2 {
+        p.ai_answered[side] = club_style(world, p.clubs[1 - side]);
+    }
     Some(p)
 }
 
@@ -378,6 +421,18 @@ pub fn tick(world: &mut World, runtime: &mut Runtime, hooks: &mut dyn MatchHooks
                 set_club_tactic(world, club, answer);
             }
             continue;
+        }
+        if world.mods.smart_ai && p.matters {
+            // like a human's automatic tactics: a new rival style gets the best answer, once,
+            // so that two AI sides do not answer each other every minute
+            let rival = p.clubs[1 - side];
+            let now = club_style(world, rival);
+            if now != p.ai_answered[side] && p.ai_replies[side] < 1 {
+                p.ai_answered[side] = now;
+                p.ai_replies[side] += 1;
+                let answer = reply(world, p, side, [now, club_marking(world, rival), club_wings(world, rival)]);
+                set_club_tactic(world, club, answer);
+            }
         }
         let balance = goals[side] - goals[1 - side];
         if balance < 0 && minute >= 60 && !p.changed_losing[side] {
@@ -525,21 +580,27 @@ fn sum(world: &World, l: &Lineup, max: usize, from: i32, to: i32) -> f64 {
 pub fn goals(world: &World, p: &TacticsMatch, x: usize) -> f64 {
     let y = 1 - x;
     let home = x == 0;
-    let (lx, ly) = (&p.lineups[x], &p.lineups[y]);
-    let mx = sum(world, lx, 5, 10, 17) / 5.0;
-    let my = sum(world, ly, 5, 10, 17) / 5.0;
+    let lx = &p.lineups[x];
+    let sums = p.sums.get_or_init(|| {
+        std::array::from_fn(|side| {
+            let l = &p.lineups[side];
+            [sum(world, l, 5, 10, 17), sum(world, l, 3, 19, 25), sum(world, l, 5, 2, 9), sum(world, l, 1, 1, 1)]
+        })
+    });
+    let mx = sums[x][0] / 5.0;
+    let my = sums[y][0] / 5.0;
     let wa = ((1.0 + (mx - my) / 11.0 + if home { 0.3 } else { 0.0 }) * midfield_weight(world, p, x)).max(0.2);
     let wd = ((1.0 + (my - mx) / 11.0) * midfield_weight(world, p, y)).max(0.2);
     let p_ball = 55.0 * wa / (55.0 * wa + 45.0 * wd);
-    let mut attack = sum(world, lx, 3, 19, 25) / 3.0;
-    let mut defence = sum(world, ly, 5, 2, 9) / 5.0;
+    let mut attack = sums[x][1] / 3.0;
+    let mut defence = sums[y][2] / 5.0;
     let d = if attack > 0.0 && defence > 0.0 { deviation(world, p, x, p.wings(world, x) == 1) } else { 0.0 };
     attack += d / 2.0;
     defence -= d / 2.0;
     let w5 = ((1.0 + (attack - defence) / 11.0 + if home { 0.3 } else { 0.0 }) * shoot_weight(world, p, x)).max(0.2);
     let w7 = ((1.0 + (defence - attack) / 11.0) * block_weight(world, p, y)).max(0.2);
     let p_shot = w5 / (w5 + w7);
-    let keeper = sum(world, ly, 1, 1, 1);
+    let keeper = sums[y][3];
     let (mut weights, mut p_goal) = (0.0, 0.0);
     for &f in &lx.players {
         let slot = lx.slot(world, f);

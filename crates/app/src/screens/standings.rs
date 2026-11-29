@@ -15,7 +15,7 @@ use crate::screens::controls;
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
-    motion::dialog(ctx, "tables", open, egui::vec2(833.0, 735.0), frame, |ui, open| body(s, ui, t, files, open));
+    motion::dialog(ctx, "tables", open, egui::vec2(953.0, 735.0), frame, |ui, open| body(s, ui, t, files, open));
 }
 
 fn competition_category(world: &World, c: brasfoot_model::ids::CompetitionId) -> usize {
@@ -52,13 +52,18 @@ fn stage_label(world: &World, t: &Translator, comp_id: brasfoot_model::ids::Comp
     let stage = world.stage(st);
     match stage.class {
         StageKind::League => {
-            if comp.main_stage == Some(st) && stage.groups.len() > 1 {
+            if stage.format_code == brasfoot_simulation::champions_2024::LEAGUE_PHASE {
+                t.text("tables-stage-league-phase", None)
+            } else if comp.main_stage == Some(st) && stage.groups.len() > 1 {
                 t.text("tables-stage-groups", None)
             } else {
                 t.text("tables-stage", Some(&args([("number", idx + 1)])))
             }
         }
         StageKind::Knockout => {
+            if stage.phase_code == brasfoot_simulation::champions_2024::PLAYOFF {
+                return t.text("tables-stage-playoff", None);
+            }
             let main_pos = comp.main_stage.and_then(|m| stages.iter().position(|&s| s == m));
             if let Some(mp) = main_pos {
                 if idx < mp {
@@ -160,9 +165,9 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
     let mut stage_index = s.standings_stage.min(stages.len().saturating_sub(1));
     ui.horizontal_top(|ui| {
         ui.add_space(14.0);
-        // the left column (490 wide)
+        // the left column (610 wide)
         ui.vertical(|ui| {
-            ui.set_width(490.0);
+            ui.set_width(610.0);
             ui.horizontal(|ui| {
                 if let Some(c) = widgets::competition_picker(ui, t, files, world, "competition", 290.0, Some(current), widgets::competition_name(t, world, current), &cat_competitions) {
                     chosen = c;
@@ -245,6 +250,16 @@ fn country_continental_slots(world: &World, comp: brasfoot_model::ids::Competiti
 
 fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
     let s = world.stage(stage);
+    if s.format_code == brasfoot_simulation::champions_2024::LEAGUE_PHASE {
+        // the Champions League's table of 36: 1st to 8th to the round of 16, 9th to 24th to the
+        // play-off, the rest out
+        let bands = vec![
+            (8, theme::BAND_GREEN, t.text("tables-legend-round-of-16", None)),
+            (16, theme::BAND_BLUE, t.text("tables-legend-playoff", None)),
+            (12, theme::BAND_RED, t.text("tables-legend-eliminated", None)),
+        ];
+        return StageZones { bands, relegated: 0 };
+    }
     let relegated = brasfoot_simulation::league::relegated_places(world, stage) as usize;
     let Some(comp_id) = s.competition else {
         return StageZones { bands: Vec::new(), relegated };
@@ -371,7 +386,10 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
     let zones = stage_zones(world, t, stage);
     let columns = ["tables-column-points", "tables-column-games", "tables-column-wins", "tables-column-draws", "tables-column-losses", "tables-column-for", "tables-column-against", "tables-column-difference"];
     let xs = [188.0, 218.0, 248.0, 278.0, 308.0, 342.0, 376.0, 410.0];
-    let table_width = 446.0;
+    // not in the game: the last five results of each club, the latest on the right
+    let form_x = 450.0;
+    let table_width = 566.0;
+    let form = recent_form(world, stage);
     ui.spacing_mut().item_spacing.y = 0.0;
     for (g, rows) in groups.iter().enumerate() {
         // `components.aw`: the group's header
@@ -383,6 +401,7 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
         for (i, key) in columns.iter().enumerate() {
             ui.painter().text(egui::pos2(rect.left() + xs[i] + 15.0, rect.center().y), egui::Align2::CENTER_CENTER, t.text(key, None), theme::bold(12.0), theme::TEXT);
         }
+        ui.painter().text(egui::pos2(rect.left() + form_x + 56.0, rect.center().y), egui::Align2::CENTER_CENTER, t.text("tables-column-last-five", None), theme::bold(12.0), theme::TEXT);
         let n = rows.len();
         for (i, r) in rows.iter().enumerate() {
             // `components.au`: a table row
@@ -409,6 +428,13 @@ fn league(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles
             p.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, name, theme::bold(12.0), theme::TEXT);
             for (k, v) in r.numbers.iter().enumerate() {
                 p.text(egui::pos2(rect.left() + xs[k] + 15.0, rect.center().y), egui::Align2::CENTER_CENTER, v.to_string(), theme::bold(12.0), theme::TEXT);
+            }
+            if let Some(results) = form.get(&r.club) {
+                let count = results.len();
+                for (k, &result) in results.iter().enumerate() {
+                    let center = egui::pos2(rect.left() + form_x + 12.0 + (5 - count + k) as f32 * 22.0, rect.center().y);
+                    paint_result(p, center, result, k + 1 == count);
+                }
             }
         }
         if groups.len() == 1 && (!zones.bands.is_empty() || zones.relegated > 0) {
@@ -588,5 +614,66 @@ fn rounds_list(world: &World, ui: &mut egui::Ui, t: &Translator, stage: StageId)
             });
         }
         ui.add_space(8.0);
+    }
+}
+
+/// A club's result in a match: won, drawn or lost.
+#[derive(Clone, Copy, PartialEq)]
+enum MatchResult {
+    Won,
+    Drawn,
+    Lost,
+}
+
+/// The last five results of each club in the stage, oldest first (not in the game).
+fn recent_form(world: &World, stage: StageId) -> std::collections::HashMap<ClubId, Vec<MatchResult>> {
+    let mut out: std::collections::HashMap<ClubId, Vec<MatchResult>> = std::collections::HashMap::new();
+    for round in view::league_rounds(world, stage) {
+        for m in round {
+            let g = world.game_match(m);
+            let (Some(home), Some(away)) = (g.home, g.away) else { continue };
+            if !g.played {
+                continue;
+            }
+            let (h, a) = match g.home_goals.cmp(&g.away_goals) {
+                std::cmp::Ordering::Greater => (MatchResult::Won, MatchResult::Lost),
+                std::cmp::Ordering::Less => (MatchResult::Lost, MatchResult::Won),
+                std::cmp::Ordering::Equal => (MatchResult::Drawn, MatchResult::Drawn),
+            };
+            out.entry(home).or_default().push(h);
+            out.entry(away).or_default().push(a);
+        }
+    }
+    for list in out.values_mut() {
+        let skip = list.len().saturating_sub(5);
+        list.drain(..skip);
+    }
+    out
+}
+
+/// A result's dot: green with a tick, grey with a dash, red with a cross; the latest ringed.
+fn paint_result(p: &egui::Painter, center: egui::Pos2, result: MatchResult, latest: bool) {
+    let color = match result {
+        MatchResult::Won => theme::GOOD,
+        MatchResult::Drawn => theme::MUTED,
+        MatchResult::Lost => theme::BAD,
+    };
+    let radius = 7.5;
+    p.circle_filled(center, radius, color);
+    if latest {
+        p.circle_stroke(center, radius + 2.0, egui::Stroke::new(1.5, color));
+    }
+    let stroke = egui::Stroke::new(1.8, egui::Color32::WHITE);
+    match result {
+        MatchResult::Won => {
+            p.line(vec![center + egui::vec2(-3.5, 0.0), center + egui::vec2(-1.0, 2.5), center + egui::vec2(3.5, -2.5)], stroke);
+        }
+        MatchResult::Drawn => {
+            p.line_segment([center + egui::vec2(-3.0, 0.0), center + egui::vec2(3.0, 0.0)], stroke);
+        }
+        MatchResult::Lost => {
+            p.line_segment([center + egui::vec2(-2.8, -2.8), center + egui::vec2(2.8, 2.8)], stroke);
+            p.line_segment([center + egui::vec2(-2.8, 2.8), center + egui::vec2(2.8, -2.8)], stroke);
+        }
     }
 }

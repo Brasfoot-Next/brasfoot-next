@@ -1104,8 +1104,13 @@ impl Sim<'_> {
         c.qualifying_round_2 = None;
         c.qualifying_round_3 = None;
         c.qualifying_round_4 = None;
+        c.playoff_round = None;
         let (yt, zc) = (c.club_yt, c.club_zc);
         let (slots, qualifier_slots) = (c.country_slots.clone(), c.country_slots_yw.clone());
+        // not in the game: the format of 2024 on, from the first draw after the switch is on
+        let real = self.hooks.real_champions();
+        self.world.mods.real_champions_season = real.then_some(self.world.season());
+        let direct = if real { crate::champions_2024::DIRECT } else { 26 };
         let europa_place = self.world.game.europa_league.and_then(|e| self.world.competition(e).club_ago);
         let mut extra = Vec::new();
         let mut groups: Vec<ClubId> = Vec::new();
@@ -1135,7 +1140,7 @@ impl Sim<'_> {
             taken.push(e);
         }
         self.slot_picks(&qualifier_slots, &mut qualifiers, &mut taken, false);
-        self.fit_slots(&mut groups, &slots, 26, &mut taken);
+        self.fit_slots(&mut groups, &slots, direct, &mut taken);
         self.fit_slots(&mut qualifiers, &qualifier_slots, 52, &mut taken);
         if qualifiers.len() < 52 {
             self.fill_from_slots(&mut qualifiers, &slots, 52, &mut taken);
@@ -1144,7 +1149,7 @@ impl Sim<'_> {
         let c = self.world.competition_mut(cup);
         c.clubs = groups.clone();
         c.clubs_ys = qualifiers.clone();
-        if groups.len() == 26 && qualifiers.len() == 52 {
+        if groups.len() == direct && qualifiers.len() == 52 {
             let mut first = qualifiers[48..52].to_vec();
             self.runtime.rng.shuffle(&mut first);
             let stage = self.cup_knockout(cup, &first, -1, vec![false; 7], 4000);
@@ -1288,6 +1293,10 @@ impl Sim<'_> {
         self.send_to_europa_league(losers, 0);
         self.world.competition_mut(cup).main_stage = None;
         let clubs = self.world.competition(cup).clubs.clone();
+        if self.real_champions_now() {
+            self.champions_league_phase(cup, &clubs, winners);
+            return;
+        }
         let mut drawn = Vec::new();
         if clubs.len() == 26 {
             let mut pot1 = clubs[0..8].to_vec();

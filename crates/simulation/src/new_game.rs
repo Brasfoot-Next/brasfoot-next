@@ -233,6 +233,7 @@ impl Sim<'_> {
         // f.r(int), f.aS(), a.g()
         self.year_calendar(year);
         self.assign_day_kinds();
+        self.adjust_calendar(year);
         // p.w(ArrayList): the chosen leagues
         for choice in new_game.leagues.iter().filter(|l| l.selected) {
             let country = self.country_of(choice.country);

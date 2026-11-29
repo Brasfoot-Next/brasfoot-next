@@ -7,6 +7,11 @@ use crate::labels::CompetitionLabel;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModState {
+    /// The `IA_INTELIGENTE` switch, written by the mod systems before every day: the AI plays,
+    /// spends and earns like a human club, and no club's reputation weighs on its matches.
+    /// Off, the game is the original's. Not saved: the switch lives in `bfmod.config`.
+    #[serde(skip)]
+    pub smart_ai: bool,
     /// `bfmod.Economia`: None until the economy starts on this save (`clubes == null`).
     pub economy: Option<EconomyState>,
     /// `bfmod.Premios`, `HallDaFama` and `Clubes`: what the season-end awards keep.
@@ -64,6 +69,9 @@ pub struct ModState {
     /// `bfmod.SuperMundial` (`sav/<save>.supermundial`): the 32-club world cup every four years.
     #[serde(default)]
     pub super_mundial: SuperMundialState,
+    /// Not in the mod: the season whose Champions League was drawn with the format of 2024 on.
+    #[serde(default)]
+    pub real_champions_season: Option<i32>,
     /// `bfmod.CampeonatoBase` (`sav/<save>.base_camp`, `.base_hist`): the national U-20 league.
     #[serde(default)]
     pub youth_league: YouthLeagueState,
@@ -754,11 +762,15 @@ pub struct SponsorSlotsState {
     /// arrives (yyyymmdd), in the order of the slots (`EnumMap`).
     pub searches: Vec<(SponsorSlot, i32)>,
     pub history: Vec<SlotNote>,
+    /// Not in the mod: the commercial department looks for sponsors and signs the best offer
+    /// on its own (the master's and the slots').
+    #[serde(default)]
+    pub auto: bool,
 }
 
 impl Default for SponsorSlotsState {
     fn default() -> Self {
-        SponsorSlotsState { club: -1, deals: Vec::new(), offers: Vec::new(), searches: Vec::new(), history: Vec::new() }
+        SponsorSlotsState { club: -1, deals: Vec::new(), offers: Vec::new(), searches: Vec::new(), history: Vec::new(), auto: false }
     }
 }
 
@@ -1264,4 +1276,8 @@ pub struct CashMonth {
 pub struct CashBook {
     pub months: std::collections::BTreeMap<i32, CashMonth>,
     pub days: std::collections::BTreeMap<i32, i64>,
+    /// Not in the mod: the bank loans the player's club took, by month (`yyyymm`); the game
+    /// books them under "Multas e outros", the analysis tells them apart.
+    #[serde(default)]
+    pub borrowed: std::collections::BTreeMap<i32, i64>,
 }

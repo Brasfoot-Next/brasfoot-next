@@ -221,7 +221,7 @@ impl Sim<'_> {
             self.coach_place_points(coach, c, position);
         }
         let kind = self.world.competition(c).kind;
-        if self.world.club(club).human && (kind == 1 || kind == 3) {
+        if (self.world.club(club).human || self.world.mods.smart_ai) && (kind == 1 || kind == 3) {
             self.league_prize(club, c, position);
         }
         if position == 1 {
@@ -229,7 +229,7 @@ impl Sim<'_> {
         }
     }
 
-    /// `ah.c(at, int)`: a human club's prize for its place in a national league (`aq.sr` by
+    /// `ah.c(at, int)`: a human club's (with the smart AI, any club's) prize for its place in a national league (`aq.sr` by
     /// division) or a state league's first level (`aq.su`), with a message to its coach.
     fn league_prize(&mut self, club: ClubId, c: CompetitionId, position: i32) {
         const NATIONAL: [[i32; 6]; 5] = [
@@ -252,7 +252,7 @@ impl Sim<'_> {
             NATIONAL[division as usize].get(index).copied().unwrap_or(0)
         };
         if prize > 0 {
-            self.world.club_income(club, prize, 3);
+            self.world.club_earning(club, prize, 3);
             if let Some(coach) = self.world.club(club).coach
                 && self.world.coach(coach).human
             {

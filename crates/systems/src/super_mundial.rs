@@ -37,6 +37,9 @@ pub const OFC: i32 = 5;
 const PLACES: [usize; 6] = [12, 6, 4, 4, 4, 1];
 /// `DATAS`: the target dates (day, month from 1) of the seven match days, as in 2025.
 const DATES: [(i32, i32); 7] = [(15, 6), (19, 6), (23, 6), (28, 6), (4, 7), (8, 7), (13, 7)];
+/// Not in the mod: the days (day, month from 0) the season stops for the tournament, from two
+/// days before its first date to the day after its last.
+pub const BREAK: [(i32, i32); 2] = [(13, 5), (14, 6)];
 
 // The prize money of 2025, one to one
 pub const WIN: i64 = 2_000_000;
@@ -514,8 +517,11 @@ impl Mod<'_> {
         } else if !self.world.competition(cup).name.is_empty() {
             return;
         }
-        self.super_mundial().renamed = true;
-        self.emit_news(crate::news::NewsEvent::SuperMundialRenamed);
+        // the story comes once in a career (`if (!renomeado)`)
+        if !self.super_mundial().renamed {
+            self.super_mundial().renamed = true;
+            self.emit_news(crate::news::NewsEvent::SuperMundialRenamed);
+        }
     }
 
     /// `torneioLivre(f.L)`: nothing in the friendly tournament, or a finished pre-season one.

@@ -266,6 +266,7 @@ fn default_round_names(phase_code: i32, last_round: i32) -> &'static [&'static s
     match (phase_code, last_round) {
         (1068, _) => &["playoff-decider"],
         (6006, _) => &["pre-round-of-16"],
+        (brasfoot_simulation::champions_2024::PLAYOFF, _) => &["league-playoff"],
         (_, 6) => &ROUNDS_PX,
         (_, 5) => &ROUNDS_FROM_FIRST_STAGE,
         (_, 4) => &ROUNDS_FROM_FIRST_STAGE[1..],

@@ -174,6 +174,7 @@ impl MatchEngine {
             let m = world.game_match(self.game_match);
             p.lineups[0].players = m.home_played.clone();
             p.lineups[1].players = m.away_played.clone();
+            p.sums = Default::default();
         }
         tactics::tick(world, runtime, hooks, self.game_match, self.tactics.as_mut(), self.ticks, self.goals);
         let mut goal = None;
@@ -402,7 +403,7 @@ impl MatchEngine {
         } else if self.goals[a] >= 3 {
             base = SHOT_AFTER_3;
         }
-        if self.goals[a] >= 2 && world.club(self.clubs[d]).reputation - world.club(self.clubs[a]).reputation >= 2 {
+        if self.goals[a] >= 2 && !world.mods.smart_ai && world.club(self.clubs[d]).reputation - world.club(self.clubs[a]).reputation >= 2 {
             base = SHOT_AFTER_5;
         }
         let save = save.max(0.2);

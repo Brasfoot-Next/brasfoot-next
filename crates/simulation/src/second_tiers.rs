@@ -28,9 +28,13 @@ fn flatten(ties: &[Tie]) -> Vec<ClubId> {
     ties.iter().flat_map(|t| t.0.clone()).collect()
 }
 
-/// The group thirds (`gR().get(2)`) of a cup's group stage.
+/// The group thirds (`gR().get(2)`) of a cup's group stage; none from the Champions League's
+/// table of 36 (2024 on), which has no groups.
 fn group_places(sim: &Sim, cup: Option<CompetitionId>, place: usize) -> Vec<ClubId> {
     let Some(main) = cup.and_then(|c| sim.world.competition(c).main_stage) else { return Vec::new() };
+    if sim.world.stage(main).format_code == crate::champions_2024::LEAGUE_PHASE {
+        return Vec::new();
+    }
     sim.world.stage(main).groups.iter().map(|g| g.clubs[place]).collect()
 }
 
@@ -138,6 +142,12 @@ impl Sim<'_> {
         };
         let mut seconds = group_places(self, Some(cup), 1);
         let mut thirds = group_places(self, above, 2);
+        if thirds.len() < seconds.len() {
+            // not in the game: no thirds come down from the Champions League of 2024 on, so the
+            // group winners meet the seconds in the final knockout
+            self.second_tier_final_knockout(cup, &seconds, &[]);
+            return;
+        }
         self.runtime.rng.shuffle(&mut seconds);
         self.runtime.rng.shuffle(&mut thirds);
         let mut ties = vec![Tie::default(); 8];
@@ -332,9 +342,10 @@ impl Sim<'_> {
                 }
             }
         }
-        let playoff = self.world.stage(stage).knockout.expect("the group stage's playoff round");
+        // without the Champions League's thirds (its format of 2024 on) there is no playoff round
+        let playoff = self.world.stage(stage).knockout;
         let mut first_round = Vec::new();
-        for &m in &self.world.stage(playoff).rounds[0].first_leg {
+        for &m in playoff.iter().flat_map(|&p| self.world.stage(p).rounds[0].first_leg.clone()).collect::<Vec<_>>().iter() {
             let g = self.world.game_match(m);
             first_round.extend(g.home);
             first_round.extend(g.away);

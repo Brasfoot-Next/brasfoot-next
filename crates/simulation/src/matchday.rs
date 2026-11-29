@@ -189,13 +189,13 @@ impl Sim<'_> {
         }
     }
 
-    /// `I.hf()`: the human home club takes the gate.
+    /// `I.hf()`: the human home club takes the gate (any home club with the smart AI).
     fn gate_income(&mut self, m: MatchId) {
         let kind = self.competition_kind(m).unwrap_or(-1);
         let (home, _) = self.sides(m);
-        if kind != 7 && kind != 5 && self.world.club(home).human {
+        if kind != 7 && kind != 5 && (self.world.club(home).human || self.world.mods.smart_ai) {
             let income = self.world.game_match(m).income;
-            self.world.club_income(home, income, 5);
+            self.world.club_earning(home, income, 5);
         }
     }
 

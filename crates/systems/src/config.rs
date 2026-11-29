@@ -25,6 +25,12 @@ pub enum Switch {
     Stadiums,
     Credit,
     Satellites,
+    /// Not in the original mod: the AI plays, spends and earns like a human club.
+    SmartAi,
+    /// Not in the original mod: in a Super Mundial year no other match is played while it lasts.
+    SuperMundialBreak,
+    /// Not in the original mod: the Champions League of 2024 on, one table of 36 and a play-off.
+    RealChampions,
 }
 
 impl Switch {
@@ -50,6 +56,9 @@ impl Switch {
             Switch::Stadiums => "ESTADIOS",
             Switch::Credit => "CREDITO",
             Switch::Satellites => "SATELITES",
+            Switch::SmartAi => "IA_INTELIGENTE",
+            Switch::SuperMundialBreak => "PAUSA_SUPER_MUNDIAL",
+            Switch::RealChampions => "CHAMPIONS_REAL",
         }
     }
 }
@@ -86,7 +95,16 @@ impl ModConfig {
 
     /// `Config.ligado(Opcao)`
     pub fn on(&self, switch: Switch) -> bool {
-        self.values.get(switch.key()).is_none_or(|v| v == "1")
+        match self.values.get(switch.key()) {
+            Some(v) => v == "1",
+            // the switches of the original mod default to on; the new ones to the original game
+            None => !matches!(switch, Switch::SmartAi | Switch::SuperMundialBreak | Switch::RealChampions),
+        }
+    }
+
+    /// Turns a switch on unless the file sets it.
+    pub fn default_on(&mut self, switch: Switch) {
+        self.values.entry(switch.key().to_owned()).or_insert_with(|| "1".to_owned());
     }
 
     /// `Config.mercado()`

@@ -733,7 +733,7 @@ impl Mod<'_> {
         if amount <= 0 {
             return;
         }
-        self.world.club_income(club, amount.min(i32::MAX as i64) as i32, 3);
+        self.world.club_earning(club, amount.min(i32::MAX as i64) as i32, 3);
     }
 
     /// `fatorDesenvolvimento(F)`: a junior of the league develops by how much and how well he

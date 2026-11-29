@@ -56,7 +56,12 @@ impl Career {
         let config = std::fs::read_to_string(files.dir.join("bfmod.config")).unwrap_or_default();
         #[cfg(target_arch = "wasm32")]
         let config = String::new();
-        Career { world, runtime, systems: ModSystems::new(ModConfig::parse(&config)), path }
+        let mut config = ModConfig::parse(&config);
+        // the app plays with the smart AI unless bfmod.config turns it off
+        config.default_on(brasfoot_systems::config::Switch::SmartAi);
+        config.default_on(brasfoot_systems::config::Switch::SuperMundialBreak);
+        config.default_on(brasfoot_systems::config::Switch::RealChampions);
+        Career { world, runtime, systems: ModSystems::new(config), path }
     }
 
     /// Migrates an original save (read only) into a new `.bfn` of this app.
@@ -283,6 +288,38 @@ impl Career {
     /// `cD.H(int, int)`: a move of the human in the substitutions window.
     pub fn move_in_match(&mut self, grid: &mut MatchGrid, from: usize, to: usize, half: i32, minute: i32, half_time: bool) -> bool {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.move_in_match(grid, from, to, half, minute, half_time)
+    }
+
+    /// Not in the game: plays the player's match day without the screens, for "Simular até".
+    /// Each of his clubs plays with the line-up he left; when that is not eleven any more (an
+    /// injury, a ban), the smart AI picks it. The round then runs to its end at once.
+    pub fn auto_play_human_day(&mut self) -> Result<(), CareerError> {
+        let before = self.world.clone();
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let mut guard = 0;
+            while let Some((club, m)) = self.human_waiting() {
+                let screen = brasfoot_simulation::human::lineup::LineupScreen::open(&mut self.world, club, m);
+                if screen.confirm(&mut self.world).is_err() {
+                    let side = if self.world.game_match(m).home == Some(club) { 1 } else { 2 };
+                    let smart = self.world.mods.smart_ai;
+                    self.world.mods.smart_ai = true;
+                    brasfoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, false);
+                    self.world.mods.smart_ai = smart;
+                    self.world.club_mut(club).lineup_set = true;
+                }
+                guard += 1;
+                if guard > 8 {
+                    break;
+                }
+            }
+        }));
+        if let Err(panic) = result {
+            self.world = before;
+            return Err(CareerError::NotPortedYet(panic_text(panic)));
+        }
+        let mut round = self.start_live_round()?;
+        self.finish_live_round(&mut round);
+        Ok(())
     }
 
     pub fn finish_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) {

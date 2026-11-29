@@ -39,6 +39,7 @@ pub mod retire;
 pub mod round;
 pub mod satellites;
 pub mod search;
+pub mod simulate;
 pub mod standings;
 pub mod squad_offer;
 pub mod stadium;

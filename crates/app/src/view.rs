@@ -37,7 +37,8 @@ pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
         comp.qualifying_round_2,
         comp.qualifying_round_3,
         comp.qualifying_round_4,
-        comp.playoff_round,
+        // the Champions League's play-off of 2024 on comes after its table, below
+        comp.playoff_round.filter(|&p| world.stage(p).phase_code != brasfoot_simulation::champions_2024::PLAYOFF),
         comp.league,
         comp.second_league,
         comp.league_a,
@@ -66,6 +67,11 @@ pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
     {
         if !out.contains(&s) {
             out.push(s);
+            if Some(s) == comp.main_stage
+                && let Some(p) = comp.playoff_round.filter(|&p| world.stage(p).phase_code == brasfoot_simulation::champions_2024::PLAYOFF)
+            {
+                out.push(p);
+            }
             if let Some(ko) = world.stage(s).knockout
                 && !out.contains(&ko)
             {

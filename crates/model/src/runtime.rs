@@ -117,6 +117,9 @@ pub struct Runtime {
     /// Differential debugging: print the seed counter at each [`Runtime::checkpoint`]
     /// (`BF_TRACE_RNG` in the tests; the Java harnesses print the same labels).
     pub trace_seeds: bool,
+    /// Smart AI: each club's squad and its values by slot (squad index), best first, with a hash of the squad and the
+    /// day they were worked out (`lineup::squad_values`).
+    pub smart_lineups: HashMap<crate::ids::ClubId, (u64, i64, std::sync::Arc<(Vec<PlayerId>, Vec<(i32, i32, usize)>)>)>,
 }
 
 impl Runtime {

@@ -98,6 +98,31 @@ impl World {
         }
     }
 
+    /// Income. With the smart AI an AI club's economy fortune takes it too, since its cash is
+    /// rewritten from the fortune on every tick.
+    pub fn club_earning(&mut self, club: ClubId, amount: i32, kind: i32) {
+        self.club_income(club, amount, kind);
+        let c = self.club(club);
+        if self.mods.smart_ai && !c.human {
+            let id = c.id;
+            if let Some(e) = self.mods.economy.as_mut().and_then(|e| e.club_mut(id)) {
+                e.fortune += amount as i64;
+            }
+        }
+    }
+
+    /// Wages. With the smart AI an AI club's economy fortune pays them too.
+    pub fn club_spending(&mut self, club: ClubId, amount: i64) {
+        self.club_expense(club, amount);
+        let c = self.club(club);
+        if self.mods.smart_ai && !c.human {
+            let id = c.id;
+            if let Some(e) = self.mods.economy.as_mut().and_then(|e| e.club_mut(id)) {
+                e.fortune -= amount;
+            }
+        }
+    }
+
     /// `ah.w(int, int)`: a payment; a human club's finances count it by kind (`C.i(int, int)`).
     pub fn club_payment(&mut self, club: ClubId, amount: i32, kind: i32) {
         let c = self.club_mut(club);
@@ -123,3 +148,4 @@ impl World {
         }
     }
 }
+

@@ -129,6 +129,80 @@ impl Sim<'_> {
         let year = self.world.game.start_year + (self.world.season() - 1);
         self.year_calendar(year);
         self.assign_day_kinds();
+        self.adjust_calendar(year);
+    }
+
+    /// Not in the game: the mod's Super Mundial stops the season, and the Champions League of
+    /// 2024 on needs more dates. See `calendar_break` and `champions_dates`.
+    pub(crate) fn adjust_calendar(&mut self, year: i32) {
+        let window = self.hooks.calendar_break(year).and_then(|w| self.calendar_break(w));
+        if self.hooks.real_champions() {
+            self.champions_dates(window);
+        }
+    }
+
+    /// The days from the window's first on move after its last, in their order, spread evenly
+    /// over the days left in the year; the window is then free for the tournament. The window
+    /// (first and last day index) when the year has room for it.
+    fn calendar_break(&mut self, [(first_day, first_month), (last_day, last_month)]: [(i32, i32); 2]) -> Option<(usize, usize)> {
+        let days = &self.world.game.days;
+        let at_or_after = |day: i32, month: i32| {
+            days.iter().position(|d| {
+                let f = self.runtime.clock.fields(d.date);
+                f.month > month || f.month == month && f.day >= day
+            })
+        };
+        let start = at_or_after(first_day, first_month)?;
+        let end = at_or_after(last_day + 1, last_month)?.checked_sub(1)?;
+        if start <= self.world.game.day.max(0) as usize || end < start {
+            return None;
+        }
+        let moved: Vec<i32> = days[start..].iter().map(|d| d.kind).filter(|&k| k > 0).collect();
+        let room = days.len() - (end + 1);
+        if moved.len() > room {
+            return None;
+        }
+        for d in &mut self.world.game.days[start..] {
+            if d.kind > 0 {
+                d.kind = 0;
+            }
+        }
+        // i * room / count grows by one at least each step: the order holds, no day twice
+        for (i, kind) in moved.iter().enumerate() {
+            let day = end + 1 + i * room / moved.len();
+            self.world.game.days[day].kind = *kind;
+        }
+        Some((start, end))
+    }
+
+    /// The Champions League of 2024 on plays four more dates (eight in the table, a play-off)
+    /// than the game's: four Wednesdays (or the nearest free days) in the widest gaps between
+    /// its days, outside the Super Mundial's window.
+    fn champions_dates(&mut self, window: Option<(usize, usize)>) {
+        const KIND: i32 = 4;
+        const MORE: usize = 4;
+        for _ in 0..MORE {
+            let ours: Vec<usize> = self.world.game.days.iter().enumerate().filter(|(_, d)| d.kind == KIND).map(|(i, _)| i).collect();
+            let mut best: Option<(usize, usize)> = None;
+            for pair in ours.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                // the free days at least two from either end, nearest the middle, midweek first
+                let middle = (a + b) / 2;
+                let candidate = (a + 2..b.saturating_sub(1))
+                    .filter(|&d| self.world.game.days[d].kind == 0 && !window.is_some_and(|(s, e)| (s..=e).contains(&d)))
+                    .min_by_key(|&d| {
+                        let weekday = self.day_fields(d).weekday;
+                        (d.abs_diff(middle) + if weekday == 4 { 0 } else if (3..=5).contains(&weekday) { 2 } else { 5 }, d)
+                    });
+                if let Some(d) = candidate
+                    && best.is_none_or(|(gap, _)| b - a > gap)
+                {
+                    best = Some((b - a, d));
+                }
+            }
+            let Some((_, day)) = best else { return };
+            self.world.game.days[day].kind = KIND;
+        }
     }
 
     /// `f.r(int)` and `f.aS()`: the days of the year, today the first Sunday of January, with
@@ -265,18 +339,19 @@ impl Sim<'_> {
                 c.fan_support = (c.fan_support + 50).clamp(0, 100);
             }
         }
-        // ah.kG(): the human clubs' year: three wage bills more outside Brazil when the state
-        // championships are on, and the division's yearly income (aq.sD, kind 6)
-        for club in self.world.game.human_clubs.clone() {
+        // ah.kG(): the human clubs' year (every club's with the smart AI): three wage bills more
+        // outside Brazil when the state championships are on, and the division's yearly income
+        // (aq.sD, kind 6)
+        let clubs = if self.world.mods.smart_ai { self.world.game.clubs.clone() } else { self.world.game.human_clubs.clone() };
+        for club in clubs {
             let c = self.world.club(club);
             if c.country != 29 && self.world.game.plays_state {
                 let wages = self.world.club_wages(club);
-                let c = self.world.club_mut(club);
-                c.cash = (c.cash as f64 + 3.2 * wages as f64) as i64;
+                self.world.club_earning(club, (3.2 * wages as f64) as i32, -1);
             }
             let division = self.world.club(club).division;
             if (0..=4).contains(&division) {
-                self.world.club_income(club, crate::tables::BASE_INCOME[division as usize][0], 6);
+                self.world.club_earning(club, crate::tables::BASE_INCOME[division as usize][0], 6);
             }
         }
     }

@@ -75,14 +75,23 @@ fn club_card(ui: &mut egui::Ui, t: &Translator, world: &World, files: &GameFiles
         ui.vertical(|ui| {
         ui.horizontal_top(|ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(64.0, 96.0), egui::Sense::hover());
-            match card.competition.map(|c| picture(world, files, ui.ctx(), c)) {
+            let picture = if card.super_mundial {
+                Some(("tr_mundial".to_owned(), files.trophy(ui.ctx(), "tr_mundial")))
+            } else {
+                card.competition.map(|c| picture(world, files, ui.ctx(), c))
+            };
+            match picture {
                 Some((_, Some(uri))) => {
                     ui.put(rect, egui::Image::new(uri).max_size(rect.size()));
                 }
                 _ => widgets::paint_jar_image(ui, files, "aicons/trgen.png", rect),
             }
             ui.vertical(|ui| {
-                let name = card.competition.map(|c| widgets::competition_name(t, world, c)).unwrap_or_default();
+                let name = if card.super_mundial {
+                    t.text("trophies-super-mundial", None)
+                } else {
+                    card.competition.map(|c| widgets::competition_name(t, world, c)).unwrap_or_default()
+                };
                 ui.label(egui::RichText::new(name).font(theme::bold(13.0)));
                 ui.add_space(4.0);
                 let (badge, _) = ui.allocate_exact_size(egui::vec2(34.0, 24.0), egui::Sense::hover());

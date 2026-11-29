@@ -106,6 +106,11 @@ pub fn engine_value(world: &World, game_match: Option<MatchId>, player_id: Playe
     let home = m.home.map(|c| world.club(c));
     let away = m.away.map(|c| world.club(c));
     let own_club = player.club.map(|c| world.club(c));
+    // With the smart AI every club plays at its real strength: the original cuts a club by its
+    // reputation, which hides a strong squad's level behind a small club's name.
+    if world.mods.smart_ai {
+        return value as f64 / 10.0;
+    }
     let cut = |value: i32, factor: f64| share(value, factor);
     if kind == 7 {
         let by_reputation = |value: i32, reputation: i32| match reputation {

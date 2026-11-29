@@ -66,7 +66,13 @@ impl App {
                 let mut screen = CareerScreen::new(career);
                 match std::env::var("BF_TAB").as_deref() {
                     Ok("tables") => screen.tables_open = true,
+                    Ok("tables-champions") => {
+                        screen.standings_competition = screen.career.world.game.champions_league;
+                        screen.standings_stage = screen.standings_competition.map(|c| screens::standings::default_stage_index(&screen.career.world, c)).unwrap_or(0);
+                        screen.tables_open = true;
+                    }
                     Ok("calendar") => screen.calendar_open = true,
+                    Ok("simulate") => screen.simulate_open = true,
                     Ok("coaches") => screen.coaches_open = true,
                     Ok("lineup") => screen.lineup_open = true,
                     Ok("club-history") => screen.club_history = Some(screen.club),

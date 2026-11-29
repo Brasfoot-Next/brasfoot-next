@@ -11,6 +11,8 @@ use crate::economy::{ai_clubs, clubs_by_id, is_human, year};
 use crate::{Mod, sorte};
 
 const MI: i64 = 1_000_000;
+/// Smart AI: the chance, in percent, that a gambling board borrows in a window.
+const GAMBLE_BORROW_CHANCE: i32 = 60;
 
 /// `Credito.Rating`, in its order: the base monthly rate and the leverage factor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -291,6 +293,8 @@ impl Mod<'_> {
         };
         if is_human(self.world, club) {
             self.inject_human(club, amount);
+            let key = crate::cash::today(self.world, &self.runtime.clock) / 100;
+            *self.world.mods.cash_book.borrowed.entry(key).or_insert(0) += amount;
         } else {
             let c = self.club(club);
             c.fortune += amount;
@@ -575,6 +579,10 @@ impl Mod<'_> {
             if is_human(self.world, t) || self.transfer_ban(t) {
                 continue;
             }
+            // smart AI: the bank does not roll over a bold board's debt; it pays or falls behind
+            if crate::boards::bold_board(self.world, t) && self.active_debt(t) > 0 {
+                continue;
+            }
             let fortune = self.fortune(t);
             if fortune < 0 {
                 let deficit = fortune.abs() + 4 * MI;
@@ -596,6 +604,18 @@ impl Mod<'_> {
         self.bank();
         for t in ai_clubs(self.world) {
             if is_human(self.world, t) || self.transfer_ban(t) {
+                continue;
+            }
+            if crate::boards::gambling(self.world, t) {
+                // smart AI: a bold board chasing something borrows again, debt or not, while
+                // the bank still lends to it
+                if !matches!(self.credit_rating(t), Rating::CCC | Rating::D) && sorte!(self, "Credito").next_int_bounded(100) < GAMBLE_BORROW_CHANCE {
+                    // all the bank will lend
+                    let amount = self.available_credit(t);
+                    if amount >= 5 * MI {
+                        self.borrow(t, amount, 36);
+                    }
+                }
                 continue;
             }
             if self.active_debt(t) > 0 {

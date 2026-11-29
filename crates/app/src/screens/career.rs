@@ -10,7 +10,7 @@ use crate::Navigation;
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
 use crate::screens::{
-    assets, awards, calendar, champions, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
+    assets, awards, calendar, champions, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
 };
 use crate::{format, glyphs, motion, theme, view};
 
@@ -82,6 +82,14 @@ pub struct CareerScreen {
     /// The season and day the mod's tick last ran for.
     ticked_at: Option<(i32, i32)>,
     tick_warned: bool,
+    /// "Próximo jogo": the days pass one per frame until the player's next match, a season's
+    /// end or a window that asks for the player.
+    fast_forward: bool,
+    /// "Simular até": the day of the season the days pass up to, the player's matches on the
+    /// way played without the screens.
+    pub simulate_to: Option<usize>,
+    pub simulate_open: bool,
+    simulate_state: simulate::SimulateState,
 }
 
 /// The width of the game's window (`a.eg`).
@@ -160,6 +168,10 @@ impl CareerScreen {
             season_over_seen: career.world.game.season_over,
             ticked_at: None,
             tick_warned: false,
+            fast_forward: false,
+            simulate_to: None,
+            simulate_open: false,
+            simulate_state: Default::default(),
             career,
         }
     }
@@ -168,6 +180,8 @@ impl CareerScreen {
         let mut navigation = Navigation::Stay;
         self.open_awards_at_season_end();
         self.mod_tick();
+        self.fast_forward_step(&ui.ctx().clone(), t);
+        self.simulate_step(&ui.ctx().clone(), t);
         // the game is 1280 wide, centered in a bigger window
         let side = ((ui.available_width() - GAME_WIDTH) / 2.0).max(0.0) as i8;
         let toolbar = egui::Frame::new().fill(theme::HEADER).inner_margin(egui::Margin::symmetric(6, 2)).outer_margin(egui::Margin { left: side, right: side, top: 4, bottom: 0 });
@@ -205,6 +219,13 @@ impl CareerScreen {
             lineup::window(self, &mut state, &ctx, t, files, &mut open);
             self.lineup_state = if open { state } else { None };
             self.lineup_open = open;
+        }
+        let mut open = self.simulate_open;
+        if open {
+            let mut state = std::mem::take(&mut self.simulate_state);
+            simulate::window(self, &mut state, &ctx, t, files, &mut open);
+            self.simulate_state = state;
+            self.simulate_open = open;
         }
         let mut open = self.round_open;
         if open {
@@ -690,42 +711,176 @@ impl CareerScreen {
 
 
 
-    /// The day's button: `Escalar Time` for the player's club, or a day of the AI's world.
+    /// The day's button: `Escalar Time` for the player's club, or a day of the AI's world. With
+    /// a club of the player's, "Próximo jogo" passes the days up to his next match and "Simular
+    /// até" up to a day he picks (neither in the original).
     pub fn play_button(&mut self, ui: &mut egui::Ui, t: &Translator, _files: &GameFiles) {
         let human = self.career.human_club().is_some();
         let waiting = self.career.human_waiting().is_some();
         let key = if waiting { "home-pick-team" } else { "toolbar-advance" };
-        let width = ui.available_width();
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 36.0), egui::Sense::click());
         let enabled = self.career.can_advance() || human;
-        let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
-        let fill = motion::mix(theme::BUTTON, theme::PANEL_HIGH, hover);
-        let stroke = motion::mix(theme::BORDER, theme::ACCENT, hover);
-        ui.painter().rect(rect, 4.0, fill, egui::Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
-        if response.hovered() {
-            ui.ctx().set_cursor_icon(if enabled { egui::CursorIcon::PointingHand } else { egui::CursorIcon::NotAllowed });
-        }
-        let text = t.text(key, None);
-        let galley = ui.painter().layout_no_wrap(text, theme::regular(12.0), theme::TEXT);
-        let icon = 26.0;
-        let total = icon + 6.0 + galley.size().x;
-        let start = rect.center().x - total / 2.0;
-        widgets::paint_icon(ui.painter(), egui::Rect::from_center_size(egui::pos2(start + icon / 2.0, rect.center().y), egui::vec2(icon, icon) * 0.8), glyphs::LINEUP, theme::ACCENT);
-        ui.painter().galley(egui::pos2(start + icon + 6.0, rect.center().y - galley.size().y / 2.0), galley, theme::TEXT);
-        let response = if enabled { response } else { response.on_hover_text(t.text("advance-human-not-ported", None)) };
-        if enabled && response.clicked() {
+        let running = self.fast_forward || self.simulate_to.is_some();
+        let season_on = human && !self.career.world.game.season_over;
+        let skip = season_on && !waiting;
+        // the day's button on its own row; the two that pass several days share the one below
+        let width = ui.available_width();
+        let (day_rect, _) = ui.allocate_exact_size(egui::vec2(width, 36.0), egui::Sense::hover());
+        let (skip_rect, simulate_rect) = if season_on {
+            ui.add_space(2.0);
+            let (row, _) = ui.allocate_exact_size(egui::vec2(width, 32.0), egui::Sense::hover());
+            let count = 1 + skip as usize;
+            let cell = (width - 6.0 * (count - 1) as f32) / count as f32;
+            let at = |i: usize| egui::Rect::from_min_size(row.min + egui::vec2(i as f32 * (cell + 6.0), 0.0), egui::vec2(cell, 32.0));
+            if skip { (Some(at(0)), Some(at(1))) } else { (None, Some(at(0))) }
+        } else {
+            (None, None)
+        };
+        let day = day_button(ui, day_rect, "play-day", &t.text(key, None), glyphs::LINEUP, enabled && !running);
+        let day = if enabled { day } else { day.on_hover_text(t.text("advance-human-not-ported", None)) };
+        if enabled && !running && day.clicked() {
             if waiting {
                 self.lineup_state = None;
                 self.lineup_open = true;
             } else {
-                self.status = match self.career.advance() {
-                    Ok(()) => None,
-                    Err(CareerError::NotPortedYet(what)) => Some((t.text("status-not-ported", Some(&args([("what", what)]))), theme::WARN)),
-                    Err(CareerError::Read(e)) => Some((e, theme::BAD)),
-                };
+                self.advance_one_day(t);
+            }
+        }
+        if let Some(skip_rect) = skip_rect {
+            let label = if self.fast_forward { "toolbar-fast-forward-stop" } else { "toolbar-fast-forward" };
+            let response = day_button(ui, skip_rect, "play-skip", &t.text(label, None), glyphs::SOCCER_BALL, self.simulate_to.is_none())
+                .on_hover_text(t.text("toolbar-fast-forward-tip", None));
+            if response.clicked() && self.simulate_to.is_none() {
+                self.fast_forward = !self.fast_forward;
+            }
+        }
+        if let Some(simulate_rect) = simulate_rect {
+            let (label, tip) = if self.simulate_to.is_some() {
+                (t.text("toolbar-fast-forward-stop", None), simulate::running_tip(self, t))
+            } else {
+                (t.text("toolbar-simulate", None), t.text("toolbar-simulate-tip", None))
+            };
+            let response = day_button(ui, simulate_rect, "play-simulate", &label, glyphs::CALENDAR, !self.fast_forward).on_hover_text(tip);
+            if response.clicked() && !self.fast_forward {
+                if self.simulate_to.is_some() {
+                    self.simulate_to = None;
+                } else {
+                    self.simulate_open = true;
+                }
             }
         }
     }
+
+    /// One day of the world; what is not ported yet goes to the status bar. False when the day
+    /// did not pass.
+    fn advance_one_day(&mut self, t: &Translator) -> bool {
+        match self.career.advance() {
+            Ok(()) => {
+                self.status = None;
+                true
+            }
+            Err(CareerError::NotPortedYet(what)) => {
+                self.status = Some((t.text("status-not-ported", Some(&args([("what", what)]))), theme::WARN));
+                false
+            }
+            Err(CareerError::Read(e)) => {
+                self.status = Some((e, theme::BAD));
+                false
+            }
+        }
+    }
+
+    /// Whether something asks for the player: his match, a season's end, or a window open.
+    fn needs_player(&self) -> bool {
+        let world = &self.career.world;
+        self.career.human_club().is_none() || world.game.season_over || self.career.human_waiting().is_some() || self.window_open()
+    }
+
+    /// A window over the main screen, the game's (a proposal, the awards) or one the player
+    /// opened: the days wait for it to close.
+    fn window_open(&self) -> bool {
+        let world = &self.career.world;
+        self.awards.is_some()
+            || !self.career.systems.squad_offers.is_empty()
+            || !world.mods.master_sponsor.offers.is_empty()
+            || world.mods.investor.shown.is_some()
+            || self.lineup_open
+            || self.round_open
+            || self.contract_open
+            || self.offer_open
+            || self.youth_open
+            || self.newspaper_open
+            || self.messages_open
+            || self.preferences_open
+            || self.retire.is_some()
+            || self.sell.is_some()
+            || self.market.is_some()
+            || self.finances.is_some()
+            || self.management.is_some()
+            || self.simulate_open
+    }
+
+    /// One day of the fast forward per frame, so that each day's mod tick, news and windows
+    /// come as they do with the day button.
+    fn fast_forward_step(&mut self, ctx: &egui::Context, t: &Translator) {
+        if !self.fast_forward {
+            return;
+        }
+        if self.needs_player() || !self.advance_one_day(t) {
+            self.fast_forward = false;
+            return;
+        }
+        ctx.request_repaint();
+    }
+
+    /// One day of "Simular até" per frame. The player's match day plays without the screens;
+    /// a window waits for him and the days go on when it closes. Stops on the chosen day, at
+    /// the season's end, or when something not ported is reached.
+    fn simulate_step(&mut self, ctx: &egui::Context, t: &Translator) {
+        let Some(target) = self.simulate_to else { return };
+        let world = &self.career.world;
+        if self.career.human_club().is_none() || world.game.season_over || world.game.day.max(0) as usize >= target {
+            self.simulate_to = None;
+            return;
+        }
+        if self.window_open() {
+            return;
+        }
+        if self.career.human_waiting().is_some() {
+            if let Err(e) = self.career.auto_play_human_day() {
+                let text = match e {
+                    CareerError::NotPortedYet(what) => t.text("status-not-ported", Some(&args([("what", what)]))),
+                    CareerError::Read(e) => e,
+                };
+                self.status = Some((text, theme::WARN));
+                self.simulate_to = None;
+                return;
+            }
+        } else if !self.advance_one_day(t) {
+            self.simulate_to = None;
+            return;
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// A 36-pixel button of the day's row: icon and text centered.
+fn day_button(ui: &mut egui::Ui, rect: egui::Rect, id: &str, text: &str, glyph: &str, enabled: bool) -> egui::Response {
+    let response = ui.interact(rect, ui.make_persistent_id(id), egui::Sense::click());
+    let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
+    let fill = motion::mix(theme::BUTTON, theme::PANEL_HIGH, hover);
+    let stroke = motion::mix(theme::BORDER, theme::ACCENT, hover);
+    ui.painter().rect(rect, 4.0, fill, egui::Stroke::new(1.0, stroke), egui::StrokeKind::Inside);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(if enabled { egui::CursorIcon::PointingHand } else { egui::CursorIcon::NotAllowed });
+    }
+    let color = if enabled { theme::TEXT } else { theme::MUTED };
+    let galley = ui.painter().layout_no_wrap(text.to_string(), theme::regular(12.0), color);
+    let icon = 26.0;
+    let total = icon + 6.0 + galley.size().x;
+    let start = rect.center().x - total / 2.0;
+    widgets::paint_icon(ui.painter(), egui::Rect::from_center_size(egui::pos2(start + icon / 2.0, rect.center().y), egui::vec2(icon, icon) * 0.8), glyph, if enabled { theme::ACCENT } else { theme::MUTED });
+    ui.painter().galley(egui::pos2(start + icon + 6.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    response
 }
 
 /// A 64x60 toolbar button: the 35-pixel icon above its text (`BarraPrincipal.padronizar`).

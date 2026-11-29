@@ -235,6 +235,7 @@ impl Mod<'_> {
                 self.trim_squad(t, 2);
             }
         }
+        self.crisis_sales();
         let mut offers = Vec::new();
         if self.sys.config.on(Switch::Offers) && self.world.mods.windows.offers < 2 && sorte!(self, "Janelas").next_int_bounded(100) < 30 {
             let found = self.offers_for_humans(1);

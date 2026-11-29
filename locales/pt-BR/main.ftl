@@ -440,6 +440,7 @@ live-round-score = { $home } x { $away }
 live-round-stat-possession = Posse de bola
 live-round-stat-shots = Finalizações
 live-round-stat-on-target = No alvo
+live-round-attendance = Público: { $crowd } · Renda: { $income }
 live-round-open-substitutions = Escalação e substituições
 live-round-open-lineups = Ver escalações
 live-round-full-time = Fim de jogo

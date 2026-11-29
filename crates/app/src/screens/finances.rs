@@ -855,7 +855,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
                 n
             });
             let text = if n == 0 { t.text("finances-sponsors-search-all-none", None) } else { t.text("finances-sponsors-search-all-done", Some(&args([("count", n as i64)]))) };
-            state.question = Some(modkit::message(String::new(), text));
+            state.question = Some(modkit::message(t.text("finances-tab-sponsors", None), text));
         }
         Some(SponsorAction::OpenMaster) => career.systems.with(&mut career.world, &mut career.runtime, |m| m.open_master_offers()),
         Some(SponsorAction::EndMaster(fine)) => {

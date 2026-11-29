@@ -133,8 +133,10 @@ pub fn question(ui: &mut egui::Ui, t: &Translator, q: &Question) -> Option<Reply
     egui::Frame::new().fill(theme::CARD).corner_radius(10).inner_margin(egui::Margin { left: 16, right: 14, top: 12, bottom: 12 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let top = ui.cursor().min;
-        ui.label(egui::RichText::new(&q.title).font(theme::bold(14.0)).color(accent));
-        ui.add_space(6.0);
+        if !q.title.trim().is_empty() {
+            ui.label(egui::RichText::new(&q.title).font(theme::bold(14.0)).color(accent));
+            ui.add_space(6.0);
+        }
         for line in q.text.lines() {
             ui.add(egui::Label::new(egui::RichText::new(line).font(theme::regular(13.0)).color(theme::TEXT)).wrap());
         }
@@ -142,10 +144,7 @@ pub fn question(ui: &mut egui::Ui, t: &Translator, q: &Question) -> Option<Reply
         // the accent strip on the card's left
         ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(top.x - 10.0, top.y), egui::pos2(top.x - 7.0, bottom)), 2.0, accent);
     });
-    let rest = ui.available_height() - 36.0;
-    if rest > 0.0 {
-        ui.add_space(rest);
-    }
+    ui.add_space(12.0);
     let mut reply = None;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if q.yes_no {

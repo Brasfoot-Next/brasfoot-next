@@ -271,6 +271,17 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
             stat_bar(ui, &t.text(key, None), home, away, percent);
             ui.add_space(6.0);
         }
+        let crowd: i32 = g.attendance.iter().sum();
+        if crowd > 0 {
+            ui.add_space(4.0);
+            ui.vertical_centered(|ui| {
+                let text = t.text(
+                    "live-round-attendance",
+                    Some(&args([("crowd", crate::format::thousands(t, crowd as i64)), ("income", crate::format::money(t, g.income as i64))])),
+                );
+                ui.label(egui::RichText::new(text).font(theme::regular(12.0)).color(theme::MUTED));
+            });
+        }
         ui.add_space(10.0);
         ui.vertical_centered(|ui| {
             let key = if human { "live-round-open-substitutions" } else { "live-round-open-lineups" };

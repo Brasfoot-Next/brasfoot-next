@@ -186,8 +186,7 @@ pub fn question_overlay(ctx: &egui::Context, t: &Translator, id: &str, question:
     });
     egui::Area::new(egui::Id::unique((id, "question"))).order(egui::Order::Tooltip).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
         egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16).show(ui, |ui| {
-            ui.set_width(440.0);
-            ui.set_min_height(150.0);
+            ui.set_width(420.0);
             reply = crate::screens::form::question(ui, t, q);
         });
     });

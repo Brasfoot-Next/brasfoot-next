@@ -336,27 +336,34 @@ pub fn strongest_squads(world: &World) -> Vec<StrongestSquadRow> {
 fn assign_slots(world: &World, candidates: &[PlayerId], slots: &[i32; 11], individual: bool) -> Vec<i32> {
     let n = candidates.len();
     let m = slots.len();
-    let mut cost = vec![vec![0i32; n + 1]; m + 1];
-    for i in 0..m {
-        for j in 0..n {
-            cost[i + 1][j + 1] = -mod_value(individual, world.player(candidates[j]), slots[i]);
+    if n == 0 {
+        return vec![-1i32; m];
+    }
+    // The Hungarian loop requires rows <= cols; transpose when fewer candidates than slots.
+    let transposed = n < m;
+    let (rows, cols) = if transposed { (n, m) } else { (m, n) };
+    let mut cost = vec![vec![0i32; cols + 1]; rows + 1];
+    for r in 0..rows {
+        for c in 0..cols {
+            let (cand_idx, slot_idx) = if transposed { (r, c) } else { (c, r) };
+            cost[r + 1][c + 1] = -mod_value(individual, world.player(candidates[cand_idx]), slots[slot_idx]);
         }
     }
-    let mut u = vec![0i32; m + 1];
-    let mut v = vec![0i32; n + 1];
-    let mut pair = vec![0usize; n + 1];
-    let mut path = vec![0usize; n + 1];
-    for i in 1..=m {
+    let mut u = vec![0i32; rows + 1];
+    let mut v = vec![0i32; cols + 1];
+    let mut pair = vec![0usize; cols + 1];
+    let mut path = vec![0usize; cols + 1];
+    for i in 1..=rows {
         pair[0] = i;
         let mut j0 = 0usize;
-        let mut minv = vec![i32::MAX; n + 1];
-        let mut used = vec![false; n + 1];
+        let mut minv = vec![i32::MAX; cols + 1];
+        let mut used = vec![false; cols + 1];
         loop {
             used[j0] = true;
             let i0 = pair[j0];
             let mut delta = i32::MAX;
             let mut j1 = 0usize;
-            for j in 1..=n {
+            for j in 1..=cols {
                 if used[j] {
                     continue;
                 }
@@ -370,7 +377,7 @@ fn assign_slots(world: &World, candidates: &[PlayerId], slots: &[i32; 11], indiv
                     j1 = j;
                 }
             }
-            for j in 0..=n {
+            for j in 0..=cols {
                 if used[j] {
                     u[pair[j]] = u[pair[j]].wrapping_add(delta);
                     v[j] = v[j].wrapping_sub(delta);
@@ -393,9 +400,13 @@ fn assign_slots(world: &World, candidates: &[PlayerId], slots: &[i32; 11], indiv
         }
     }
     let mut out = vec![-1i32; m];
-    for j in 1..=n {
+    for j in 1..=cols {
         if pair[j] > 0 {
-            out[pair[j] - 1] = (j - 1) as i32;
+            if transposed {
+                out[j - 1] = (pair[j] - 1) as i32;
+            } else {
+                out[pair[j] - 1] = (j - 1) as i32;
+            }
         }
     }
     out

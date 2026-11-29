@@ -54,12 +54,24 @@ pub struct FinancesState {
     history_open: bool,
     /// "Tela original do jogo"
     classic: bool,
+    sponsors_cache: Option<(ClubId, i32, Vec<i64>, i64)>,
 }
 
 impl FinancesState {
     /// `CaixaDialog.mostrar` (tab 0) or `mostrarPatrocinios` (tab 3).
     pub fn new(tab: usize) -> Self {
-        FinancesState { tab: tab.min(TABS.len() - 1), offer: Some(0), loan: None, amount: 0, term: 0, question: None, pending: None, history_open: false, classic: false }
+        FinancesState {
+            tab: tab.min(TABS.len() - 1),
+            offer: Some(0),
+            loan: None,
+            amount: 0,
+            term: 0,
+            question: None,
+            pending: None,
+            history_open: false,
+            classic: false,
+            sponsors_cache: None,
+        }
     }
 }
 
@@ -719,12 +731,22 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
         modkit::text(ui, &t.text("finances-sponsors-off", None), 13.0, theme::MUTED);
         return;
     }
-    // Cotas.tick() when the tab is built, and the market values
-    let (markets, master_market) = career.systems.with(&mut career.world, &mut career.runtime, |m| {
-        m.sponsor_slots_tick();
-        let markets: Vec<i64> = SponsorSlot::ALL.iter().map(|&slot| m.slot_market_value(me, slot)).collect();
-        (markets, brasfoot_model::rng::java_round(m.master_base(me)))
-    });
+    // Cotas.tick() and market values cached per (club, day) so scroll/hover stays fast.
+    let day = career.world.game.day;
+    let (markets, master_market) = if let Some((club, cached_day, markets, master)) = &state.sponsors_cache
+        && *club == me
+        && *cached_day == day
+    {
+        (markets.clone(), *master)
+    } else {
+        let computed = career.systems.with(&mut career.world, &mut career.runtime, |m| {
+            m.sponsor_slots_tick();
+            let markets: Vec<i64> = SponsorSlot::ALL.iter().map(|&slot| m.slot_market_value(me, slot)).collect();
+            (markets, brasfoot_model::rng::java_round(m.master_base(me)))
+        });
+        state.sponsors_cache = Some((me, day, computed.0.clone(), computed.1));
+        computed
+    };
     let world = &career.world;
     let config = career.systems.config.clone();
     let master = world.mods.master_sponsor.active().cloned();
@@ -813,6 +835,9 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
                 action = Some(SponsorAction::Refuse(i));
             }
         });
+    }
+    if action.is_some() {
+        state.sponsors_cache = None;
     }
     let career = &mut s.career;
     match action {

@@ -66,6 +66,11 @@ pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
     {
         if !out.contains(&s) {
             out.push(s);
+            if let Some(ko) = world.stage(s).knockout
+                && !out.contains(&ko)
+            {
+                out.push(ko);
+            }
         }
     }
     out

@@ -24,7 +24,11 @@ impl Sim<'_> {
     pub(crate) fn qualify_for_world_cup(&mut self, qualifier: CompetitionId, team: ClubId) {
         let id = self.world.club(team).country;
         let country = self.any_country(id).expect("a country of the game");
-        let cup = self.world.game.world_cup.expect("the World Cup of the game");
+        let cup = self.world.game.world_cup.unwrap_or_else(|| {
+            let c = self.national_competition(brasfoot_model::saved::CompetitionKind::WorldCup, 7, 0);
+            self.world.game.world_cup = Some(c);
+            c
+        });
         self.world.competition_mut(cup).list_ym.push(country);
         let subkind = self.world.competition(qualifier).subkind;
         let team = self.national_team(country);

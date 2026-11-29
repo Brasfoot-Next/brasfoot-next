@@ -729,7 +729,11 @@ impl Sim<'_> {
             qualified.push(g.clubs[1]);
         }
         qualified.extend_from_slice(winners);
-        let euro = self.world.game.european_championship.expect("the Euro of the game");
+        let euro = self.world.game.european_championship.unwrap_or_else(|| {
+            let c = self.national_competition(CompetitionKind::EuropeanChampionship, 7, 0);
+            self.world.game.european_championship = Some(c);
+            c
+        });
         let subkind = self.world.competition(q).subkind;
         for team in qualified {
             let id = self.world.club(team).country;

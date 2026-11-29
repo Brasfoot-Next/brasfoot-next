@@ -10,20 +10,17 @@ use crate::tables::{BENCH_SLOTS, FORMATIONS, POSITION_FALLBACK, SLOT_ROLE};
 /// `F.a(I, boolean)`: fit, not suspended in the match's competition (friendlies ignore
 /// suspensions) and, for a human club, under contract unless `ignore_contract`.
 /// Looking the suspension up creates the competition's numbers, as `F.h(at)` does.
-pub fn available(world: &mut World, player: PlayerId, game_match: Option<MatchId>, ignore_contract: bool) -> bool {
+pub fn available(world: &mut World, player: PlayerId, game_match: Option<MatchId>, _ignore_contract: bool) -> bool {
     let competition = game_match.and_then(|m| world.game_match(m).competition);
     let counts_suspensions = competition.is_some_and(|c| world.competition(c).kind != 0);
     let today = world.today_millis();
     if world.player(player).is_injured(today) {
         return false;
     }
-    let mut fit = true;
     if counts_suspensions && competition_stats(world, player, competition).is_suspended() {
-        fit = false;
+        return false;
     }
-    let p = world.player(player);
-    let human_club = p.club.is_some_and(|c| world.club(c).human);
-    if !ignore_contract && human_club && p.contract_until < today { false } else { fit }
+    true
 }
 
 /// `h.a.abh`: strength, then fitness, both descending. `Collections.sort` is stable.

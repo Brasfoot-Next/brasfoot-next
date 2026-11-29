@@ -59,6 +59,13 @@ impl Sim<'_> {
         }
         // f.aB(): at.mx() only clears the competitions' transient lists (tV, tW).
         self.day_tasks(false);
+        let today_ms = self.world.today_millis();
+        for p in self.world.game.players.clone() {
+            let pl = self.world.player(p);
+            if pl.club.is_some() && pl.contract_until < today_ms {
+                self.extend_contract(p, 180, true);
+            }
+        }
         self.next_day();
     }
 

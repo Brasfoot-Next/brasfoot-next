@@ -243,7 +243,7 @@ impl Play<'_> {
                 winner = 2;
             }
         }
-        if winner == 0 && format == 2129 { false } else { winner == 0 }
+        if winner == 0 && format == 2129 && !tie.two_legged { false } else { winner == 0 }
     }
 
     /// `I.a(I, int, int)`: cards, injuries and AI substitutions of one minute.

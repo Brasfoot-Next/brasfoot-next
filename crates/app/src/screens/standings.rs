@@ -399,8 +399,11 @@ fn tie_line(world: &World, ui: &mut egui::Ui, files: &GameFiles, t: &Translator,
     let room = rect.width() / 2.0 - 40.0 - 28.0;
     p.text(egui::pos2(rect.center().x - 40.0, rect.center().y), egui::Align2::RIGHT_CENTER, widgets::fit_text(p, &side(g.home), font(g.home), room), font(g.home), theme::TEXT);
     let mut score = widgets::score(world, m);
-    if g.went_to_penalties {
-        score = format!("{score} P:{}-{}", g.value_gg, g.value_gh);
+    if let [p0, p1] = g.penalty_shootout[..]
+        && p0 >= 0
+        && p1 >= 0
+    {
+        score = format!("{score} P:{p0}-{p1}");
     }
     p.text(rect.center(), egui::Align2::CENTER_CENTER, score, theme::bold(12.0), theme::TEXT);
     p.text(egui::pos2(rect.center().x + 40.0, rect.center().y), egui::Align2::LEFT_CENTER, widgets::fit_text(p, &side(g.away), font(g.away), room), font(g.away), theme::TEXT);

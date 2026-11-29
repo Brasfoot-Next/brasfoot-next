@@ -214,7 +214,7 @@ impl Sim<'_> {
                     outcome = 2;
                 }
             }
-            if outcome == 0 && r.format_code == 2129 {
+            if outcome == 0 && r.format_code == 2129 && !r.two_legged {
                 outcome = 2;
             } else if outcome == 0 {
                 let decider = if r.two_legged { r.second_leg[i] } else { first };

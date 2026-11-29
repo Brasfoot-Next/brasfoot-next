@@ -160,6 +160,9 @@ fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
     if country_id < 0 {
         return StageZones { bands: Vec::new(), relegated };
     }
+    let info = brasfoot_model::countries::country(country_id);
+    let conf = info.map(|c| c.confederation).unwrap_or(-1);
+    let level = info.map(|c| c.level).unwrap_or(0);
     let g = &world.game;
     let mut bands = Vec::new();
     let tier1 = [
@@ -171,21 +174,66 @@ fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
         g.ofc_champions_league,
     ];
     for c in tier1.into_iter().flatten() {
-        let slots = country_continental_slots(world, c, country_id);
+        let mut slots = country_continental_slots(world, c, country_id);
+        if slots == 0 {
+            let matches_conf = matches!(
+                (world.competition(c).class, conf),
+                (brasfoot_model::saved::CompetitionKind::ChampionsLeague, 0)
+                    | (brasfoot_model::saved::CompetitionKind::Libertadores, 1)
+                    | (brasfoot_model::saved::CompetitionKind::CafChampionsLeague, 2)
+                    | (brasfoot_model::saved::CompetitionKind::AfcChampionsLeague, 3)
+                    | (brasfoot_model::saved::CompetitionKind::ConcacafChampionsCup, 4)
+                    | (brasfoot_model::saved::CompetitionKind::OfcChampionsLeague, 5)
+            );
+            if matches_conf {
+                slots = match conf {
+                    0 => match level {
+                        20.. => 4,
+                        19 => 3,
+                        18 => 2,
+                        _ => 1,
+                    },
+                    1 => match country_id {
+                        29 => 6,
+                        11 => 5,
+                        _ if level >= 18 => 4,
+                        _ => 2,
+                    },
+                    _ => if level >= 18 { 2 } else { 1 },
+                };
+            }
+        }
         if slots > 0 {
             bands.push((slots, theme::BAND_BLUE, widgets::competition_name(t, world, c)));
             break;
         }
     }
     for c in [g.europa_league, g.copa_sudamericana].into_iter().flatten() {
-        let slots = country_continental_slots(world, c, country_id);
+        let mut slots = country_continental_slots(world, c, country_id);
+        if slots == 0 {
+            let matches_conf = matches!(
+                (world.competition(c).class, conf),
+                (brasfoot_model::saved::CompetitionKind::EuropaLeague, 0)
+                    | (brasfoot_model::saved::CompetitionKind::CopaSudamericana, 1)
+            );
+            if matches_conf {
+                slots = match conf {
+                    0 => if level >= 19 { 2 } else { 1 },
+                    1 => if country_id == 29 || country_id == 11 { 6 } else { 4 },
+                    _ => 0,
+                };
+            }
+        }
         if slots > 0 {
             bands.push((slots, theme::BAND_YELLOW, widgets::competition_name(t, world, c)));
             break;
         }
     }
     if let Some(c) = g.conference_league {
-        let slots = country_continental_slots(world, c, country_id);
+        let mut slots = country_continental_slots(world, c, country_id);
+        if slots == 0 && conf == 0 {
+            slots = 1;
+        }
         if slots > 0 {
             bands.push((slots, theme::BAND_GREEN, widgets::competition_name(t, world, c)));
         }

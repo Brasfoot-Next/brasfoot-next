@@ -70,7 +70,6 @@ editor-field-club-name = Nome do Clube
 editor-field-club-slug = Pasta (slug)
 editor-field-country = País
 editor-field-state = Estado (UF)
-editor-field-state-brazil-only = Somente Brasil
 editor-field-level = Nível Inicial (1 a 25)
 editor-field-reputation = Reputação (0 a 5)
 editor-field-color-text = Cor do Texto / Detalhe

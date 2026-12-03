@@ -420,16 +420,17 @@ fn right_column(
                     ui.label(egui::RichText::new(t.text(rep_key, None)).font(theme::bold(11.0)).color(theme::ACCENT));
                     ui.label("•");
 
-                    let country_id = find_club_country(world, viewed);
-                    flag(ui, files, country_id, 14.0);
-                    let code = countries::country(country_id).map(|c| c.code.to_lowercase()).unwrap_or_default();
-                    let c_name = t.text(&format!("country-{code}"), None);
-                    let display_country = if country_id == 29 && (club.state as usize) < BRAZILIAN_STATES.len() {
-                        format!("{c_name} ({})", BRAZILIAN_STATES[club.state as usize])
-                    } else {
-                        c_name
-                    };
-                    ui.label(egui::RichText::new(display_country).font(theme::regular(11.0)));
+                    if let Some(country_id) = find_club_country(world, viewed) {
+                        flag(ui, files, country_id, 14.0);
+                        let code = countries::country(country_id).map(|c| c.code.to_lowercase()).unwrap_or_default();
+                        let c_name = t.text(&format!("country-{code}"), None);
+                        // the state only for Brazilian clubs: elsewhere `state` is meaningless
+                        let display_country = match BRAZILIAN_STATES.get(club.state as usize) {
+                            Some(state) if country_id == 29 => format!("{c_name} ({state})"),
+                            _ => c_name,
+                        };
+                        ui.label(egui::RichText::new(display_country).font(theme::regular(11.0)));
+                    }
                 });
 
                 let squad_value: i64 = club.squad.iter().map(|&p| world.player(p).market_value as i64).sum();
@@ -798,12 +799,10 @@ fn listed_squad(world: &World, club: ClubId) -> Vec<PlayerId> {
     squad
 }
 
-fn find_club_country(world: &World, club: ClubId) -> i32 {
-    for &country_id in &world.game.league_countries {
-        let country = world.country(country_id);
-        if country.clubs.contains(&club) || country.list_hw.contains(&club) {
-            return country.country;
-        }
-    }
-    29
+/// The country (`pais`) a club belongs to, looked up among every country of the game, not only
+/// those with a playable league (a club of a country without one used to show as Brazilian).
+fn find_club_country(world: &World, club: ClubId) -> Option<i32> {
+    world.game.countries.iter().map(|&c| world.country(c)).find(|country| {
+        country.clubs.contains(&club) || country.list_hw.contains(&club) || country.clubs_hv.contains(&club)
+    }).map(|country| country.country)
 }

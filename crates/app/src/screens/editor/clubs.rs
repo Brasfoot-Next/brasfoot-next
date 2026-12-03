@@ -284,7 +284,7 @@ impl EditorScreen {
                                                     .font(theme::bold(11.0))
                                                     .color(theme::MUTED),
                                             );
-                                            if let Some(uf) = state {
+                                            if let Some(uf) = state.as_ref().filter(|_| country == "BRA") {
                                                 ui.label(
                                                     RichText::new(uf)
                                                         .font(theme::regular(10.0))
@@ -499,9 +499,6 @@ impl EditorScreen {
                                 }
                             }
                         });
-                } else {
-                    menu::field_label(ui, &t.text("editor-field-state", None));
-                    ui.label(RichText::new(t.text("editor-field-state-brazil-only", None)).font(theme::regular(12.0)).color(theme::MUTED));
                 }
             });
         });

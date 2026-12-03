@@ -2,9 +2,9 @@
 //! packs (`patches`) the clubs of a new career come from. Nothing here writes to the game folder.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use brasfoot_model::names::NameLists;
 
@@ -122,13 +122,11 @@ impl GameFiles {
             .clone()
     }
 
-    /// A file inside the game's jar.
+    /// A file inside the game's jar, or, without the game (the web build, a desktop without
+    /// it installed), inside the copy of its pictures and lists the app carries (`bundled`).
     pub fn jar_bytes(&self, path: &str) -> Option<Vec<u8>> {
-        let mut zip = self.zip.lock().ok()?;
-        let mut entry = zip.as_mut()?.by_name(path).ok()?;
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        let from_jar = self.zip.lock().ok().and_then(|mut zip| read_entry(zip.as_mut()?, path));
+        from_jar.or_else(|| read_entry(&mut *bundled().lock().ok()?, path))
     }
 
     /// An image of the jar (`aicons/icon02.png`) as an egui URI, registered on first use.
@@ -145,27 +143,52 @@ impl GameFiles {
         ok.then_some(uri)
     }
 
-    /// The name lists of every country, from the jar.
+    /// The name lists of every country, from the jar, or from the bundled copy without it.
     pub fn name_lists(&self) -> NameLists {
-        let mut files = HashMap::new();
-        if let Some(jar) = &self.jar
-            && let Ok(file) = std::fs::File::open(jar)
-            && let Ok(mut zip) = zip::ZipArchive::new(file)
-        {
-            for i in 0..zip.len() {
-                let Ok(mut entry) = zip.by_index(i) else { continue };
-                let name = entry.name().to_owned();
-                if (name.starts_with("arquivos/names/") || name.starts_with("arquivos/surnames/")) && name.ends_with(".txt") {
-                    // UTF-8 with bad bytes replaced, as the game reads them (CRN.txt is ISO-8859-1)
-                    let mut bytes = Vec::new();
-                    if entry.read_to_end(&mut bytes).is_ok() {
-                        files.insert(name, String::from_utf8_lossy(&bytes).into_owned());
-                    }
-                }
-            }
-        }
+        let from_jar = self
+            .jar
+            .as_ref()
+            .and_then(|jar| std::fs::File::open(jar).ok())
+            .and_then(|file| zip::ZipArchive::new(file).ok())
+            .map(|mut zip| name_files(&mut zip))
+            .filter(|files| !files.is_empty());
+        let files = from_jar.or_else(|| bundled().lock().ok().map(|mut zip| name_files(&mut zip))).unwrap_or_default();
         NameLists::from_files(files)
     }
+}
+
+/// `assets/game.zip`: the flags, the icons the screens use and the name lists of the game's jar,
+/// built by `tools/bundle/build.py`.
+fn bundled() -> &'static Mutex<zip::ZipArchive<Cursor<&'static [u8]>>> {
+    static BUNDLED: OnceLock<Mutex<zip::ZipArchive<Cursor<&'static [u8]>>>> = OnceLock::new();
+    BUNDLED.get_or_init(|| {
+        let zip = zip::ZipArchive::new(Cursor::new(&include_bytes!("../assets/game.zip")[..])).expect("assets/game.zip is a zip");
+        Mutex::new(zip)
+    })
+}
+
+fn read_entry<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, path: &str) -> Option<Vec<u8>> {
+    let mut entry = zip.by_name(path).ok()?;
+    let mut bytes = Vec::new();
+    entry.read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// The `arquivos/names` and `arquivos/surnames` lists of an archive.
+fn name_files<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> HashMap<String, String> {
+    let mut files = HashMap::new();
+    for i in 0..zip.len() {
+        let Ok(mut entry) = zip.by_index(i) else { continue };
+        let name = entry.name().to_owned();
+        if (name.starts_with("arquivos/names/") || name.starts_with("arquivos/surnames/")) && name.ends_with(".txt") {
+            // UTF-8 with bad bytes replaced, as the game reads them (CRN.txt is ISO-8859-1)
+            let mut bytes = Vec::new();
+            if entry.read_to_end(&mut bytes).is_ok() {
+                files.insert(name, String::from_utf8_lossy(&bytes).into_owned());
+            }
+        }
+    }
+    files
 }
 
 pub fn home() -> PathBuf {
@@ -182,4 +205,20 @@ pub fn data_dir() -> PathBuf {
 
 pub fn file_stem(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_the_game_the_bundled_copy_answers() {
+        let files = GameFiles::empty();
+        assert!(files.jar_bytes("aflags/29.png").is_some_and(|b| b.starts_with(b"\x89PNG")));
+        assert!(files.jar_bytes("aicons/bolaouro.png").is_some());
+        assert!(files.jar_bytes("aicons/not-there.png").is_none());
+        let mut names = files.name_lists();
+        assert!(names.list(29, "BRA", false).len() > 100);
+        assert!(names.list(29, "BRA", true).len() > 100);
+    }
 }

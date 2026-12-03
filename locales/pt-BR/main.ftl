@@ -249,7 +249,7 @@ squad-column-age = Idade
 squad-column-career-goals = GC
 squad-column-assists = A
 squad-column-average = NM
-squad-column-rating = Rating
+squad-column-rating = Overall
 squad-column-for-sale = V
 squad-column-for-loan = E
 
@@ -274,7 +274,7 @@ player-injured-until = Fim contusão: { $date }
 player-contract-until = Contrato até: { $date }
 player-contract = Contrato até:
 player-traits = Características:
-player-rating-mod = Rating:
+player-rating-mod = Overall:
 player-no-club = Sem clube
 player-seasons = Temporadas
 player-column-season = Ano

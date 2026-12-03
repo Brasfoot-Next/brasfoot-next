@@ -131,7 +131,7 @@ pub fn seen_by_satellite(world: &World, config: &crate::config::ModConfig, p: Pl
 impl Mod<'_> {
     /// The networks' state, loaded on first use in this run (`carregar()`): a save without it
     /// starts with this season.
-    fn satellites(&mut self) -> &mut SatellitesState {
+    pub(crate) fn satellites(&mut self) -> &mut SatellitesState {
         if self.world.mods.satellites.is_none() {
             let season = self.world.season();
             self.world.mods.satellites = Some(SatellitesState { last_season: season, ..Default::default() });
@@ -140,7 +140,7 @@ impl Mod<'_> {
         self.world.mods.satellites.as_mut().expect("just made")
     }
 
-    fn note(&mut self, parent: Option<ClubId>, satellite: Option<ClubId>, event: SatelliteEvent) {
+    pub(crate) fn note(&mut self, parent: Option<ClubId>, satellite: Option<ClubId>, event: SatelliteEvent) {
         let year = year(self.world);
         let parent = parent.map(|c| self.world.club(c).name.clone());
         let satellite = satellite.map(|c| self.world.club(c).name.clone());
@@ -167,6 +167,7 @@ impl Mod<'_> {
             self.satellites().last_season = season;
             self.satellites_new_season();
         }
+        self.satellite_management_tick();
     }
 
     /// `SatelitesDialog.mostrar`: `Satelites.tick()` and `Base.tick()` before the window.
@@ -315,7 +316,7 @@ impl Mod<'_> {
 
     /// `Satelites.cobrar(ah, long, int)`: a human club pays in the game's books, an AI club from
     /// its fortune (and the game's cash follows it).
-    fn charge(&mut self, club: ClubId, amount: i64, kind: i32) {
+    pub(crate) fn charge(&mut self, club: ClubId, amount: i64, kind: i32) {
         if amount <= 0 {
             return;
         }
@@ -329,7 +330,7 @@ impl Mod<'_> {
     }
 
     /// `Satelites.creditar(ah, long, int)`
-    fn credit(&mut self, club: ClubId, amount: i64, kind: i32) {
+    pub(crate) fn credit(&mut self, club: ClubId, amount: i64, kind: i32) {
         if amount <= 0 {
             return;
         }
@@ -462,6 +463,7 @@ impl Mod<'_> {
         }
         self.charge(parent, amount, 8);
         self.credit(satellite, amount, 9);
+        self.track_injection(satellite, amount);
         self.note(Some(parent), Some(satellite), SatelliteEvent::CashInjection { amount });
         Ok(())
     }
@@ -479,6 +481,7 @@ impl Mod<'_> {
         }
         let net = java_round(amount as f64 * (1.0 - WITHDRAWAL_TAX));
         self.charge(satellite, amount, 8);
+        self.track_injection(satellite, -amount);
         if let Some(parent) = parent {
             self.credit(parent, net, 9);
         }
@@ -808,6 +811,8 @@ impl Mod<'_> {
 
     /// `Satelites.novaTemporada()`
     fn satellites_new_season(&mut self) {
+        // not in the mod: the human networks' goals reviewed on last season's final readings
+        self.review_satellite_seasons();
         let clubs = clubs_by_id(self.world);
         let year = year(self.world);
         // 1. the loanees playing at the owned satellites grow at the season's end

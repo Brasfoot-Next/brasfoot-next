@@ -17,6 +17,7 @@ pub mod loans;
 pub mod market;
 pub mod news;
 pub mod performance;
+pub mod satellite_management;
 pub mod satellites;
 pub mod scouts;
 pub mod sponsors;
@@ -26,6 +27,7 @@ pub mod super_mundial;
 pub mod tactics;
 pub mod windows;
 pub mod youth_league;
+pub mod youth_plan;
 
 use std::collections::{HashMap, HashSet};
 
@@ -40,9 +42,11 @@ use config::{ModConfig, Switch};
 
 /// The mod classes with a `static final Random SORTE`, in the order the Java harness gives them
 /// their fixed seeds (`900000 + index`). `Taticas.SORTE` draws from the counter instead.
-pub const STATIC_RANDOMS: [&str; 16] = [
+pub const STATIC_RANDOMS: [&str; 17] = [
     "Comissao", "Base", "Estadios", "Emprestimos", "Cotas", "Credito", "Janelas", "CampeonatoBase", "Economia", "Investidor", "Patrocinio",
     "Mercado", "Patrimonio", "SuperMundial", "Satelites", "Motor",
+    // not in the mod: the realistic academy (youth_plan)
+    "BaseRealista",
 ];
 pub const STATIC_RANDOM_SEED: i64 = 900_000;
 
@@ -73,6 +77,13 @@ pub struct ModSystems {
     humans_before: Option<HashSet<i32>>,
     /// `Janelas.negociados`: the players the window has moved already.
     traded: HashSet<PlayerId>,
+    /// Not in the mod: where `Economia.contabilizarTransferencias` stopped last time (the
+    /// transfer list's length, its last entry's signature and the first year kept), so the
+    /// next pass only reads what came after.
+    accounted: Option<(usize, String, i32)>,
+    /// Not in the mod: each club's place in the economy's list, by arena index (checked by id
+    /// before use).
+    economy_slots: Vec<Option<usize>>,
     /// Smart AI: today's market, the players any AI buyer could want with their value
     /// (`market::value`), worked out once a day instead of on every signing.
     smart_market: Option<(i64, std::sync::Arc<Vec<(PlayerId, i32)>>)>,
@@ -192,7 +203,14 @@ impl MatchHooks for ModSystems {
     }
 
     fn match_bonus(&self, world: &World, game_match: brasfoot_model::ids::MatchId, side: usize) -> f64 {
-        assets::match_bonus(world, &self.config, game_match, side)
+        let mut bonus = assets::match_bonus(world, &self.config, game_match, side);
+        if self.config.on(Switch::Satellites) {
+            let g = world.game_match(game_match);
+            if let Some(club) = if side == 0 { g.home } else { g.away } {
+                bonus *= satellite_management::morale_factor(world, club);
+            }
+        }
+        bonus
     }
 
     fn on_kickoff(&mut self, world: &mut World, runtime: &mut Runtime, game_match: brasfoot_model::ids::MatchId) {

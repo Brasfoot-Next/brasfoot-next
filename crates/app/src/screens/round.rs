@@ -149,7 +149,7 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
         ui.add_space(14.0);
         ui.vertical(|ui| {
             ui.set_width(ui.available_width());
-            if let Some(m) = match_list(state, ui, t, files, &s.career.world, panel_height) {
+            if let Some(m) = match_list(state, ui, t, files, &s.career.world, &s.career.runtime.clock, panel_height) {
                 open_window = Some(m);
             }
         });
@@ -389,8 +389,9 @@ fn event_line(ui: &mut egui::Ui, t: &Translator, world: &World, e: &MatchEvent, 
 
 /// `dV.Hs`: the matches of the group by competition. A click puts a match on top, a double
 /// click opens its window (`dV.ef`). Returns the match to open.
-fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, height: f32) -> Option<MatchId> {
+fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clock: &brasfoot_model::clock::Clock, height: f32) -> Option<MatchId> {
     let mut open = None;
+    let kickoffs = crate::kickoff::Kickoffs::new(world);
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.set_min_height(height - 32.0);
@@ -434,6 +435,10 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     let room = if side == 0 { Rect::from_x_y_ranges(rect.left() + 8.0..=crest_center.x - 16.0, score.y_range()) } else { Rect::from_x_y_ranges(crest_center.x + 16.0..=rect.right() - 8.0, score.y_range()) };
                     let (anchor, align) = if side == 0 { (room.right_center(), egui::Align2::RIGHT_CENTER) } else { (room.left_center(), egui::Align2::LEFT_CENTER) };
                     ui.painter().with_clip_rect(room).text(anchor, align, &world.club(club).name, theme::regular(13.0), theme::TEXT);
+                }
+                // not in the game: the kick-off slot, in the bottom-left corner
+                if let (Some(k), Some(day)) = (kickoffs.of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
+                    ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 11.0), egui::Align2::LEFT_CENTER, crate::format::kickoff(t, clock, day.date, k), theme::regular(10.0), theme::MUTED.gamma_multiply(0.8));
                 }
                 // `v.tV()`: the last event shown, under the score
                 if let Some(e) = g.events.iter().rev().find(|e| e.done && e.kind != event_kind::ASSIST && (e.club == Some(h) || e.club == Some(a))) {

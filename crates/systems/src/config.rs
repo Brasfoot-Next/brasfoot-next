@@ -31,6 +31,9 @@ pub enum Switch {
     SuperMundialBreak,
     /// Not in the original mod: the Champions League of 2024 on, one table of 36 and a play-off.
     RealChampions,
+    /// Not in the original mod: the realistic academy (under-20 limit, yearly trials, academy
+    /// staff, the human's plan and the AI's youth market).
+    RealisticYouth,
 }
 
 impl Switch {
@@ -59,6 +62,7 @@ impl Switch {
             Switch::SmartAi => "IA_INTELIGENTE",
             Switch::SuperMundialBreak => "PAUSA_SUPER_MUNDIAL",
             Switch::RealChampions => "CHAMPIONS_REAL",
+            Switch::RealisticYouth => "BASE_REALISTA",
         }
     }
 }
@@ -98,13 +102,18 @@ impl ModConfig {
         match self.values.get(switch.key()) {
             Some(v) => v == "1",
             // the switches of the original mod default to on; the new ones to the original game
-            None => !matches!(switch, Switch::SmartAi | Switch::SuperMundialBreak | Switch::RealChampions),
+            None => !matches!(switch, Switch::SmartAi | Switch::SuperMundialBreak | Switch::RealChampions | Switch::RealisticYouth),
         }
     }
 
     /// Turns a switch on unless the file sets it.
     pub fn default_on(&mut self, switch: Switch) {
         self.values.entry(switch.key().to_owned()).or_insert_with(|| "1".to_owned());
+    }
+
+    /// Sets a switch, as the file's `KEY=1` or `KEY=0` would.
+    pub fn set(&mut self, switch: Switch, on: bool) {
+        self.values.insert(switch.key().to_owned(), if on { "1" } else { "0" }.to_owned());
     }
 
     /// `Config.mercado()`

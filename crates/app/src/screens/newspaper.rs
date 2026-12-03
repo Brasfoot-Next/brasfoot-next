@@ -120,7 +120,7 @@ fn body(
         }
     }
 
-    let avail_height = ui.available_height() - 8.0;
+    let avail_height = (ui.available_height() - 8.0).max(0.0);
 
     ui.horizontal(|ui| {
         // Left Column: Headlines
@@ -358,6 +358,19 @@ pub fn drain_news(s: &mut CareerScreen, t: &Translator) {
                 sec_youth.clone(),
                 t.text("news-academy-trials-title", Some(&args([("count", count.to_string())]))),
                 t.text("news-academy-trials-body", Some(&args([("club", club), ("count", count.to_string())]))),
+            ),
+            NewsEvent::YouthPlanReport { club, promoted, loaned, released } => (
+                sec_youth.clone(),
+                t.text("news-youth-plan-report-title", Some(&args([("club", club.clone())]))),
+                t.text(
+                    "news-youth-plan-report-body",
+                    Some(&args([("club", club), ("promoted", promoted.to_string()), ("loaned", loaned.to_string()), ("released", released.to_string())])),
+                ),
+            ),
+            NewsEvent::YouthOffer { player, buyer, fee } => (
+                sec_youth.clone(),
+                t.text("news-youth-offer-title", Some(&args([("buyer", buyer.clone()), ("player", player.clone())]))),
+                t.text("news-youth-offer-body", Some(&args([("buyer", buyer), ("player", player), ("fee", crate::format::money(t, fee))]))),
             ),
             NewsEvent::StadiumExpanded { club, capacity } => (
                 sec_world.clone(),

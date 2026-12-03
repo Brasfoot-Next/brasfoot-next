@@ -42,11 +42,19 @@ pub struct OfferState {
     question: Option<(Question, Pending)>,
     /// Development: send at the next frame.
     send_now: bool,
+    /// `cz.CZ`: the offer is for a junior, who joins the buyer's youth squad (`F.c(ah, int)`)
+    /// and is never bought at a listed price.
+    youth: bool,
 }
 
 impl OfferState {
     pub fn new(_world: &World, player: PlayerId) -> Self {
-        OfferState { player, amount: String::new(), feedback: None, question: None, send_now: false }
+        OfferState { player, amount: String::new(), feedback: None, question: None, send_now: false, youth: false }
+    }
+
+    /// `new a.cz(dlg, alvo, meu, true)` of `BaseDialog`'s "Propor Compra para a Base".
+    pub fn new_youth(world: &World, player: PlayerId) -> Self {
+        OfferState { youth: true, ..Self::new(world, player) }
     }
 
     /// The amount as if typed (development: `BF_TAB=offer-<thousands>`).
@@ -70,7 +78,7 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<OfferState>, ctx: &egui::
         if let Some((q, pending)) = st.question.clone() {
             if let Some(reply) = form::question(ui, t, &q) {
                 st.question = None;
-                if answered(s, st.player, buyer, pending, reply) {
+                if answered(s, st.player, buyer, st.youth, pending, reply) {
                     *open = false;
                 }
             }
@@ -144,7 +152,7 @@ fn send_offer(s: &mut CareerScreen, st: &mut OfferState, buyer: ClubId, t: &Tran
         st.question = Some((Question { title: t.text("transfer-offer-accept-title", None), text, yes_no: true }, Pending::SaleBetweenHumans(amount)));
         return;
     }
-    if x.listed_for_sale && amount >= x.price {
+    if x.listed_for_sale && amount >= x.price && !st.youth {
         // cz.oM(): the purchase at the listed price
         let answer = sim(s).buy_listed(st.player, buyer);
         let key = match answer {
@@ -189,8 +197,23 @@ fn send_offer(s: &mut CareerScreen, st: &mut OfferState, buyer: ClubId, t: &Tran
 }
 
 /// The answer to the question; true when the dialog closes (`ub.dispose()`).
-fn answered(s: &mut CareerScreen, p: PlayerId, buyer: ClubId, pending: Pending, reply: Reply) -> bool {
+fn answered(s: &mut CareerScreen, p: PlayerId, buyer: ClubId, youth: bool, pending: Pending, reply: Reply) -> bool {
     let yes = reply == Reply::Yes;
+    if youth {
+        // cz.oL() with CZ: the salary he asked (F.ae), then F.c(ah, int) to the youth squad
+        let (fee, salary) = match pending {
+            Pending::SaleBetweenHumans(fee) if yes => (fee, None),
+            Pending::Message(OfferAnswer::Accepted, fee) => (fee, None),
+            Pending::Salary(fee, salary) if yes => (fee, Some(salary)),
+            Pending::Counter(price, salary) if yes => (price, salary),
+            _ => return false,
+        };
+        if let Some(salary) = salary {
+            s.career.world.player_mut(p).salary = salary;
+        }
+        sim(s).transfer_youth(p, buyer, fee);
+        return true;
+    }
     match pending {
         Pending::SaleBetweenHumans(fee) if yes => sim(s).complete_sale_between_humans(p, buyer, fee),
         Pending::Listed(bought) => return bought,

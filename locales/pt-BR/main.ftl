@@ -160,6 +160,10 @@ news-campaign-title-3 = { $club } realiza Tour Mundial histórico!
 news-campaign-body = <b>Marketing em alta!</b><br><br>O <b>{ $club }</b> investiu { $cost } em ação de marca e sócios.
 news-academy-trials-title = Peneira da Academia: +{ $count } jovens
 news-academy-trials-body = A Academia do <b>{ $club }</b> revelou { $count } novos talentos para a base.
+news-youth-plan-report-title = { $club } reorganiza a base
+news-youth-plan-report-body = <b>Base sub-20</b><br><br>O <b>{ $club }</b> enquadrou a base no limite de 20 anos: { $promoted } promovidos ao profissional ({ $loaned } emprestados para ganhar minutos) e { $released } dispensados.
+news-youth-offer-title = { $buyer } quer { $player }
+news-youth-offer-body = O <b>{ $buyer }</b> ofereceu { $fee } pelo júnior { $player }. A proposta está na aba Planejamento da base e vale por 14 dias.
 news-stadium-expanded-title = { $club } amplia estádio para { $capacity } lugares
 news-stadium-expanded-body = O <b>{ $club }</b> concluiu a ampliação de sua arena para { $capacity } torcedores.
 news-loan-window-title = Janela de empréstimos
@@ -203,7 +207,8 @@ toolbar-not-ported = Esta tela ainda não foi portada.
 advance-human-not-ported = Jogar dias com o seu clube ainda não está pronto (escalação, salários e propostas do clube humano). Por enquanto só carreiras sem clube humano avançam.
 options-save = Salvar jogo
 options-close-career = Voltar à tela inicial
-status-saved = Jogo salvo.
+status-saving = Salvando o jogo…
+status-saved = Jogo salvo
 status-save-failed = Não foi possível salvar: { $reason }
 status-not-ported = Este dia chegou a uma parte do jogo ainda não portada ({ $what }). O dia foi desfeito.
 
@@ -338,6 +343,7 @@ calendar-away = Fora
 
 # Teams (a.iA - Ver time)
 teams-title = Times
+teams-transfers = Transferências
 teams-cash = Dinheiro em caixa: { $amount }
 teams-coach = Treinador:
 teams-coach-interim = interino
@@ -490,9 +496,9 @@ contract-title = Renovação de Contrato
 
 # Youth Squad (a.ds - Juniores)
 youth-title = Juniores
-youth-tab-academy = Academia (Juniores)
-youth-tab-championship = Campeonato de Base
-youth-tab-scouting = Destaques e Garimpo
+youth-tab-academy = Juniores
+youth-tab-championship = Campeonato Sub-20
+youth-tab-scouting = Garimpo
 youth-count = Jogadores da base: { $count }/20
 youth-button-promote = Promover ao profissional
 youth-button-release = Dispensar jogador
@@ -510,12 +516,14 @@ history-col-from = Origem
 history-col-to = Destino
 history-col-fee = Valor
 history-button-close = Fechar
+history-all-clubs = Todos os times
 
 # Trophies (best.S.v - Galeria de Troféus)
 trophies-empty = O clube ainda não conquistou nenhum troféu.
 trophies-title = Galeria de Troféus
 trophies-title-club = Galeria de Troféus - { $club }
 trophies-super-mundial = Super Mundial
+trophies-youth-league = Campeonato Sub-20
 trophies-more = ...
 coach-trophy-gallery-title = Troféus de { $coach }
 coach-trophy-gallery-column-international = Internacionais
@@ -1175,3 +1183,15 @@ support-guide-4 = Se puder, tire um print ou grave a tela. Imagens ajudam muito 
 support-open-issues = Abrir Issues no GitHub
 support-open-database-issues = Issues do Banco de Dados
 
+
+## Kick-off slots of the matches (not in the game: the screens spread a round's matches)
+weekday-short-1 = Dom
+weekday-short-2 = Seg
+weekday-short-3 = Ter
+weekday-short-4 = Qua
+weekday-short-5 = Qui
+weekday-short-6 = Sex
+weekday-short-7 = Sáb
+kickoff-time = { $hour }:{ $minute }
+kickoff-slot = { $weekday } { $time }
+kickoff-slot-dated = { $weekday } { $date } { $time }

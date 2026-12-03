@@ -103,7 +103,15 @@ pub fn encode_save<T: Serialize>(meta: &SaveMeta, payload: &T) -> Result<Vec<u8>
     out.write_all(&header)?;
     let mut encoder = zstd::Encoder::new(out, COMPRESSION_LEVEL)?;
     encoder.include_checksum(true)?;
-    ciborium::into_writer(payload, &mut encoder).map_err(|e| SaveError::Cbor(e.to_string()))?;
+    // the compression on the machine's cores; the frames stay readable by a one-thread decoder
+    #[cfg(not(target_arch = "wasm32"))]
+    encoder.multithread(std::thread::available_parallelism().map_or(1, |n| n.get().min(8)) as u32)?;
+    {
+        // CBOR writes a few bytes at a time: in big pieces to the encoder
+        let mut buffered = std::io::BufWriter::with_capacity(1 << 20, &mut encoder);
+        ciborium::into_writer(payload, &mut buffered).map_err(|e| SaveError::Cbor(e.to_string()))?;
+        buffered.flush()?;
+    }
     let out = encoder.finish()?;
     Ok(out)
 }

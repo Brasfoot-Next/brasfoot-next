@@ -91,7 +91,7 @@ pub fn window(s: &mut CareerScreen, state: &mut MarketState, ctx: &egui::Context
             state.tab = i;
         }
         ui.add_space(8.0);
-        let body = ui.available_height() - 40.0;
+        let body = (ui.available_height() - 40.0).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
             match state.tab {

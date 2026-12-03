@@ -166,7 +166,7 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
         }
         ui.add_space(10.0);
         let footer = 34.0;
-        let body = ui.available_height() - footer;
+        let body = (ui.available_height() - footer).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
             // the ranking scrolls its own table

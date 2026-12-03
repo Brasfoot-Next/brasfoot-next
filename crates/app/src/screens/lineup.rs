@@ -93,11 +93,20 @@ impl LineupState {
 type Targets = Vec<(usize, Rect)>;
 
 pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
-    motion::dialog(ctx, "lineup", open, vec2(1180.0, 700.0), frame, |ui, open| {
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(14);
+    // the dialog shrinks to the window (motion::dialog); everything inside follows its height
+    // the content's size: the frame's margin and border go around it, inside the window
+    let screen = ctx.content_rect().size();
+    let size = vec2(1180.0, 720.0).min(screen - vec2(64.0, 64.0));
+    motion::dialog(ctx, "lineup", open, size, frame, |ui, open| {
         body(s, state, ui, t, files, open);
     });
 }
+
+/// The footer's height: the warning line and the two buttons.
+const FOOTER: f32 = 40.0;
+/// The tactics panel's height (two rows of fields).
+const TACTICS: f32 = 112.0;
 
 fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, open: &mut bool) {
     let today_waiting = s.career.human_waiting().is_some();
@@ -120,6 +129,8 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
         egui::Frame::new().fill(color.gamma_multiply(0.18)).corner_radius(10).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
             ui.label(egui::RichText::new(t.text("lineup-starters-count", Some(&args([("count", starters)])))).font(theme::bold(12.0)).color(color));
         });
+        ui.add_space(18.0);
+        match_info(ui, t, files, &s.career.world, human_club, next_match);
     });
     if close {
         state.lineup.save_draft(&mut s.career.world);
@@ -128,12 +139,15 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
 
     let mut targets: Targets = Vec::new();
     let mut play = false;
-    // the pitch takes the height there is, under the opponent's card, at the original's 2:3
-    let pitch_height = (ui.available_height() - 96.0).clamp(300.0, 600.0);
-    let pitch_size = vec2(pitch_height * 2.0 / 3.0, pitch_height);
+    let gap = 12.0;
+    let height = (ui.available_height() - FOOTER - gap).max(240.0);
+    // the pitch at the original's 2:3, leaving the squad at least 520 wide
+    let pitch_width = (height * 2.0 / 3.0).min(ui.available_width() - 520.0 - gap).max(220.0);
+    let pitch_size = vec2(pitch_width, pitch_width * 1.5);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(pitch_size.x);
+            ui.add_space(((height - pitch_size.y) / 2.0).max(0.0));
             // bz.u, x, v: ah.k(), ah.j(), ah.n() at once, as the original
             if let Some((which, p)) = pitch(state, ui, t, &s.career.world, &mut targets, pitch_size) {
                 let club = s.career.world.club_mut(human_club);
@@ -143,61 +157,30 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
                     _ => club.corner_taker = Some(p),
                 }
             }
-            ui.add_space(10.0);
-            match_card(ui, t, files, &s.career.world, human_club, next_match);
         });
-        ui.add_space(16.0);
+        ui.add_space(gap);
         ui.vertical(|ui| {
             ui.set_width(ui.available_width());
-            bench(state, ui, t, &s.career.world, &mut targets);
-            ui.add_space(10.0);
-            // the list takes what the tactics and the buttons leave
-            let list_height = (ui.available_height() - 230.0).max(64.0);
-            spares(state, ui, t, &s.career.world, &mut targets, list_height);
+            squad(state, ui, t, &s.career.world, &mut targets, height - TACTICS - 10.0);
             ui.add_space(10.0);
             tactics(state, ui, t, &mut s.career.world);
-            ui.add_space(12.0);
-            if state.lineup.available.len() < 11 {
-                let today = s.career.world.today_millis();
-                let mut expired = 0usize;
-                let mut injured = 0usize;
-                let mut suspended = 0usize;
-                for &p in &s.career.world.club(human_club).squad {
-                    if state.lineup.available.contains(&p) {
-                        continue;
-                    }
-                    let pl = s.career.world.player(p);
-                    if pl.is_injured(today) {
-                        injured += 1;
-                    } else if pl.contract_until < today {
-                        expired += 1;
-                    } else {
-                        suspended += 1;
-                    }
-                }
-                let msg = t.text(
-                    "lineup-warn-short-squad",
-                    Some(&args([
-                        ("available", state.lineup.available.len().to_string()),
-                        ("expired", expired.to_string()),
-                        ("injured", injured.to_string()),
-                        ("suspended", suspended.to_string()),
-                    ])),
-                );
-                menu::error(ui, &msg);
+        });
+    });
+    ui.add_space(gap);
+    ui.horizontal(|ui| {
+        ui.set_height(FOOTER - 4.0);
+        // one line of warning instead of a box: the error first, else a squad short of eleven
+        let warning = state.error.clone().or_else(|| (state.lineup.available.len() < 11).then(|| short_squad(state, t, &s.career.world, human_club)));
+        if let Some(text) = warning {
+            ui.label(egui::RichText::new(text).font(theme::bold(12.0)).color(theme::TEXT_RED));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            play = controls::button(ui, &t.text("lineup-button-play", None), controls::Kind::Primary, true).clicked();
+            ui.add_space(8.0);
+            if controls::button(ui, &t.text("lineup-button-back", None), controls::Kind::Secondary, true).clicked() {
+                state.lineup.save_draft(&mut s.career.world);
+                *open = false;
             }
-            if let Some(err) = &state.error {
-                menu::error(ui, err);
-            }
-            ui.horizontal(|ui| {
-                if controls::button(ui, &t.text("lineup-button-back", None), controls::Kind::Secondary, true).clicked() {
-                    state.lineup.save_draft(&mut s.career.world);
-                    *open = false;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    play = controls::button(ui, &t.text("lineup-button-play", None), controls::Kind::Primary, true).clicked();
-                });
-            });
         });
     });
     drop_dragged(state, ui, &s.career.world, &targets);
@@ -231,6 +214,34 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
             Err(_) => state.error = Some(t.text("lineup-error-eleven", None)),
         }
     }
+}
+
+/// Fewer than eleven can play: how many and why the rest cannot.
+fn short_squad(state: &LineupState, t: &Translator, world: &World, club: ClubId) -> String {
+    let today = world.today_millis();
+    let (mut expired, mut injured, mut suspended) = (0usize, 0usize, 0usize);
+    for &p in &world.club(club).squad {
+        if state.lineup.available.contains(&p) {
+            continue;
+        }
+        let pl = world.player(p);
+        if pl.is_injured(today) {
+            injured += 1;
+        } else if pl.contract_until < today {
+            expired += 1;
+        } else {
+            suspended += 1;
+        }
+    }
+    t.text(
+        "lineup-warn-short-squad",
+        Some(&args([
+            ("available", state.lineup.available.len().to_string()),
+            ("expired", expired.to_string()),
+            ("injured", injured.to_string()),
+            ("suspended", suspended.to_string()),
+        ])),
+    )
 }
 
 /// The dragged player follows the pointer; on release it goes to the place under it.
@@ -359,33 +370,6 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
     set
 }
 
-/// The bench (places 26 to 36): three columns of chips.
-fn bench(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &World, targets: &mut Targets) {
-    menu::panel().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        menu::panel_title(ui, &t.text("lineup-bench-title", None), |_| {});
-        let width = (ui.available_width() - 16.0) / 3.0;
-        let pointer = ui.input(|i| i.pointer.latest_pos());
-        for row in 0..4 {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                for column in 0..3 {
-                    let slot = FIRST_BENCH_PLACE + row * 3 + column;
-                    if slot > LAST_BENCH_PLACE {
-                        continue;
-                    }
-                    let (rect, response) = ui.allocate_exact_size(vec2(width, 30.0), egui::Sense::click_and_drag());
-                    targets.push((slot, rect));
-                    state.handle(slot, &response);
-                    let hovered_target = state.dragging.is_some() && pointer.is_some_and(|p| rect.contains(p));
-                    player_row(ui, t, world, state, slot, rect, &response, hovered_target);
-                }
-            });
-            ui.add_space(4.0);
-        }
-    });
-}
-
 /// A row of the bench or of the list: position, name, energy and strength.
 #[allow(clippy::too_many_arguments)]
 fn player_row(ui: &egui::Ui, t: &Translator, world: &World, state: &LineupState, slot: usize, rect: Rect, response: &egui::Response, hovered_target: bool) {
@@ -420,66 +404,85 @@ fn player_row(ui: &egui::Ui, t: &Translator, world: &World, state: &LineupState,
     }
 }
 
-/// The players left out (`bz.AB`, places from 37 on).
-fn spares(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &World, targets: &mut Targets, height: f32) {
-    menu::panel().show(ui, |ui| {
+/// The bench (places 26 to 36, `bz`) and the players left out (`bz.AB`, places from 37 on), in
+/// two columns in one panel that scrolls, with the ones who cannot play under them.
+fn squad(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &World, targets: &mut Targets, height: f32) {
+    menu::panel().inner_margin(12).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        let count = state.lineup.grid[FIRST_SPARE_PLACE..].iter().filter(|p| p.player.is_some()).count();
-        menu::panel_title(ui, &t.text("lineup-available-title", None), |ui| {
-            ui.label(egui::RichText::new(count.to_string()).font(theme::bold(12.0)).color(theme::MUTED));
-        });
         let pointer = ui.input(|i| i.pointer.latest_pos());
-        egui::ScrollArea::vertical().id_salt("lineup-spares").max_height(height).auto_shrink([false, true]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
+        egui::ScrollArea::vertical().id_salt("lineup-squad").max_height(height - 24.0).min_scrolled_height(height - 24.0).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
             let clip = ui.clip_rect();
-            for slot in FIRST_SPARE_PLACE..state.lineup.grid.len() {
-                if state.lineup.grid[slot].player.is_none() {
-                    continue;
-                }
-                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click_and_drag());
-                targets.push((slot, rect.intersect(clip)));
-                state.handle(slot, &response);
-                let hovered_target = state.dragging.is_some() && pointer.is_some_and(|p| rect.intersect(clip).contains(p));
-                player_row(ui, t, world, state, slot, rect, &response, hovered_target);
+            let width = (ui.available_width() - 8.0) / 2.0;
+            let on_bench = state.lineup.grid[FIRST_BENCH_PLACE..=LAST_BENCH_PLACE].iter().filter(|p| p.player.is_some()).count();
+            section(ui, &t.text("lineup-bench-title", None), &format!("{on_bench}/{}", LAST_BENCH_PLACE - FIRST_BENCH_PLACE + 1));
+            slot_rows(ui, t, world, state, (FIRST_BENCH_PLACE..=LAST_BENCH_PLACE).collect(), targets, width, clip, pointer);
+            let spares: Vec<usize> = (FIRST_SPARE_PLACE..state.lineup.grid.len()).filter(|&slot| state.lineup.grid[slot].player.is_some()).collect();
+            ui.add_space(10.0);
+            section(ui, &t.text("lineup-available-title", None), &spares.len().to_string());
+            slot_rows(ui, t, world, state, spares, targets, width, clip, pointer);
+            let today = world.today_millis();
+            let unavailable: Vec<String> = world
+                .club(state.lineup.club)
+                .squad
+                .iter()
+                .filter(|p| !state.lineup.available.contains(p))
+                .map(|&p| {
+                    let pl = world.player(p);
+                    let reason = if pl.is_injured(today) { t.text("lineup-reason-injured", None) } else { t.text("lineup-reason-suspended", None) };
+                    format!("{} ({})", pl.name, reason)
+                })
+                .collect();
+            if !unavailable.is_empty() {
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new(t.text("lineup-unavailable-list", Some(&args([("names", unavailable.join(", "))])))).font(theme::regular(11.0)).color(theme::MUTED));
             }
         });
-        let today = world.today_millis();
-        let unavailable: Vec<String> = world
-            .club(state.lineup.club)
-            .squad
-            .iter()
-            .filter(|p| !state.lineup.available.contains(p))
-            .map(|&p| {
-                let pl = world.player(p);
-                let reason = if pl.is_injured(today) {
-                    t.text("lineup-reason-injured", None)
-                } else {
-                    t.text("lineup-reason-suspended", None)
-                };
-                format!("{} ({})", pl.name, reason)
-            })
-            .collect();
-        if !unavailable.is_empty() {
-            ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new(t.text("lineup-unavailable-list", Some(&args([("names", unavailable.join(", "))]))))
-                    .font(theme::regular(11.0))
-                    .color(theme::MUTED),
-            );
-        }
     });
 }
 
-/// The automatic selection, the style, the marking and where to attack (`bz.vd`).
+/// Places in rows of two.
+#[allow(clippy::too_many_arguments)]
+fn slot_rows(ui: &mut egui::Ui, t: &Translator, world: &World, state: &mut LineupState, slots: Vec<usize>, targets: &mut Targets, width: f32, clip: Rect, pointer: Option<egui::Pos2>) {
+    for pair in slots.chunks(2) {
+        ui.horizontal(|ui| {
+            for &slot in pair {
+                let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), egui::Sense::click_and_drag());
+                let visible = rect.intersect(clip);
+                targets.push((slot, visible));
+                state.handle(slot, &response);
+                let hovered_target = state.dragging.is_some() && pointer.is_some_and(|p| visible.contains(p));
+                player_row(ui, t, world, state, slot, rect, &response, hovered_target);
+            }
+        });
+    }
+}
+
+/// A section's title in the squad panel, its count on the right.
+fn section(ui: &mut egui::Ui, title: &str, count: &str) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(title).font(theme::bold(13.0)).color(theme::TEXT));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(count).font(theme::bold(12.0)).color(theme::MUTED));
+        });
+    });
+    ui.add_space(2.0);
+}
+
+/// The automatic selection, the style, the marking and where to attack (`bz.vd`), then the
+/// default line-up and the saved tactics.
 fn tactics(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &mut World) {
     let club = state.lineup.club;
-    menu::panel().show(ui, |ui| {
+    menu::panel().inner_margin(12).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
+            // four columns: the selection here, three combos (each followed by 8 of space)
+            let width = ((ui.available_width() - 4.0 * 8.0) / 4.0).clamp(100.0, 180.0);
             ui.vertical(|ui| {
+                ui.set_width(width);
                 menu::field_label(ui, &t.text("lineup-auto-selection", None));
                 let mut picked = None;
-                egui::ComboBox::from_id_salt("lineup-formation").width(170.0).height(420.0).selected_text(t.text(FORMATION_KEYS[state.selected_formation], None)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("lineup-formation").width(width - 8.0).height(420.0).selected_text(t.text(FORMATION_KEYS[state.selected_formation], None)).show_ui(ui, |ui| {
                     for (i, key) in FORMATION_KEYS.iter().enumerate().skip(1) {
                         if ui.selectable_label(state.selected_formation == i, t.text(key, None)).clicked() {
                             picked = Some(i);
@@ -492,24 +495,22 @@ fn tactics(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &m
                     state.lineup.pick_formation(world, i - 1);
                     state.selected_slot = None;
                 }
-                ui.add_space(8.0);
-                let mut default = world.game.flag_bd;
-                ui.horizontal(|ui| {
-                    if menu::check(ui, default, true).clicked() {
-                        default = !default;
-                    }
-                    ui.label(egui::RichText::new(t.text("lineup-default-checkbox", None)).size(12.0));
-                });
-                // bz.bE: c.a.SR.f(selected)
-                world.game.flag_bd = default;
             });
+            ui.add_space(8.0);
+            // bz.bS, bT, bU
+            widgets::tactics_combos(ui, t, "lineup-tactics", &mut world.club_mut(club).tactics);
+        });
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            let mut default = world.game.flag_bd;
+            if menu::check(ui, default, true).clicked() {
+                default = !default;
+            }
+            ui.label(egui::RichText::new(t.text("lineup-default-checkbox", None)).size(12.0));
+            // bz.bE: c.a.SR.f(selected)
+            world.game.flag_bd = default;
             ui.add_space(16.0);
-            ui.vertical(|ui| {
-                // bz.bS, bT, bU
-                widgets::tactics_combos(ui, t, "lineup-tactics", &mut world.club_mut(club).tactics);
-                ui.add_space(8.0);
-                saved_presets_row(state, ui, t, world);
-            });
+            saved_presets_row(state, ui, t, world);
         });
     });
 }
@@ -573,29 +574,18 @@ fn saved_presets_row(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator,
     });
 }
 
-/// `bz.we`: the opponent and the pitch's condition.
-fn match_card(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, club: ClubId, m: MatchId) {
+/// `bz.we`: the opponent and the pitch's condition, in the title's row.
+fn match_info(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, club: ClubId, m: MatchId) {
     let g = world.game_match(m);
     let opponent = if g.home == Some(club) { g.away } else { g.home };
-    menu::panel().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            if let Some(o) = opponent {
-                crest(ui, files, world, o, 40.0);
-                ui.add_space(6.0);
-                ui.vertical(|ui| {
-                    ui.label(egui::RichText::new(t.text("lineup-opponent-label", None)).font(theme::regular(11.0)).color(theme::MUTED));
-                    ui.label(egui::RichText::new(&world.club(o).name).font(theme::bold(15.0)));
-                });
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.vertical(|ui| {
-                    ui.label(egui::RichText::new(t.text("lineup-pitch-condition", None)).font(theme::regular(11.0)).color(theme::MUTED));
-                    let condition = g.stadium_condition.clamp(0, 3) as usize;
-                    let color = [theme::GOOD, theme::GOOD, theme::WARN, theme::BAD][condition];
-                    ui.label(egui::RichText::new(t.text(CONDITION_KEYS[condition], None)).font(theme::bold(14.0)).color(color));
-                });
-            });
-        });
-    });
+    if let Some(o) = opponent {
+        ui.label(egui::RichText::new(t.text("lineup-opponent-label", None)).font(theme::regular(12.0)).color(theme::MUTED));
+        crest(ui, files, world, o, 20.0);
+        ui.label(egui::RichText::new(&world.club(o).name).font(theme::bold(13.0)).color(theme::TEXT));
+        ui.add_space(14.0);
+    }
+    let condition = g.stadium_condition.clamp(0, 3) as usize;
+    let color = [theme::GOOD, theme::GOOD, theme::WARN, theme::BAD][condition];
+    ui.label(egui::RichText::new(t.text("lineup-pitch-condition", None)).font(theme::regular(12.0)).color(theme::MUTED));
+    ui.label(egui::RichText::new(t.text(CONDITION_KEYS[condition], None)).font(theme::bold(13.0)).color(color));
 }

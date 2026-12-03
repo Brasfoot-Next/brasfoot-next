@@ -21,6 +21,10 @@ pub fn club_name(t: &Translator, world: &World, club: ClubId) -> String {
 /// Paints a club's crest (or national flag for national teams) inside `rect`. Returns true if painted.
 pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: ClubId, rect: egui::Rect) -> bool {
     let c = world.club(club);
+    if let Some(design) = designed_crest(world, club) {
+        crate::screens::crest_art::paint(ui, rect, design, &c.name);
+        return true;
+    }
     let uri = files
         .crest(ui.ctx(), &c.file_ref)
         .or_else(|| (c.team_file_id < 0 && c.country >= 0).then(|| files.jar_image(ui.ctx(), &format!("aflags/{}.png", c.country))).flatten());
@@ -32,8 +36,25 @@ pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: C
     }
 }
 
+/// The crest a satellite's owner designed for it, worn instead of the game's picture.
+pub fn designed_crest(world: &World, club: ClubId) -> Option<&brasfoot_model::mods::CrestDesign> {
+    world.mods.satellites.as_ref().and_then(|s| s.management(world.club(club).id)).and_then(|m| m.crest_design.as_ref())
+}
+
 /// A club's crest, or its initial on the theme's card when the game has no picture.
 pub fn crest(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: ClubId, size: f32) {
+    let c = world.club(club);
+    // a satellite rebranded by its owner wears its generated crest
+    if let Some(design) = designed_crest(world, club) {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+        crate::screens::crest_art::paint(ui, rect, design, &c.name);
+        return;
+    }
+    crest_original(ui, files, world, club, size);
+}
+
+/// The crest from the game's files, whatever the club's owner chose.
+pub fn crest_original(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: ClubId, size: f32) {
     let c = world.club(club);
     let uri = files
         .crest(ui.ctx(), &c.file_ref)
@@ -282,14 +303,19 @@ fn default_round_names(phase_code: i32, last_round: i32) -> &'static [&'static s
 /// its leg (`f.z`, names from `zB()`; `at.b(L)` never gives its own).
 pub fn round_text(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId) -> String {
     let s = world.stage(stage);
+    round_text_at(t, world, stage, s.round, s.leg)
+}
+
+/// [`round_text`] for a given round and leg (a table's round from 1, a knockout's from 0).
+fn round_text_at(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId, round: i32, leg: i32) -> String {
+    let s = world.stage(stage);
     if s.class == brasfoot_model::saved::StageKind::League {
-        return t.text("round-league", Some(&args([("round", s.round.to_string())])));
+        return t.text("round-league", Some(&args([("round", round.to_string())])));
     }
     // the original writes ZG back from 7 to 6 here, a getter with a side effect; the screen only
     // reads, so it uses 6 without storing it
     let last = if s.last_round == 7 { 6 } else { s.last_round };
     let names = default_round_names(s.phase_code, last);
-    let round = s.round;
     let index = (names.len() as i32 - 1 - last + round).clamp(0, names.len() as i32 - 1) as usize;
     let mut key = names[index];
     if last == 0 && round == 0 && (s.competition_kind == 4 || s.competition_kind == 5) {
@@ -303,7 +329,7 @@ pub fn round_text(t: &Translator, world: &World, stage: brasfoot_model::ids::Sta
     }
     let name = t.text(&format!("round-name-{key}"), None);
     let two_legged = usize::try_from(round).ok().and_then(|r| s.rounds.get(r)).is_some_and(|r| r.two_legged);
-    if two_legged { t.text("round-leg", Some(&args([("name", name), ("leg", s.leg.to_string())]))) } else { name }
+    if two_legged { t.text("round-leg", Some(&args([("name", name), ("leg", leg.to_string())]))) } else { name }
 }
 
 /// `I.hI()`: the competition and the round of a match.
@@ -311,7 +337,27 @@ pub fn match_round_text(t: &Translator, world: &World, m: brasfoot_model::ids::M
     let g = world.game_match(m);
     let competition = g.competition.map(|c| competition_name(t, world, c)).unwrap_or_default();
     match g.stage {
-        Some(st) => t.text("match-round", Some(&args([("competition", competition), ("round", round_text(t, world, st))]))),
+        Some(st) => {
+            // not the stage's current round, which moves on when the day's matches end: the
+            // match's own (its day among the table's, its round and leg in the knockout)
+            let s = world.stage(st);
+            let (round, leg) = if s.class == brasfoot_model::saved::StageKind::League {
+                let at = s.numbers.iter().position(|&d| d == g.day).map(|i| i as i32 + 1);
+                (at.unwrap_or(s.round), s.leg)
+            } else {
+                let found = s.rounds.iter().enumerate().find_map(|(i, r)| {
+                    if r.first_leg.contains(&m) {
+                        Some((i as i32, 1))
+                    } else if r.second_leg.contains(&m) {
+                        Some((i as i32, 2))
+                    } else {
+                        None
+                    }
+                });
+                found.unwrap_or((s.round, s.leg))
+            };
+            t.text("match-round", Some(&args([("competition", competition), ("round", round_text_at(t, world, st, round, leg))])))
+        }
         None => competition,
     }
 }

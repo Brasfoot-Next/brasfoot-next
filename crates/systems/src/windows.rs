@@ -163,6 +163,7 @@ impl Mod<'_> {
             self.window_loans(number);
         }
         self.satellites_window();
+        self.satellite_rules_window();
         // the news, the director's report and the notice on screen are not ported
         add_notice(self.world, format!("{id}|abriu"));
     }
@@ -219,6 +220,7 @@ impl Mod<'_> {
                         w.plan[i].1 = 0;
                     }
                     Some((p, from, fee)) => {
+                        self.satellite_signed(buyer, fee);
                         let names = (self.world.player(p).name.clone(), self.world.club(from).name.clone(), self.world.club(buyer).name.clone());
                         let w = &mut self.world.mods.windows;
                         w.plan[i].1 -= 1;

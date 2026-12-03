@@ -33,6 +33,12 @@ jobs:
       - name: Build WebAssembly
         run: trunk build --release --public-url /brasfoot-next/
 
+      - name: Stamp the build, so open tabs see a new deploy
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/app/Cargo.toml | head -1)
+          sed -i "s/__BUILD_ID__/${GITHUB_SHA}/" dist/index.html
+          printf '{"build":"%s","version":"%s"}\n' "$GITHUB_SHA" "$version" > dist/version.json
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

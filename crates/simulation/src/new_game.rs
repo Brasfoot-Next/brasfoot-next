@@ -721,22 +721,16 @@ mod format_tests {
     use super::*;
 
     #[test]
-    fn leagues_with_groups_or_knockouts_are_not_made_yet() {
+    fn every_league_format_is_made() {
         let config = |country, division, groups, knockout_teams, promotion_places| LeagueConfig { country, division, teams: 20, groups, knockout_teams, promotion_places, ..Default::default() };
         let new_game = NewGame {
             configs: vec![config(1, 1, 0, 0, 0), config(2, 1, 2, 8, 0), config(3, 1, 0, 4, 0), config(4, 2, 0, 0, 2), config(5, 2, 0, 0, 3), config(6, 5, 2, 8, 0)],
             ..Default::default()
         };
-        assert!(!new_game.unported_format(1));
-        assert!(new_game.unported_format(2));
-        assert!(new_game.unported_format(3));
-        assert!(new_game.unported_format(4));
-        // more than two promotion places is none (f.B.setVagasSobemPeloMataMata)
-        assert!(!new_game.unported_format(5));
-        // a fifth division is never read
-        assert!(!new_game.unported_format(6));
-        // no configuration: the default format
-        assert!(!new_game.unported_format(7));
+        // groups, knockouts and promotion knockouts are ported: no league is locked any more
+        for country in 1..=7 {
+            assert!(!new_game.unported_format(country), "country {country}");
+        }
     }
 
     #[test]

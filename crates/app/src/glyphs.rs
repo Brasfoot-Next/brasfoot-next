@@ -73,3 +73,9 @@ pub const ELIMINATED: &str = "\u{E4F8}";
 pub const SHIELD: &str = "\u{E40A}";
 /// Phosphor `lock`
 pub const LOCK: &str = "\u{E2FA}";
+/// Phosphor `floppy-disk`
+pub const SAVE: &str = "\u{E248}";
+/// Phosphor `check-circle`
+pub const DONE: &str = "\u{E184}";
+/// Phosphor `warning-circle`
+pub const ALERT: &str = "\u{E4E2}";

@@ -12,7 +12,7 @@ use brasfoot_model::world::World;
 use brasfoot_systems::academy::YouthLabel;
 use brasfoot_systems::awards::coaches::{self, CoachCandidate};
 use brasfoot_systems::awards::season::{Candidate, Season};
-use brasfoot_systems::awards::{clubs, hall_of_fame, history};
+use brasfoot_systems::awards::{club_coefficient, clubs, hall_of_fame, history};
 use brasfoot_systems::config::ModConfig;
 use brasfoot_systems::economy::year as economy_year;
 use brasfoot_systems::super_mundial;
@@ -59,15 +59,23 @@ const TABS: [(Tab, &str); 10] = [
 ];
 
 /// The Hall of Fame's tabs.
-const HALL_TABS: [&str; 6] = [
+const HALL_TABS: [&str; 8] = [
     "awards-ceremony-hall-tab-gallery",
     "awards-ceremony-hall-tab-scorers",
     "awards-ceremony-hall-tab-legends",
     "awards-ceremony-hall-tab-records",
     "awards-ceremony-hall-tab-gems",
     "awards-ceremony-hall-tab-squads",
+    "awards-ceremony-hall-tab-greatest-clubs",
+    "awards-ceremony-hall-tab-best-teams",
 ];
-const HALL_TABS_PORTED: usize = 6;
+const HALL_TABS_PORTED: usize = 8;
+/// The Hall of Fame's tabs that are not the mod's: the greatest clubs and the best teams.
+const HALL_TAB_SQUADS: usize = 5;
+const HALL_TAB_GREATEST: usize = 6;
+const HALL_TAB_BEST_TEAMS: usize = 7;
+/// Rows of the two all-time rankings, the human club's always added.
+const RANKING_ROWS: usize = 100;
 
 /// What the Clubes tab shows: the human coach's career or a club.
 #[derive(Clone, Copy, PartialEq)]
@@ -124,7 +132,7 @@ pub fn window(s: &mut CareerScreen, state: &mut AwardsState, ctx: &egui::Context
         egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 0 }).show(ui, |ui| {
             tabs(ui, t, state);
             ui.add_space(8.0);
-            let body = ui.available_height() - 52.0;
+            let body = (ui.available_height() - 52.0).max(0.0);
             ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
                 ui.set_min_height(body);
                 match state.tab {
@@ -371,6 +379,29 @@ const SQUADS_COLUMNS: &[ColumnSpec] = &[
     ("awards-ceremony-column-stars", 60.0),
     ("awards-ceremony-column-squad-value", 95.0),
     ("awards-ceremony-column-best-player", 180.0),
+];
+
+const GREATEST_COLUMNS: &[ColumnSpec] = &[
+    ("awards-ceremony-column-rank", 34.0),
+    ("awards-ceremony-column-club", 210.0),
+    ("awards-ceremony-column-coefficient", 85.0),
+    ("awards-ceremony-column-recent", 85.0),
+    ("awards-ceremony-column-titles", 60.0),
+    ("awards-ceremony-column-leagues", 55.0),
+    ("awards-ceremony-column-continental", 85.0),
+    ("awards-ceremony-column-world", 65.0),
+    ("awards-ceremony-column-best-season", 120.0),
+];
+
+const BEST_TEAMS_COLUMNS: &[ColumnSpec] = &[
+    ("awards-ceremony-column-rank", 34.0),
+    ("awards-ceremony-column-club", 170.0),
+    ("awards-ceremony-column-year", 50.0),
+    ("awards-ceremony-column-coefficient", 80.0),
+    ("awards-ceremony-column-league", 70.0),
+    ("awards-ceremony-column-titles", 300.0),
+    ("awards-ceremony-column-coach", 130.0),
+    ("awards-ceremony-column-top-scorer", 150.0),
 ];
 
 fn columns(t: &Translator, specs: &[ColumnSpec]) -> Vec<(String, f32)> {
@@ -654,7 +685,7 @@ fn clubs_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World
             let seasons = clubs::history(world, id);
             let idols: Vec<&Idol> = world.mods.awards.idols.iter().filter(|i| i.club == id).collect();
             let idols_height = 210.0;
-            ui.allocate_ui(vec2(ui.available_width(), ui.available_height() - idols_height - 8.0), |ui| {
+            ui.allocate_ui(vec2(ui.available_width(), (ui.available_height() - idols_height - 8.0).max(0.0)), |ui| {
                 if seasons.is_empty() {
                     empty(ui, &t.text("awards-ceremony-clubs-empty-history", None));
                 } else {
@@ -738,12 +769,19 @@ fn hall_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World,
         2 => ("awards-legends", columns(t, LEGENDS_COLUMNS), false),
         3 => ("awards-records", columns(t, RECORDS_COLUMNS), false),
         4 => ("awards-gems", columns(t, GEMS_COLUMNS), false),
-        _ => ("awards-squads", columns(t, SQUADS_COLUMNS), true),
+        HALL_TAB_SQUADS => ("awards-squads", columns(t, SQUADS_COLUMNS), true),
+        HALL_TAB_GREATEST => ("awards-greatest-clubs", greatest_columns(t), true),
+        _ => ("awards-best-teams", columns(t, BEST_TEAMS_COLUMNS), true),
     };
     table(ui, files, id, &cols, rows, highlight_first);
 }
 
 fn build_hall_rows(t: &Translator, world: &World, config: &ModConfig, hall_tab: usize) -> Vec<Vec<Cell>> {
+    match hall_tab {
+        HALL_TAB_GREATEST => return greatest_rows(t, world),
+        HALL_TAB_BEST_TEAMS => return best_team_rows(t, world),
+        _ => {}
+    }
     match hall_tab {
         0 => {
             // tabelaGaleria: each player's name and country from his last award
@@ -915,6 +953,112 @@ fn build_hall_rows(t: &Translator, world: &World, config: &ModConfig, hall_tab: 
                 .collect()
         }
     }
+}
+
+/// The greatest clubs' columns: the recent one names its span of seasons.
+fn greatest_columns(t: &Translator) -> Vec<(String, f32)> {
+    let mut cols = columns(t, GREATEST_COLUMNS);
+    cols[3].0 = t.text("awards-ceremony-column-recent", Some(&args([("n", club_coefficient::RECENT_SEASONS.to_string())])));
+    cols
+}
+
+/// The human coach's club, by game id.
+fn human_club_id(world: &World) -> Option<i32> {
+    world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id).map(|c| world.club(c).id)
+}
+
+/// The club's name, marked when it is the human coach's.
+fn ranking_club(t: &Translator, name: &str, country: i32, mine: bool) -> Cell {
+    if mine {
+        Cell { bold: true, ..Cell::flagged(t.text("awards-ceremony-squads-mine", Some(&args([("club", name.to_owned())]))), country) }
+    } else {
+        Cell::flagged(name, country)
+    }
+}
+
+/// Not the mod's: the greatest clubs by the all-time coefficient.
+fn greatest_rows(t: &Translator, world: &World) -> Vec<Vec<Cell>> {
+    let human = human_club_id(world);
+    let rows: Vec<Vec<Cell>> = club_coefficient::greatest_clubs(world)
+        .into_iter()
+        .enumerate()
+        .filter(|(i, c)| *i < RANKING_ROWS || Some(c.club) == human)
+        .map(|(i, c)| {
+            let best = t.text("awards-ceremony-best-season", Some(&args([("year", c.best_year.to_string()), ("points", whole(c.best_season))])));
+            vec![
+                Cell::from(i + 1),
+                ranking_club(t, &c.name, c.country, Some(c.club) == human),
+                Cell::strong(whole(c.total)),
+                whole(c.recent).into(),
+                c.titles.into(),
+                c.leagues.into(),
+                c.continental.into(),
+                c.world.into(),
+                best.into(),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        return vec![vec![t.text("awards-ceremony-rankings-empty", None).into()]];
+    }
+    rows
+}
+
+/// Not the mod's: the best club seasons ever, with what the season's row in the clubs' history
+/// keeps (the titles won, the coach, the top scorer).
+fn best_team_rows(t: &Translator, world: &World) -> Vec<Vec<Cell>> {
+    let human = human_club_id(world);
+    let history: HashMap<(i32, i32), &ClubSeason> = world.mods.awards.club_seasons.iter().map(|r| ((r.club, r.year), r)).collect();
+    let rows: Vec<Vec<Cell>> = club_coefficient::best_seasons(world)
+        .into_iter()
+        .take(RANKING_ROWS)
+        .map(|s| {
+            let row = history.get(&(s.club, s.year)).copied();
+            let (name, country) = match world.club_by_game_id(s.club) {
+                Some(c) => (world.club(c).name.clone(), world.club(c).country),
+                None => row.map(|r| (r.name.clone(), r.country)).unwrap_or_default(),
+            };
+            let league = match (s.league_position, s.division) {
+                (0, _) => "-".to_owned(),
+                (n, 1) => ordinal(t, n),
+                (n, d) => t.text("awards-ceremony-division-finish", Some(&args([("n", n.to_string()), ("division", d.to_string())]))),
+            };
+            let titles = s
+                .won
+                .iter()
+                .map(|w| match w {
+                    club_coefficient::WonTitle::League(Some(label)) => labels::competition(t, label),
+                    club_coefficient::WonTitle::League(None) => t.text("awards-ceremony-column-league", None),
+                    club_coefficient::WonTitle::Competition(c) => widgets::competition_name(t, world, *c),
+                    club_coefficient::WonTitle::SuperMundial => t.text("trophies-super-mundial", None),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let scorer = row
+                .and_then(|r| r.top_scorer.as_ref())
+                .map(|(n, g)| t.text("awards-ceremony-top-scorer-goals", Some(&args([("name", n.clone()), ("goals", g.to_string())]))))
+                .unwrap_or_default();
+            vec![
+                Cell::from(0),
+                Cell { bold: Some(s.club) == human, ..Cell::flagged(name, country) },
+                s.year.into(),
+                Cell::strong(whole(s.points)),
+                league.into(),
+                titles.into(),
+                row.and_then(|r| r.coach.clone()).unwrap_or_default().into(),
+                scorer.into(),
+            ]
+        })
+        .enumerate()
+        .map(|(i, mut r)| {
+            r[0] = Cell::from(i + 1);
+            r
+        })
+        .collect();
+    if rows.is_empty() {
+        return vec![vec![t.text("awards-ceremony-rankings-empty", None).into()]];
+    }
+    rows
 }
 
 /// `HallDaFama.situacoes()` as text; a key not found is "Aposentado".

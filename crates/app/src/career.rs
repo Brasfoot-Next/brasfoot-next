@@ -29,13 +29,27 @@ pub struct Career {
     pub systems: ModSystems,
     /// The `.bfn` this career is saved to.
     pub path: PathBuf,
+    /// A save still being written on its own thread (`Career::save_in_background`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_save: Option<std::thread::JoinHandle<Result<(), String>>>,
+}
+
+/// A save still on its thread is finished before the career goes away (closing the career or
+/// the app).
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Career {
+    fn drop(&mut self) {
+        if let Some(Err(e)) = self.wait_for_save() {
+            eprintln!("save failed: {e}");
+        }
+    }
 }
 
 /// Why something could not be done, for the screens to explain.
 #[derive(Debug)]
 pub enum CareerError {
     Read(String),
-    /// A part of the game not ported yet was reached; the day was undone.
+    /// A part of the game not ported yet was reached; the day stopped there.
     NotPortedYet(String),
 }
 
@@ -46,6 +60,8 @@ impl Career {
             runtime: Runtime::new(RandomSource::from_clock()),
             systems: ModSystems::new(ModConfig::default()),
             path: PathBuf::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_save: None,
         }
     }
 
@@ -61,7 +77,15 @@ impl Career {
         config.default_on(brasfoot_systems::config::Switch::SmartAi);
         config.default_on(brasfoot_systems::config::Switch::SuperMundialBreak);
         config.default_on(brasfoot_systems::config::Switch::RealChampions);
-        Career { world, runtime, systems: ModSystems::new(config), path }
+        config.default_on(brasfoot_systems::config::Switch::RealisticYouth);
+        Career {
+            world,
+            runtime,
+            systems: ModSystems::new(config),
+            path,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_save: None,
+        }
     }
 
     /// Migrates an original save (read only) into a new `.bfn` of this app.
@@ -116,7 +140,80 @@ impl Career {
         Ok(career)
     }
 
+    /// Writes the save now, waiting for it.
     pub fn save(&mut self, imported_from: Option<&Path>) -> Result<(), String> {
+        let meta = self.save_meta(imported_from);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // one writer at a time: the save of the button may still be on its thread
+            if let Some(Err(e)) = self.wait_for_save() {
+                return Err(e);
+            }
+            if let Some(dir) = self.path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            write_save(&self.path, &meta, &self.world).map_err(|e| format!("{e:?}"))
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_save(&self.path, &meta, &self.world)
+        }
+    }
+
+    /// The save of the "Salvar" entry: the world is copied now (a fraction of a second) and
+    /// encoded and written on its own thread, so the screen goes on. [`Self::finished_save`]
+    /// tells when it is done.
+    pub fn save_in_background(&mut self) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(Err(e)) = self.wait_for_save() {
+                return Err(e);
+            }
+            let meta = self.save_meta(None);
+            if let Some(dir) = self.path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            let (path, world) = (self.path.clone(), self.world.clone());
+            let handle = std::thread::Builder::new()
+                .name("save".into())
+                .spawn(move || write_save(&path, &meta, &world).map_err(|e| format!("{e:?}")))
+                .map_err(|e| e.to_string())?;
+            self.pending_save = Some(handle);
+            Ok(())
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.save(None)
+        }
+    }
+
+    /// Whether a save is still being written.
+    pub fn saving(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.pending_save.as_ref().is_some_and(|h| !h.is_finished());
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    /// The outcome of the save on its thread, once, when it has finished.
+    pub fn finished_save(&mut self) -> Option<Result<(), String>> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending_save.as_ref().is_some_and(|h| h.is_finished()) {
+            return self.wait_for_save();
+        }
+        None
+    }
+
+    /// Waits for the save on its thread, if any, and gives its outcome.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn wait_for_save(&mut self) -> Option<Result<(), String>> {
+        let handle = self.pending_save.take()?;
+        Some(handle.join().unwrap_or_else(|_| Err("the save thread panicked".into())))
+    }
+
+    /// The save's header, and the numbers the original gives before saving.
+    fn save_meta(&mut self, imported_from: Option<&Path>) -> SaveMeta {
         let club = self.human_club().map(|c| self.world.club(c).name.clone()).unwrap_or_default();
         let coach = self.world.game.human_coaches.first().map(|&c| self.world.coach(c).name.clone()).unwrap_or_default();
         let f = self.runtime.clock.fields(self.world.today_millis());
@@ -137,19 +234,7 @@ impl Career {
         // competitions for the players' records (g.b.Ag)
         self.world.number_players_for_save();
         self.world.number_competitions_for_save();
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if let Some(dir) = self.path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            }
-            write_save(&self.path, &meta, &self.world).map_err(|e| format!("{e:?}"))
-        }
-
-        #[cfg(target_arch = "wasm32")]
-        {
-            web_save(&self.path, &meta, &self.world)
-        }
+        meta
     }
 
     /// The player's club (`best.f.B()`).
@@ -215,11 +300,12 @@ impl Career {
         self.save(None)
     }
 
+    /// One day of the world. A part not ported yet stops the day where it is, as an exception
+    /// does in the original: there is no snapshot to go back to, since copying the world cost
+    /// about a third of a second every day.
     pub fn advance(&mut self) -> Result<(), CareerError> {
-        let before = self.world.clone();
         let result = catch_unwind(AssertUnwindSafe(|| brasfoot_simulation::advance(&mut self.world, &mut self.runtime, &mut self.systems)));
         result.map_err(|panic| {
-            self.world = before;
             let what = panic
                 .downcast_ref::<String>()
                 .cloned()
@@ -229,13 +315,12 @@ impl Career {
         })
     }
 
-    /// `BolaDeOuro.tick` when the main screen comes back. A part not ported yet undoes it and
-    /// keeps only the transfer windows' calendar, which the purchases depend on.
+    /// `BolaDeOuro.tick` when the main screen comes back. A part not ported yet stops the tick
+    /// there (no snapshot, as in [`Self::advance`]) and the transfer windows' calendar, which
+    /// the purchases depend on, is still brought up to date.
     pub fn mod_tick(&mut self) -> Result<(), CareerError> {
-        let before = self.world.clone();
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
         result.map_err(|panic| {
-            self.world = before;
             brasfoot_systems::windows::calendar_tick(&mut self.world, &self.runtime.clock);
             CareerError::NotPortedYet(panic_text(panic))
         })
@@ -251,12 +336,10 @@ impl Career {
     }
 
     pub fn start_live_round(&mut self) -> Result<brasfoot_simulation::human::round::LiveRound, CareerError> {
-        let before = self.world.clone();
         let result = catch_unwind(AssertUnwindSafe(|| {
             Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.start_human_day()
         }));
         result.map_err(|panic| {
-            self.world = before;
             CareerError::NotPortedYet(panic_text(panic))
         })
     }
@@ -294,7 +377,6 @@ impl Career {
     /// Each of his clubs plays with the line-up he left; when that is not eleven any more (an
     /// injury, a ban), the smart AI picks it. The round then runs to its end at once.
     pub fn auto_play_human_day(&mut self) -> Result<(), CareerError> {
-        let before = self.world.clone();
         let result = catch_unwind(AssertUnwindSafe(|| {
             let mut guard = 0;
             while let Some((club, m)) = self.human_waiting() {
@@ -314,7 +396,6 @@ impl Career {
             }
         }));
         if let Err(panic) = result {
-            self.world = before;
             return Err(CareerError::NotPortedYet(panic_text(panic)));
         }
         let mut round = self.start_live_round()?;

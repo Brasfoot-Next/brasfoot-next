@@ -13,3 +13,7 @@ zstd = "0.13"
 [dev-dependencies]
 brasfoot-model = { path = "../model" }
 tempfile = "3.27.0"
+
+# the save's compression on several threads, off the web build
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+zstd = { version = "0.13", features = ["zstdmt"] }

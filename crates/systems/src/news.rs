@@ -28,6 +28,11 @@ pub enum NewsEvent {
     SuperMundialDraw { edition: i32 },
     SuperMundialPayout { club: String, amount: i64 },
     SuperMundialChampion { edition: i32, champion: String, runner_up: String },
+    /// Not in the mod: the realistic academy's first run on the human's club, and what it did
+    /// with the juniors over the age limit.
+    YouthPlanReport { club: String, promoted: usize, loaned: usize, released: usize },
+    /// Not in the mod: an AI club's offer for one of the human's juniors.
+    YouthOffer { player: String, buyer: String, fee: i64 },
 }
 
 use crate::Mod;
@@ -185,6 +190,7 @@ impl Mod<'_> {
             self.pay_master_sponsor_month();
             self.pay_sponsor_slots_month();
             self.pay_staff_month();
+            self.pay_youth_staff_month();
             self.pay_fans_month();
             self.pay_assets_month();
             self.pay_bank_month();

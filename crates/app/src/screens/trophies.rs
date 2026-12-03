@@ -89,6 +89,8 @@ fn club_card(ui: &mut egui::Ui, t: &Translator, world: &World, files: &GameFiles
             ui.vertical(|ui| {
                 let name = if card.super_mundial {
                     t.text("trophies-super-mundial", None)
+                } else if card.youth_league {
+                    t.text("trophies-youth-league", None)
                 } else {
                     card.competition.map(|c| widgets::competition_name(t, world, c)).unwrap_or_default()
                 };

@@ -9,6 +9,7 @@ use brasfoot_model::mods::{LoanRole, Pillar, SatelliteEvent, SatelliteLink, Sate
 use brasfoot_model::world::World;
 use brasfoot_systems::academy::{self, YouthLabel};
 use brasfoot_systems::assets::{LEVEL_COST, MAX_LEVEL};
+use brasfoot_systems::satellite_management::Standing;
 use brasfoot_systems::satellites::{self as sys, SatelliteBlock, SatelliteError};
 use eframe::egui::{self, Color32, vec2};
 
@@ -16,6 +17,7 @@ use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, Cell, Choice, GOLD, SOFT};
+use crate::screens::satellite_management::{self as manage, Manage, ManageView};
 use crate::screens::new_game::country_name;
 use crate::screens::widgets;
 use crate::{format, motion, theme};
@@ -66,6 +68,7 @@ enum Pending {
     Partnership(ClubId),
     BuyNew(ClubId),
     Invest(ClubId, Pillar),
+    Sack(ClubId),
 }
 
 pub struct SatellitesState {
@@ -86,6 +89,13 @@ pub struct SatellitesState {
     pending: Option<Pending>,
     /// The satellite's assets dialog (`abrirDialogoPatrimonio`).
     assets_of: Option<ClubId>,
+    /// Not in the mod: the satellite's panel (squad, goals, board, brand, rules) and its forms.
+    sub: usize,
+    drafts: manage::Drafts,
+    /// The players panel's list (loanees, the satellite's squad, the parent's) and the loanee
+    /// picked.
+    players_view: usize,
+    loaned: Option<usize>,
 }
 
 impl SatellitesState {
@@ -109,6 +119,10 @@ impl SatellitesState {
             choice: None,
             pending: None,
             assets_of: None,
+            sub: 0,
+            drafts: manage::Drafts::default(),
+            players_view: 0,
+            loaned: None,
         }
     }
 
@@ -116,9 +130,15 @@ impl SatellitesState {
         self.tab = tab.min(TABS.len() - 1);
     }
 
+    /// The panel of the satellite shown first (squad, goals, board, brand, rules).
+    pub fn select_panel(&mut self, panel: usize) {
+        self.sub = panel;
+    }
+
     /// After an action: the lists are read again.
     fn changed(&mut self) {
         self.found = None;
+        self.drafts.reset();
     }
 }
 
@@ -225,7 +245,7 @@ fn role_key(r: LoanRole) -> &'static str {
 
 pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(16, 12));
-    motion::dialog(ctx, "satellites", open, vec2(1060.0, 710.0), frame, |ui, open| {
+    motion::dialog(ctx, "satellites", open, vec2(1320.0, 820.0), frame, |ui, open| {
         header(ui, s, t);
         ui.add_space(8.0);
         let names: Vec<String> = TABS.iter().map(|k| t.text(k, None)).collect();
@@ -233,7 +253,7 @@ pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Con
             state.tab = i;
         }
         ui.add_space(8.0);
-        let body = ui.available_height() - 40.0;
+        let body = (ui.available_height() - 40.0).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
             match state.tab {
@@ -300,6 +320,13 @@ pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Con
                 }
                 Some(Pending::SendTo(p, sat)) => run(s, state, t, Action::SendTo, sat, Some(p), |m| m.send_to_satellite(p, sat)),
                 Some(Pending::SignFrom(p, sat)) => run(s, state, t, Action::SignFrom, sat, Some(p), |m| m.sign_from_satellite(p, sat)),
+                Some(Pending::Sack(sat)) => {
+                    let career = &mut s.career;
+                    match career.systems.with(&mut career.world, &mut career.runtime, |m| m.sack_satellite_coach(sat)) {
+                        Ok(()) => state.changed(),
+                        Err(e) => state.question = Some(modkit::message(t.text("satellites-title-warning", None), manage::error_text(t, &e))),
+                    }
+                }
                 Some(Pending::Invest(sat, pillar)) => {
                     if let Some(me) = mine {
                         run(s, state, t, Action::Invest, sat, None, |m| m.invest_satellite_assets(me, sat, pillar));
@@ -367,7 +394,71 @@ fn header(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator) {
     }
 }
 
-// Tab 1: my satellites
+// Tab 1: my satellites. Not the mod's layout: the satellites in cards on the left, the chosen
+// one on the right with its panels; the actions are the mod's.
+
+const PANELS_OWNED: [&str; 8] = [
+    "satellites-sub-overview",
+    "satellites-sub-players",
+    "satellites-sub-academy",
+    "satellites-sub-goals",
+    "satellites-sub-board",
+    "satellites-sub-brand",
+    "satellites-sub-finances",
+    "satellites-sub-rules",
+];
+const PANELS_PARTNER: [&str; 5] = ["satellites-sub-overview", "satellites-sub-players", "satellites-sub-academy", "satellites-sub-finances", "satellites-sub-rules"];
+const SIDEBAR: f32 = 250.0;
+
+/// A satellite in the list on the left.
+struct SatCard {
+    club: ClubId,
+    link: SatelliteLink,
+    cash: i64,
+    standing: Option<Standing>,
+}
+
+/// What the panels need, read through the system.
+struct View {
+    cards: Vec<SatCard>,
+    link: Option<SatelliteLink>,
+    suspended: bool,
+    tactic: SatelliteTactic,
+    fortune: i64,
+    resale: i64,
+    estimate: i64,
+    buy_price: i64,
+    loaned: Vec<(PlayerId, Option<sys::MinutesStatus>)>,
+    pro_costs: Vec<(PlayerId, i64, bool, bool)>,
+    junior_costs: Vec<(PlayerId, i64)>,
+    manage: Option<ManageView>,
+    report: Option<sys::SatelliteReport>,
+}
+
+/// A figure in a small card: its label over its value.
+fn tile(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
+    modkit::item(None, Some(theme::CARD)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(egui::RichText::new(label).font(theme::regular(11.0)).color(theme::MUTED));
+        ui.label(egui::RichText::new(value).font(theme::bold(15.0)).color(color));
+    });
+}
+
+fn section(ui: &mut egui::Ui, text: &str) {
+    modkit::strong(ui, text, 13.0, GOLD);
+    ui.add_space(4.0);
+}
+
+fn hint(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).font(theme::regular(12.0)).color(theme::MUTED));
+}
+
+fn place_text(t: &Translator, st: Option<Standing>) -> String {
+    match st {
+        Some(st) if st.position >= 1 => t.text("satellites-card-place", Some(&args([("place", st.position.to_string()), ("clubs", st.clubs.to_string())]))),
+        _ => t.text("satellites-card-no-league", None),
+    }
+}
 
 fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState, t: &Translator, files: &GameFiles) {
     let Some(me) = s.career.human_club() else {
@@ -377,29 +468,20 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
     let career = &mut s.career;
     let config = career.systems.config.clone();
     let campaigns = brasfoot_systems::awards::coaches::campaigns(&career.world);
-    // what the tables need, read through the system
-    struct View {
-        sats: Vec<(ClubId, Option<SatelliteLink>)>,
-        link: Option<SatelliteLink>,
-        suspended: bool,
-        tactic: SatelliteTactic,
-        fortune: i64,
-        resale: i64,
-        estimate: i64,
-        buy_price: i64,
-        loaned: Vec<(PlayerId, Option<sys::MinutesStatus>)>,
-        pro_costs: Vec<(PlayerId, i64, bool, bool)>,
-        junior_costs: Vec<(PlayerId, i64)>,
-    }
     if state.satellite.is_some_and(|c| !career.systems.with(&mut career.world, &mut career.runtime, |m| m.satellites_of(me)).contains(&c)) {
         state.satellite = None;
     }
     let v = career.systems.with(&mut career.world, &mut career.runtime, |m| {
-        let sats: Vec<(ClubId, Option<SatelliteLink>)> = m.satellites_of(me).into_iter().map(|c| (c, m.satellite_link(c))).collect();
-        let sat = state.satellite.or(sats.first().map(|x| x.0));
+        let mut cards = Vec::new();
+        for c in m.satellites_of(me) {
+            let Some(link) = m.satellite_link(c) else { continue };
+            let cash = if link.owned { m.fortune(c) } else { m.estimate(c) };
+            cards.push(SatCard { club: c, link, cash, standing: brasfoot_systems::satellite_management::standing(m.world, c) });
+        }
+        let sat = state.satellite.or(cards.first().map(|x| x.club));
         let link = sat.and_then(|c| m.satellite_link(c));
         let mut view = View {
-            sats,
+            cards,
             link: link.clone(),
             suspended: false,
             tactic: SatelliteTactic::default(),
@@ -410,6 +492,8 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
             loaned: Vec::new(),
             pro_costs: Vec::new(),
             junior_costs: Vec::new(),
+            manage: None,
+            report: None,
         };
         if let (Some(sat), Some(_)) = (sat, &link) {
             view.suspended = m.suspended(sat);
@@ -428,310 +512,156 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
                     let loan = brasfoot_systems::loans::loan_of(m.world, p).map(|i| m.world.game.loans[i].owner);
                     (p, m.satellite_signing_cost(p, sat), loan.is_some(), loan.flatten() == Some(me))
                 })
+                // the parent's own loanees have their list
+                .filter(|x| !x.3)
                 .collect();
             let mut juniors = m.world.club(sat).youth_squad.clone();
             juniors.sort_by(|&a, &b| m.world.player(b).strength.cmp(&m.world.player(a).strength));
             view.junior_costs = juniors.into_iter().map(|p| (p, m.satellite_signing_cost(p, sat))).collect();
+            view.manage = Some(ManageView {
+                management: m.satellite_management(sat),
+                progress: m.goal_progress(sat),
+                suggested: m.suggested_goals(sat),
+                editable: m.goals_editable(sat),
+                standing: brasfoot_systems::satellite_management::standing(m.world, sat),
+                coaches: m.free_coaches(),
+                goal_bonus: 1_000_000i64.max(2 * m.world.club_wages(sat)),
+            });
+            view.report = m.network_report(me).into_iter().find(|r| r.club == sat);
         }
         state.satellite = sat;
         view
     });
     let world = &career.world;
     let sat = state.satellite;
+    let mut button: Option<&'static str> = None;
+    let mut table_button: Option<&'static str> = None;
     let mut tactic_changed: Option<SatelliteTactic> = None;
     let mut policy_changed: Option<SatellitePolicy> = None;
-    let mut button: Option<&'static str> = None;
-    modkit::item(None, None).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(t.text("satellites-label-satellite", None)).font(theme::bold(12.0)).color(GOLD));
-            let shown = |c: ClubId, l: &Option<SatelliteLink>| {
-                let tag = if l.as_ref().is_some_and(|l| l.owned) { t.text("satellites-tag-owned", None) } else { t.text("satellites-tag-partnership", None) };
-                t.text("satellites-combo-item", Some(&args([("club", world.club(c).name.clone()), ("tag", tag), ("league", league_of(t, world, &campaigns, c, true))])))
-            };
-            let selected = v.sats.iter().find(|x| Some(x.0) == sat).map(|x| shown(x.0, &x.1)).unwrap_or_default();
-            egui::ComboBox::from_id_salt("satellites-combo").width(300.0).selected_text(selected).show_ui(ui, |ui| {
-                for (c, l) in &v.sats {
-                    if ui.selectable_label(Some(*c) == sat, shown(*c, l)).clicked() {
-                        state.satellite = Some(*c);
+    let mut manage_action: Option<Manage> = None;
+
+    if v.cards.is_empty() {
+        modkit::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add_space(30.0);
+            ui.vertical_centered(|ui| {
+                modkit::strong(ui, &t.text("satellites-empty-title", None), 16.0, theme::TEXT);
+                ui.add_space(6.0);
+                hint(ui, &t.text("satellites-empty-text", None));
+                ui.add_space(12.0);
+                if controls::button(ui, &t.text("satellites-button-new", None), controls::Kind::Primary, true).clicked() {
+                    state.tab = 1;
+                }
+            });
+            ui.add_space(30.0);
+        });
+        return;
+    }
+
+    let height = ui.available_height();
+    ui.horizontal_top(|ui| {
+        // the list of satellites
+        ui.allocate_ui_with_layout(vec2(SIDEBAR, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.set_width(SIDEBAR);
+            egui::ScrollArea::vertical().id_salt("satellites-cards").max_height(height - 44.0).auto_shrink([false, false]).show(ui, |ui| {
+                for card in &v.cards {
+                    let selected = Some(card.club) == sat;
+                    let border = if selected { Some(GOLD) } else { None };
+                    let fill = if selected { Some(theme::PANEL_HIGH) } else { Some(theme::PANEL) };
+                    let r = modkit::item(border, fill)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                widgets::crest(ui, files, world, card.club, 34.0);
+                                ui.vertical(|ui| {
+                                    let name = widgets::fit_text(ui.painter(), &world.club(card.club).name, theme::bold(13.0), SIDEBAR - 80.0);
+                                    ui.label(egui::RichText::new(name).font(theme::bold(13.0)).color(theme::TEXT));
+                                    let kind = if card.link.owned { t.text("satellites-card-owned", None) } else { t.text("satellites-card-partner", Some(&args([("year", card.link.until.to_string())]))) };
+                                    ui.label(egui::RichText::new(kind).font(theme::regular(11.0)).color(if card.link.owned { GREEN } else { GOLD }));
+                                    let league = campaigns.get(&card.club).map(|k| labels::league(t, &k.league)).unwrap_or_else(|| country_name(t, world.club(card.club).country));
+                                    let line = t.text("satellites-card-league", Some(&args([("league", league), ("place", place_text(t, card.standing))])));
+                                    let line = widgets::fit_text(ui.painter(), &line, theme::regular(11.0), SIDEBAR - 80.0);
+                                    ui.label(egui::RichText::new(line).font(theme::regular(11.0)).color(theme::MUTED));
+                                    let cash = if card.link.owned { money(t, card.cash) } else { format::approximate(t, card.cash) };
+                                    ui.label(egui::RichText::new(t.text("satellites-card-cash", Some(&args([("cash", cash)])))).font(theme::regular(11.0)).color(theme::MUTED));
+                                });
+                            });
+                        })
+                        .response;
+                    let r = ui.interact(r.rect, egui::Id::unique(("satellites-card", card.club.0)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if r.clicked() && !selected {
+                        state.satellite = Some(card.club);
                         state.left = None;
+                        state.loaned = None;
                         state.pros = None;
                         state.juniors = None;
                     }
+                    ui.add_space(6.0);
                 }
             });
-            match &v.link {
-                None => {
-                    ui.label(egui::RichText::new(t.text("satellites-none", None)).font(theme::bold(12.0)).color(theme::MUTED));
-                }
-                Some(l) => {
-                    let link = if l.owned { t.text("satellites-status-owned", None) } else { t.text("satellites-status-partnership", Some(&args([("year", l.until.to_string())]))) };
-                    let (text, color) = if v.suspended {
-                        (t.text("satellites-status-suspended", Some(&args([("link", link)]))), RED)
-                    } else {
-                        (t.text("satellites-status-active", Some(&args([("link", link), ("year", l.since.to_string())]))), if l.owned { GREEN } else { GOLD })
-                    };
-                    ui.label(egui::RichText::new(text).font(theme::bold(12.0)).color(color));
-                    ui.label(egui::RichText::new(t.text("satellites-label-policy", None)).font(theme::bold(12.0)).color(GOLD));
-                    ui.add_enabled_ui(l.owned, |ui| {
-                        egui::ComboBox::from_id_salt("satellites-policy").width(200.0).selected_text(t.text(policy_key(l.policy), None)).show_ui(ui, |ui| {
-                            for p in POLICIES {
-                                if ui.selectable_label(p == l.policy, t.text(policy_key(p), None)).clicked() {
-                                    policy_changed = Some(p);
-                                }
-                            }
-                        });
-                    })
-                    .response
-                    .on_hover_text(t.text(&format!("{}-description", policy_key(l.policy)), None));
-                }
-            }
-        });
-        let Some(l) = &v.link else { return };
-        if l.owned {
-            ui.add_space(3.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(t.text("satellites-label-tactic", None)).font(theme::bold(12.0)).color(GOLD));
-                let mut tactic = v.tactic;
-                // espelhar: the combos show the parent's tactic and are off
-                let parent_tactics = &world.club(me).tactics;
-                if tactic.mirror && parent_tactics.len() >= 4 {
-                    tactic.style = parent_tactics[1].clamp(0, 2);
-                    tactic.marking = parent_tactics[2].clamp(0, 2);
-                    tactic.side = parent_tactics[3].clamp(0, 1);
-                }
-                let mut mirror = tactic.mirror;
-                if crate::screens::menu::check_row(ui, &mut mirror, &t.text("satellites-check-mirror", None), true) {
-                    tactic.mirror = mirror;
-                    tactic_changed = Some(tactic);
-                }
-                for (label, keys, value, id) in [("satellites-label-style", &STYLES[..], tactic.style, 0), ("satellites-label-marking", &MARKINGS[..], tactic.marking, 1), ("satellites-label-focus", &SIDES[..], tactic.side, 2)] {
-                    ui.label(egui::RichText::new(t.text(label, None)).font(theme::regular(12.0)).color(theme::MUTED));
-                    ui.add_enabled_ui(!tactic.mirror, |ui| {
-                        egui::ComboBox::from_id_salt(("satellites-tactic", id)).width(130.0).selected_text(t.text(keys[value.clamp(0, keys.len() as i32 - 1) as usize], None)).show_ui(ui, |ui| {
-                            for (i, k) in keys.iter().enumerate() {
-                                if ui.selectable_label(i as i32 == value, t.text(k, None)).clicked() {
-                                    let mut changed = tactic;
-                                    match id {
-                                        0 => changed.style = i as i32,
-                                        1 => changed.marking = i as i32,
-                                        _ => changed.side = i as i32,
-                                    }
-                                    tactic_changed = Some(changed);
-                                }
-                            }
-                        });
-                    });
-                }
-            });
-        }
-        ui.add_space(3.0);
-        ui.horizontal_wrapped(|ui| {
-            let sat = sat.expect("a link has its club");
-            let name = world.club(sat).name.clone();
-            let line = if l.owned {
-                t.text("satellites-finance-owned", Some(&args([("club", name), ("cash", money(t, v.fortune)), ("resale", money(t, v.resale))])))
-            } else {
-                t.text("satellites-finance-partnership", Some(&args([("cash", format::approximate(t, v.estimate)), ("fee", money(t, l.yearly_fee)), ("price", money(t, v.buy_price))])))
-            };
-            ui.label(egui::RichText::new(line).font(theme::regular(12.0)).color(theme::MUTED));
-            let buttons: &[(&str, bool)] = &[
-                ("satellites-button-assets", l.owned),
-                ("satellites-button-inject", l.owned),
-                ("satellites-button-withdraw", l.owned),
-                ("satellites-button-buy", !l.owned),
-                ("satellites-button-renew", !l.owned),
-                ("satellites-button-end", !l.owned),
-                ("satellites-button-sell", l.owned),
-            ];
-            for &(key, visible) in buttons {
-                if visible && controls::button(ui, &t.text(key, None), controls::Kind::Secondary, true).clicked() {
-                    button = Some(key);
-                }
-            }
-            if controls::button(ui, &t.text("satellites-button-new", None), controls::Kind::Secondary, true).clicked() {
+            ui.add_space(4.0);
+            if controls::wide_button(ui, &t.text("satellites-button-new", None), controls::Kind::Secondary, true).clicked() {
                 button = Some("satellites-button-new");
             }
         });
-    });
-    if v.link.is_none() && controls::button(ui, &t.text("satellites-button-new", None), controls::Kind::Secondary, true).clicked() {
-        button = Some("satellites-button-new");
-    }
-    ui.add_space(8.0);
-    // the tables
-    let sat_name = sat.map(|c| world.club(c).name.clone()).unwrap_or_default();
-    let suspended = v.suspended;
-    let owned = v.link.as_ref().is_some_and(|l| l.owned);
-    let has = v.link.is_some();
-    let mut left_list: Vec<PlayerId> = v.loaned.iter().map(|x| x.0).collect();
-    let mut left_rows: Vec<Vec<Cell>> = v
-        .loaned
-        .iter()
-        .map(|(p, status)| {
-            let x = world.player(*p);
-            let st = status.map(|st| {
-                let warn = if st.below { t.text("satellites-minutes-warning", None) } else { String::new() };
-                t.text("satellites-minutes", Some(&args([("role", t.text(role_key(st.role), None)), ("played", st.played.to_string()), ("total", st.total.to_string()), ("percent", st.percent.to_string()), ("warning", warn)])))
+        ui.add_space(10.0);
+        // the chosen satellite
+        let (Some(sat), Some(l)) = (sat, v.link.clone()) else { return };
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), height), egui::Layout::top_down(egui::Align::Min), |ui| {
+            let owned = l.owned;
+            let panels: &[&str] = if owned { &PANELS_OWNED } else { &PANELS_PARTNER };
+            if state.sub >= panels.len() {
+                state.sub = 0;
+            }
+            let standing = v.manage.as_ref().and_then(|m| m.standing);
+            // header: crest, name, link, league
+            modkit::card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    widgets::crest(ui, files, world, sat, 52.0);
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        modkit::strong(ui, &world.club(sat).name, 18.0, theme::TEXT);
+                        let link = if owned {
+                            t.text("satellites-head-owned", Some(&args([("year", l.since.to_string())])))
+                        } else {
+                            t.text("satellites-head-partner", Some(&args([("year", l.until.to_string()), ("since", l.since.to_string())])))
+                        };
+                        ui.label(egui::RichText::new(link).font(theme::bold(12.0)).color(if owned { GREEN } else { GOLD }));
+                        let league = campaigns.get(&sat).map(|k| labels::league(t, &k.league)).unwrap_or_else(|| country_name(t, world.club(sat).country));
+                        let coach = world.club(sat).coach.map(|c| world.coach(c).name.clone()).unwrap_or_else(|| t.text("satellites-board-no-coach", None));
+                        hint(ui, &t.text("satellites-head-line", Some(&args([("league", league), ("place", place_text(t, standing)), ("coach", coach)]))));
+                    });
+                });
+                if v.suspended {
+                    ui.add_space(6.0);
+                    modkit::item(Some(RED), Some(Color32::from_rgb(0x3a, 0x1c, 0x24))).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(egui::RichText::new(t.text("satellites-suspended-banner", None)).font(theme::bold(12.0)).color(RED));
+                    });
+                }
             });
-            vec![
-                Cell::flagged(&x.name, x.country),
-                Cell::from(widgets::position_name(t, x.position)),
-                Cell::from(x.age),
-                Cell::from(x.strength),
-                Cell::from(brasfoot_systems::market::value(world, *p)),
-                Cell::from(st.unwrap_or_else(|| "-".to_owned())),
-                Cell::from(money(t, x.market_value as i64)),
-            ]
-        })
-        .collect();
-    if has {
-        let mut squad = world.club(me).squad.clone();
-        squad.sort_by(|&a, &b| world.player(a).position.cmp(&world.player(b).position).then(world.player(b).strength.cmp(&world.player(a).strength)));
-        for p in squad {
-            let x = world.player(p);
-            let situation = if brasfoot_systems::loans::loan_of(world, p).is_some() {
-                t.text("satellites-situation-loaned-in", None)
-            } else if x.age <= 23 {
-                t.text("satellites-situation-young", None)
-            } else {
-                t.text("satellites-situation-squad", None)
-            };
-            left_list.push(p);
-            left_rows.push(vec![
-                Cell::flagged(&x.name, x.country),
-                Cell::from(widgets::position_name(t, x.position)),
-                Cell::from(x.age),
-                Cell::from(x.strength),
-                Cell::from(brasfoot_systems::market::value(world, p)),
-                Cell::from(situation),
-                Cell::from(money(t, x.market_value as i64)),
-            ]);
-        }
-    }
-    let pro_rows: Vec<Vec<Cell>> = v
-        .pro_costs
-        .iter()
-        .map(|&(p, cost, loan, mine_loan)| {
-            let x = world.player(p);
-            let price = if loan {
-                t.text(if mine_loan { "satellites-cost-your-loanee" } else { "satellites-cost-loanee" }, None)
-            } else if owned {
-                t.text("satellites-cost-group", None)
-            } else {
-                t.text("satellites-cost-discount", Some(&args([("amount", money(t, cost))])))
-            };
-            vec![
-                Cell::flagged(&x.name, x.country),
-                Cell::from(widgets::position_name(t, x.position)),
-                Cell::from(x.age),
-                Cell::from(x.strength),
-                Cell::from(brasfoot_systems::market::value(world, p)),
-                Cell::from(money(t, x.market_value as i64)),
-                Cell::from(price),
-            ]
-        })
-        .collect();
-    let junior_rows: Vec<Vec<Cell>> = v
-        .junior_costs
-        .iter()
-        .map(|&(p, cost)| {
-            let x = world.player(p);
-            let report = academy::youth_report(world, &config, p);
-            let label = report.map(|r| {
-                t.text(
-                    match r.label {
-                        YouthLabel::Star => "youth-report-star",
-                        YouthLabel::Promise => "youth-report-promise",
-                        YouthLabel::Squad => "youth-report-squad",
-                        YouthLabel::Expendable => "youth-report-expendable",
-                    },
-                    None,
-                )
-            });
-            let price = if owned { t.text("satellites-cost-group", None) } else { t.text("satellites-cost-discount", Some(&args([("amount", money(t, cost))]))) };
-            vec![
-                Cell::flagged(&x.name, x.country),
-                Cell::from(widgets::position_name(t, x.position)),
-                Cell::from(x.age),
-                Cell::from(report.map_or(x.strength, |r| r.strength)),
-                Cell::from(report.map_or("-".to_owned(), |r| t.text("youth-report-range", Some(&args([("low", r.low), ("high", r.high)]))))),
-                Cell::from(label.unwrap_or_else(|| "-".to_owned())),
-                Cell::from(price),
-            ]
-        })
-        .collect();
-    let height = ui.available_height();
-    let mut table_button: Option<&'static str> = None;
-    ui.columns(2, |cols| {
-        let ui = &mut cols[0];
-        modkit::strong(ui, &t.text("satellites-left-title", Some(&args([("club", world.club(me).name.clone())]))), 13.0, GOLD);
-        let cols_left = modkit::columns(
-            t,
-            &[
-                ("satellites-column-parent-player", 185.0),
-                ("satellites-column-position", 50.0),
-                ("satellites-column-age", 32.0),
-                ("satellites-column-strength", 42.0),
-                ("satellites-column-pitch", 46.0),
-                ("satellites-column-situation", 110.0),
-                ("satellites-column-value", 75.0),
-            ],
-        );
-        modkit::select_table(ui, files, "satellites-left", &cols_left, &left_rows, &mut state.left, height - 70.0);
-        ui.horizontal_wrapped(|ui| {
-            if controls::button(ui, &t.text("satellites-button-lend", None), controls::Kind::Secondary, has && !suspended).clicked() {
-                table_button = Some("lend");
+            ui.add_space(8.0);
+            let names: Vec<String> = panels.iter().map(|k| t.text(k, None)).collect();
+            if let Some(i) = controls::tabs(ui, &names, state.sub) {
+                state.sub = i;
             }
-            if controls::button(ui, &t.text("satellites-button-recall", None), controls::Kind::Secondary, has).clicked() {
-                table_button = Some("recall");
-            }
-            if controls::button(ui, &t.text("satellites-button-send", None), controls::Kind::Secondary, owned && !suspended).clicked() {
-                table_button = Some("send");
-            }
-        });
-        let ui = &mut cols[1];
-        let half = (height - 60.0) / 2.0;
-        modkit::strong(ui, &t.text("satellites-pros-title", Some(&args([("club", sat_name.clone()), ("count", pro_rows.len().to_string())]))), 13.0, GOLD);
-        let cols_pro = modkit::columns(
-            t,
-            &[
-                ("satellites-column-satellite-pro", 175.0),
-                ("satellites-column-position", 48.0),
-                ("satellites-column-age", 32.0),
-                ("satellites-column-strength", 42.0),
-                ("satellites-column-pitch", 46.0),
-                ("satellites-column-value", 75.0),
-                ("satellites-column-cost-parent", 95.0),
-            ],
-        );
-        modkit::select_table(ui, files, "satellites-pros", &cols_pro, &pro_rows, &mut state.pros, half - 40.0);
-        if controls::button(ui, &t.text("satellites-button-sign", None), controls::Kind::Secondary, has && !suspended).clicked() {
-            table_button = Some("sign");
-        }
-        ui.add_space(4.0);
-        modkit::strong(ui, &t.text("satellites-juniors-title", Some(&args([("club", sat_name.clone()), ("count", junior_rows.len().to_string())]))), 13.0, GOLD);
-        let cols_jr = modkit::columns(
-            t,
-            &[
-                ("satellites-column-junior", 175.0),
-                ("satellites-column-position", 48.0),
-                ("satellites-column-age", 32.0),
-                ("satellites-column-current-strength", 65.0),
-                ("satellites-column-potential", 95.0),
-                ("satellites-column-rating", 110.0),
-                ("satellites-column-cost", 80.0),
-            ],
-        );
-        modkit::select_table(ui, files, "satellites-juniors", &cols_jr, &junior_rows, &mut state.juniors, half - 40.0);
-        ui.horizontal(|ui| {
-            if controls::button(ui, &t.text("satellites-button-pull-academy", None), controls::Kind::Secondary, has && !suspended).clicked() {
-                table_button = Some("pull-academy");
-            }
-            if controls::button(ui, &t.text("satellites-button-pull-pro", None), controls::Kind::Secondary, has && !suspended).clicked() {
-                table_button = Some("pull-pro");
+            ui.add_space(8.0);
+            let key = panels[state.sub];
+            match key {
+                "satellites-sub-overview" => overview(ui, world, t, me, sat, &l, &v, &mut tactic_changed, &mut policy_changed),
+                "satellites-sub-players" => players(ui, world, files, t, state, me, sat, &l, &v, &mut table_button),
+                "satellites-sub-academy" => academy_panel(ui, world, files, t, &config, state, sat, &l, &v, &mut table_button),
+                "satellites-sub-finances" => finances(ui, world, files, t, sat, &l, &v, &mut button),
+                _ => {
+                    if let Some(view) = &v.manage {
+                        manage_action = manage::panel(ui, key, world, files, t, sat, owned, view, &mut state.drafts);
+                    }
+                }
             }
         });
     });
+
     // the changes and the buttons
     let Some(sat) = sat else {
         if button == Some("satellites-button-new") {
@@ -746,6 +676,31 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
     if let Some(tc) = tactic_changed {
         career.systems.with(&mut career.world, &mut career.runtime, |m| m.set_satellite_tactic(sat, tc));
     }
+    if let Some(action) = manage_action {
+        let sacking = matches!(action, Manage::Sack);
+        let result = career.systems.with(&mut career.world, &mut career.runtime, |m| match action {
+            Manage::Rules(r) => {
+                m.set_satellite_rules(sat, r);
+                Ok(())
+            }
+            Manage::Goals(g) => m.set_satellite_goals(sat, g),
+            Manage::Board(cap, budget) => m.set_satellite_board(sat, cap, budget),
+            Manage::Hire(c) => m.hire_satellite_coach(sat, c),
+            Manage::Sack => Ok(()),
+            Manage::Rebrand { name, colour1, colour2, crest } => m.rebrand_satellite(sat, &name, &colour1, &colour2, crest),
+        });
+        match (sacking, result) {
+            (true, _) => {
+                let world = &career.world;
+                let coach = world.club(sat).coach.map(|c| world.coach(c).name.clone()).unwrap_or_default();
+                state.question = Some(modkit::confirm(t.text("satellites-sack-title", None), t.text("satellites-sack-text", Some(&args([("coach", coach), ("club", world.club(sat).name.clone())])))));
+                state.pending = Some(Pending::Sack(sat));
+            }
+            (_, Ok(())) => state.changed(),
+            (_, Err(e)) => state.question = Some(modkit::message(t.text("satellites-title-warning", None), manage::error_text(t, &e))),
+        }
+    }
+    let career = &mut s.career;
     let world = &career.world;
     let me_name = world.club(me).name.clone();
     let name = world.club(sat).name.clone();
@@ -788,12 +743,14 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
         _ => {}
     }
     let world = &s.career.world;
-    let pick_left = state.left.and_then(|i| left_list.get(i).copied());
+    let squad = parent_squad(world, me);
+    let pick_squad = state.left.and_then(|i| squad.get(i).copied());
+    let pick_loaned = state.loaned.and_then(|i| v.loaned.get(i).map(|x| x.0));
     let pick_pro = state.pros.and_then(|i| v.pro_costs.get(i).map(|x| x.0));
     let pick_junior = state.juniors.and_then(|i| v.junior_costs.get(i).map(|x| x.0));
     let info = |key: &str| modkit::message(t.text("satellites-title-warning", None), t.text(key, None));
     match table_button {
-        Some("lend") => match pick_left {
+        Some("lend") => match pick_squad {
             None => state.question = Some(info("satellites-pick-parent-player")),
             Some(p) => {
                 state.choice = Some(Choice {
@@ -804,7 +761,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
                 state.pending = Some(Pending::Lend(p, sat));
             }
         },
-        Some("recall") => match pick_left.or(pick_pro) {
+        Some("recall") => match pick_loaned {
             None => state.question = Some(info("satellites-pick-loanee")),
             Some(p) => {
                 let meets = s.career.systems.with(&mut s.career.world, &mut s.career.runtime, |m| m.meets_minutes(p));
@@ -818,7 +775,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
                 }
             }
         },
-        Some("send") => match pick_left {
+        Some("send") => match pick_squad {
             None => state.question = Some(info("satellites-pick-parent-player")),
             Some(p) => {
                 state.question = Some(modkit::confirm(t.text("satellites-send-title", None), t.text("satellites-send-text", Some(&args([("player", world.player(p).name.clone()), ("club", world.club(sat).name.clone())])))));
@@ -847,6 +804,417 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
         },
         _ => {}
     }
+}
+
+/// The parent's own players (not those on loan to it), by position and strength.
+fn parent_squad(world: &World, me: ClubId) -> Vec<PlayerId> {
+    let mut squad: Vec<PlayerId> = world.club(me).squad.iter().copied().filter(|&p| brasfoot_systems::loans::loan_of(world, p).is_none()).collect();
+    squad.sort_by(|&a, &b| world.player(a).position.cmp(&world.player(b).position).then(world.player(b).strength.cmp(&world.player(a).strength)));
+    squad
+}
+
+#[allow(clippy::too_many_arguments)]
+fn overview(ui: &mut egui::Ui, world: &World, t: &Translator, me: ClubId, sat: ClubId, l: &SatelliteLink, v: &View, tactic_changed: &mut Option<SatelliteTactic>, policy_changed: &mut Option<SatellitePolicy>) {
+    let standing = v.manage.as_ref().and_then(|m| m.standing);
+    let owned = l.owned;
+    // the figures
+    let mut tiles: Vec<(String, String, Color32)> = vec![(t.text("satellites-tile-place", None), place_text(t, standing), theme::TEXT)];
+    if owned {
+        tiles.push((t.text("satellites-tile-cash", None), money(t, v.fortune), if v.fortune < 0 { RED } else { theme::TEXT }));
+        tiles.push((t.text("satellites-tile-resale", None), money(t, v.resale), theme::TEXT));
+    } else {
+        tiles.push((t.text("satellites-tile-cash-estimate", None), format::approximate(t, v.estimate), theme::TEXT));
+        tiles.push((t.text("satellites-tile-fee", None), money(t, l.yearly_fee), theme::TEXT));
+    }
+    tiles.push((t.text("satellites-tile-loaned", None), v.loaned.len().to_string(), theme::TEXT));
+    if let (true, Some(m)) = (owned, &v.manage) {
+        let morale = m.management.morale;
+        tiles.push((t.text("satellites-tile-morale", None), format!("{morale}/100"), if morale > 50 { GREEN } else if morale < 50 { RED } else { theme::TEXT }));
+        let on = m.progress.iter().filter(|p| p.on_track).count();
+        tiles.push((t.text("satellites-tile-goals", None), t.text("satellites-tile-goals-value", Some(&args([("met", on.to_string()), ("total", m.progress.len().to_string())]))), if on == m.progress.len() { GREEN } else { GOLD }));
+    }
+    ui.columns(tiles.len(), |cols| {
+        for (ui, (label, value, color)) in cols.iter_mut().zip(&tiles) {
+            tile(ui, label, value, *color);
+        }
+    });
+    ui.add_space(10.0);
+    ui.columns(2, |cols| {
+        let ui = &mut cols[0];
+        modkit::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            section(ui, &t.text("satellites-strategy-title", None));
+            ui.label(egui::RichText::new(t.text("satellites-label-policy", None)).font(theme::regular(12.0)).color(theme::MUTED));
+            ui.add_enabled_ui(owned, |ui| {
+                egui::ComboBox::from_id_salt("satellites-policy").width(260.0).selected_text(t.text(policy_key(l.policy), None)).show_ui(ui, |ui| {
+                    for p in POLICIES {
+                        if ui.selectable_label(p == l.policy, t.text(policy_key(p), None)).clicked() {
+                            *policy_changed = Some(p);
+                        }
+                    }
+                });
+            });
+            hint(ui, &t.text(&format!("{}-description", policy_key(l.policy)), None));
+            if !owned {
+                hint(ui, &t.text("satellites-strategy-partner", None));
+                return;
+            }
+            ui.add_space(8.0);
+            let mut tactic = v.tactic;
+            // espelhar: the combos show the parent's tactic and are off
+            let parent_tactics = &world.club(me).tactics;
+            if tactic.mirror && parent_tactics.len() >= 4 {
+                tactic.style = parent_tactics[1].clamp(0, 2);
+                tactic.marking = parent_tactics[2].clamp(0, 2);
+                tactic.side = parent_tactics[3].clamp(0, 1);
+            }
+            let mut mirror = tactic.mirror;
+            if crate::screens::menu::check_row(ui, &mut mirror, &t.text("satellites-check-mirror", None), true) {
+                tactic.mirror = mirror;
+                *tactic_changed = Some(tactic);
+            }
+            egui::Grid::new("satellites-tactic-grid").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                for (label, keys, value, id) in [("satellites-label-style", &STYLES[..], tactic.style, 0), ("satellites-label-marking", &MARKINGS[..], tactic.marking, 1), ("satellites-label-focus", &SIDES[..], tactic.side, 2)] {
+                    ui.label(egui::RichText::new(t.text(label, None)).font(theme::regular(12.0)).color(theme::MUTED));
+                    ui.add_enabled_ui(!tactic.mirror, |ui| {
+                        egui::ComboBox::from_id_salt(("satellites-tactic", id)).width(180.0).selected_text(t.text(keys[value.clamp(0, keys.len() as i32 - 1) as usize], None)).show_ui(ui, |ui| {
+                            for (i, k) in keys.iter().enumerate() {
+                                if ui.selectable_label(i as i32 == value, t.text(k, None)).clicked() {
+                                    let mut changed = tactic;
+                                    match id {
+                                        0 => changed.style = i as i32,
+                                        1 => changed.marking = i as i32,
+                                        _ => changed.side = i as i32,
+                                    }
+                                    *tactic_changed = Some(changed);
+                                }
+                            }
+                        });
+                    });
+                    ui.end_row();
+                }
+            });
+        });
+        let ui = &mut cols[1];
+        modkit::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            match (&v.manage, owned) {
+                (Some(m), true) => {
+                    let year = world.game.start_year + m.management.goals_season - 1;
+                    section(ui, &t.text("satellites-goals-title", Some(&args([("year", year)]))));
+                    if m.progress.is_empty() {
+                        hint(ui, &t.text("satellites-overview-no-goals", None));
+                    }
+                    for p in &m.progress {
+                        ui.horizontal(|ui| {
+                            let (mark, color) = if p.on_track { ("●", GREEN) } else { ("●", RED) };
+                            ui.label(egui::RichText::new(mark).font(theme::regular(12.0)).color(color));
+                            ui.label(egui::RichText::new(manage::goal_text(t, &p.goal)).font(theme::regular(13.0)).color(theme::TEXT));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(egui::RichText::new(manage::progress_text(t, p, m.standing)).font(theme::regular(12.0)).color(color));
+                            });
+                        });
+                    }
+                }
+                _ => {
+                    section(ui, &t.text("satellites-contract-title", None));
+                    for line in [
+                        t.text("satellites-contract-until", Some(&args([("year", l.until.to_string()), ("since", l.since.to_string())]))),
+                        t.text("satellites-contract-fee", Some(&args([("fee", money(t, l.yearly_fee))]))),
+                        t.text("satellites-contract-terms", None),
+                        t.text("satellites-contract-buy", Some(&args([("price", money(t, v.buy_price))]))),
+                    ] {
+                        hint(ui, &line);
+                    }
+                }
+            }
+            let _ = sat;
+        });
+    });
+}
+
+fn minutes_text(t: &Translator, st: &sys::MinutesStatus) -> String {
+    t.text("satellites-minutes-short", Some(&args([("played", st.played.to_string()), ("total", st.total.to_string()), ("percent", st.percent.to_string())])))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn players(ui: &mut egui::Ui, world: &World, files: &GameFiles, t: &Translator, state: &mut SatellitesState, me: ClubId, sat: ClubId, l: &SatelliteLink, v: &View, table_button: &mut Option<&'static str>) {
+    let squad = parent_squad(world, me);
+    let names = [
+        t.text("satellites-players-loaned", Some(&args([("count", v.loaned.len().to_string())]))),
+        t.text("satellites-players-satellite", Some(&args([("count", v.pro_costs.len().to_string())]))),
+        t.text("satellites-players-parent", Some(&args([("count", squad.len().to_string())]))),
+    ];
+    if let Some(i) = controls::segmented(ui, &names, state.players_view) {
+        state.players_view = i;
+    }
+    ui.add_space(6.0);
+    let height = ui.available_height() - 52.0;
+    let disabled = v.suspended;
+    match state.players_view {
+        0 => {
+            hint(ui, &t.text("satellites-players-loaned-hint", None));
+            let rows: Vec<Vec<Cell>> = v
+                .loaned
+                .iter()
+                .map(|(p, status)| {
+                    let x = world.player(*p);
+                    let (role, minutes, alert) = match status {
+                        Some(st) => (t.text(role_key(st.role), None), minutes_text(t, st), st.below),
+                        None => ("-".to_owned(), "-".to_owned(), false),
+                    };
+                    let situation = if alert { Cell::colored(t.text("satellites-minutes-low", None), RED) } else { Cell::colored(t.text("satellites-minutes-ok", None), GREEN) };
+                    vec![
+                        Cell::flagged(&x.name, x.country),
+                        Cell::from(widgets::position_name(t, x.position)),
+                        Cell::from(x.age),
+                        Cell::from(x.strength),
+                        Cell::from(brasfoot_systems::market::value(world, *p)),
+                        Cell::from(role),
+                        Cell::from(minutes),
+                        situation,
+                        Cell::from(money(t, x.market_value as i64)),
+                    ]
+                })
+                .collect();
+            let cols = modkit::columns(
+                t,
+                &[
+                    ("satellites-column-player", 200.0),
+                    ("satellites-column-position", 70.0),
+                    ("satellites-column-age", 40.0),
+                    ("satellites-column-strength", 50.0),
+                    ("satellites-column-pitch", 50.0),
+                    ("satellites-column-role", 130.0),
+                    ("satellites-column-games", 120.0),
+                    ("satellites-column-minutes-status", 110.0),
+                    ("satellites-column-value", 110.0),
+                ],
+            );
+            modkit::select_table(ui, files, "satellites-loaned", &cols, &rows, &mut state.loaned, height);
+            ui.add_space(6.0);
+            if controls::button(ui, &t.text("satellites-button-recall", None), controls::Kind::Primary, state.loaned.is_some()).clicked() {
+                *table_button = Some("recall");
+            }
+        }
+        1 => {
+            hint(ui, &t.text(if l.owned { "satellites-players-satellite-hint-owned" } else { "satellites-players-satellite-hint-partner" }, None));
+            let rows: Vec<Vec<Cell>> = v
+                .pro_costs
+                .iter()
+                .map(|&(p, cost, loan, _)| {
+                    let x = world.player(p);
+                    let price = if loan {
+                        t.text("satellites-cost-loanee", None)
+                    } else if l.owned {
+                        t.text("satellites-cost-group", None)
+                    } else {
+                        t.text("satellites-cost-discount", Some(&args([("amount", money(t, cost))])))
+                    };
+                    vec![
+                        Cell::flagged(&x.name, x.country),
+                        Cell::from(widgets::position_name(t, x.position)),
+                        Cell::from(x.age),
+                        Cell::from(x.strength),
+                        Cell::from(brasfoot_systems::market::value(world, p)),
+                        Cell::from(money(t, x.market_value as i64)),
+                        Cell::from(price),
+                    ]
+                })
+                .collect();
+            let cols = modkit::columns(
+                t,
+                &[
+                    ("satellites-column-player", 220.0),
+                    ("satellites-column-position", 80.0),
+                    ("satellites-column-age", 40.0),
+                    ("satellites-column-strength", 50.0),
+                    ("satellites-column-pitch", 50.0),
+                    ("satellites-column-value", 120.0),
+                    ("satellites-column-cost-parent", 180.0),
+                ],
+            );
+            modkit::select_table(ui, files, "satellites-pros", &cols, &rows, &mut state.pros, height);
+            ui.add_space(6.0);
+            if controls::button(ui, &t.text("satellites-button-sign", None), controls::Kind::Primary, state.pros.is_some() && !disabled).clicked() {
+                *table_button = Some("sign");
+            }
+        }
+        _ => {
+            hint(ui, &t.text(if l.owned { "satellites-players-parent-hint-owned" } else { "satellites-players-parent-hint-partner" }, None));
+            let starters = &world.club(me).last_starters;
+            let rows: Vec<Vec<Cell>> = squad
+                .iter()
+                .map(|&p| {
+                    let x = world.player(p);
+                    let situation = if starters.contains(&p) {
+                        t.text("satellites-situation-starter", None)
+                    } else if x.age <= 23 {
+                        t.text("satellites-situation-young", None)
+                    } else {
+                        t.text("satellites-situation-squad", None)
+                    };
+                    vec![
+                        Cell::flagged(&x.name, x.country),
+                        Cell::from(widgets::position_name(t, x.position)),
+                        Cell::from(x.age),
+                        Cell::from(x.strength),
+                        Cell::from(brasfoot_systems::market::value(world, p)),
+                        Cell::from(situation),
+                        Cell::from(money(t, x.market_value as i64)),
+                    ]
+                })
+                .collect();
+            let cols = modkit::columns(
+                t,
+                &[
+                    ("satellites-column-player", 220.0),
+                    ("satellites-column-position", 80.0),
+                    ("satellites-column-age", 40.0),
+                    ("satellites-column-strength", 50.0),
+                    ("satellites-column-pitch", 50.0),
+                    ("satellites-column-situation", 130.0),
+                    ("satellites-column-value", 120.0),
+                ],
+            );
+            modkit::select_table(ui, files, "satellites-parent", &cols, &rows, &mut state.left, height);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if controls::button(ui, &t.text("satellites-button-lend", None), controls::Kind::Primary, state.left.is_some() && !disabled).clicked() {
+                    *table_button = Some("lend");
+                }
+                if l.owned && controls::button(ui, &t.text("satellites-button-send", None), controls::Kind::Secondary, state.left.is_some() && !disabled).clicked() {
+                    *table_button = Some("send");
+                }
+            });
+        }
+    }
+    let _ = sat;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn academy_panel(
+    ui: &mut egui::Ui,
+    world: &World,
+    files: &GameFiles,
+    t: &Translator,
+    config: &brasfoot_systems::config::ModConfig,
+    state: &mut SatellitesState,
+    sat: ClubId,
+    l: &SatelliteLink,
+    v: &View,
+    table_button: &mut Option<&'static str>,
+) {
+    hint(ui, &t.text("satellites-academy-hint", Some(&args([("club", world.club(sat).name.clone())]))));
+    let rows: Vec<Vec<Cell>> = v
+        .junior_costs
+        .iter()
+        .map(|&(p, cost)| {
+            let x = world.player(p);
+            let report = academy::youth_report(world, config, p);
+            let label = report.map(|r| {
+                t.text(
+                    match r.label {
+                        YouthLabel::Star => "youth-report-star",
+                        YouthLabel::Promise => "youth-report-promise",
+                        YouthLabel::Squad => "youth-report-squad",
+                        YouthLabel::Expendable => "youth-report-expendable",
+                    },
+                    None,
+                )
+            });
+            let price = if l.owned { t.text("satellites-cost-group", None) } else { t.text("satellites-cost-discount", Some(&args([("amount", money(t, cost))]))) };
+            vec![
+                Cell::flagged(&x.name, x.country),
+                Cell::from(widgets::position_name(t, x.position)),
+                Cell::from(x.age),
+                Cell::from(report.map_or(x.strength, |r| r.strength)),
+                Cell::from(report.map_or("-".to_owned(), |r| t.text("youth-report-range", Some(&args([("low", r.low), ("high", r.high)]))))),
+                Cell::from(label.unwrap_or_else(|| "-".to_owned())),
+                Cell::from(price),
+            ]
+        })
+        .collect();
+    let cols = modkit::columns(
+        t,
+        &[
+            ("satellites-column-junior", 220.0),
+            ("satellites-column-position", 80.0),
+            ("satellites-column-age", 40.0),
+            ("satellites-column-current-strength", 90.0),
+            ("satellites-column-potential", 120.0),
+            ("satellites-column-rating", 150.0),
+            ("satellites-column-cost", 160.0),
+        ],
+    );
+    let height = ui.available_height() - 52.0;
+    modkit::select_table(ui, files, "satellites-juniors", &cols, &rows, &mut state.juniors, height);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let on = state.juniors.is_some() && !v.suspended;
+        if controls::button(ui, &t.text("satellites-button-pull-academy", None), controls::Kind::Primary, on).clicked() {
+            *table_button = Some("pull-academy");
+        }
+        if controls::button(ui, &t.text("satellites-button-pull-pro", None), controls::Kind::Secondary, on).clicked() {
+            *table_button = Some("pull-pro");
+        }
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finances(ui: &mut egui::Ui, world: &World, files: &GameFiles, t: &Translator, sat: ClubId, l: &SatelliteLink, v: &View, button: &mut Option<&'static str>) {
+    let (spent, received) = v.report.as_ref().map_or((0, 0), |r| (r.spent, r.received));
+    let result = v.report.as_ref().map_or(0, |r| r.result());
+    let mut tiles: Vec<(String, String, Color32)> = Vec::new();
+    if l.owned {
+        tiles.push((t.text("satellites-tile-cash", None), money(t, v.fortune), if v.fortune < 0 { RED } else { theme::TEXT }));
+        tiles.push((t.text("satellites-tile-resale", None), money(t, v.resale), theme::TEXT));
+    } else {
+        tiles.push((t.text("satellites-tile-cash-estimate", None), format::approximate(t, v.estimate), theme::TEXT));
+        tiles.push((t.text("satellites-tile-buy-price", None), money(t, v.buy_price), theme::TEXT));
+    }
+    tiles.push((t.text("satellites-tile-spent", None), money(t, spent), theme::TEXT));
+    tiles.push((t.text("satellites-tile-received", None), money(t, received), theme::TEXT));
+    tiles.push((t.text("satellites-tile-result", None), money(t, result), if result >= 0 { GREEN } else { RED }));
+    ui.columns(tiles.len(), |cols| {
+        for (ui, (label, value, color)) in cols.iter_mut().zip(&tiles) {
+            tile(ui, label, value, *color);
+        }
+    });
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        let buttons: &[(&'static str, bool)] = if l.owned {
+            &[("satellites-button-assets", true), ("satellites-button-inject", true), ("satellites-button-withdraw", true), ("satellites-button-sell", true)]
+        } else {
+            &[("satellites-button-buy", true), ("satellites-button-renew", true), ("satellites-button-end", true)]
+        };
+        for &(key, _) in buttons {
+            if controls::button(ui, &t.text(key, None), controls::Kind::Secondary, true).clicked() {
+                *button = Some(key);
+            }
+        }
+    });
+    hint(ui, &t.text(if l.owned { "satellites-finances-hint-owned" } else { "satellites-finances-hint-partner" }, None));
+    ui.add_space(8.0);
+    section(ui, &t.text("satellites-movements-title", None));
+    let name = world.club(sat).name.clone();
+    let rows: Vec<Vec<Cell>> = world
+        .mods
+        .satellites
+        .as_ref()
+        .map(|x| {
+            x.history
+                .iter()
+                .rev()
+                .filter(|n| n.satellite.as_deref() == Some(name.as_str()))
+                .map(|n| vec![Cell::from(n.year), Cell::from(t.text(labels::satellite_event_key(&n.event), None)), Cell::from(event_detail(t, &n.event))])
+                .collect()
+        })
+        .unwrap_or_default();
+    let cols = modkit::columns(t, &[("satellites-column-year", 60.0), ("satellites-column-operation", 170.0), ("satellites-column-details", 600.0)]);
+    let mut none = None;
+    let height = ui.available_height();
+    modkit::select_table(ui, files, "satellites-movements", &cols, &rows, &mut none, height);
 }
 
 // Tab 2: the search
@@ -1181,6 +1549,12 @@ fn event_detail(t: &Translator, e: &SatelliteEvent) -> String {
         SatelliteEvent::AiCession { player } => t.text("satellites-detail-ai-cession", Some(&args([("player", player.clone())]))),
         SatelliteEvent::PlayerSale { player, strength, buyer, price } => {
             t.text("satellites-detail-player-sale", Some(&args([("player", player.clone()), ("strength", strength.to_string()), ("buyer", buyer.clone()), ("price", m(*price))])))
+        }
+        SatelliteEvent::Rebrand { from } => t.text("satellites-detail-rebrand", Some(&args([("from", from.clone())]))),
+        SatelliteEvent::CoachHired { coach } => t.text("satellites-detail-coach-hired", Some(&args([("coach", coach.clone())]))),
+        SatelliteEvent::CoachSacked { coach } => t.text("satellites-detail-coach-sacked", Some(&args([("coach", coach.clone())]))),
+        SatelliteEvent::GoalsReview { met, total, bonus } => {
+            t.text("satellites-detail-goals-review", Some(&args([("met", met.to_string()), ("total", total.to_string()), ("bonus", m(*bonus))])))
         }
     }
 }

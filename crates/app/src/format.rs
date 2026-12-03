@@ -70,6 +70,23 @@ pub fn date(t: &Translator, clock: &Clock, millis: i64) -> String {
     t.text("date-short", Some(&args([("day", format!("{:02}", f.day)), ("month", format!("{:02}", f.month + 1)), ("year", f.year.to_string())])))
 }
 
+/// Not in the game: a match's kick-off slot (`crate::kickoff`), "Dom 16:00".
+pub fn kickoff(t: &Translator, clock: &Clock, real_date: i64, k: crate::kickoff::Kickoff) -> String {
+    let weekday = t.text(&format!("weekday-short-{}", clock.fields(k.date(real_date)).weekday), None);
+    t.text("kickoff-slot", Some(&args([("weekday", weekday), ("time", kickoff_time(t, k))])))
+}
+
+/// The slot with its date, "Dom 27/03/2022 16:00".
+pub fn kickoff_with_date(t: &Translator, clock: &Clock, real_date: i64, k: crate::kickoff::Kickoff) -> String {
+    let at = k.date(real_date);
+    let weekday = t.text(&format!("weekday-short-{}", clock.fields(at).weekday), None);
+    t.text("kickoff-slot-dated", Some(&args([("weekday", weekday), ("date", date(t, clock, at)), ("time", kickoff_time(t, k))])))
+}
+
+fn kickoff_time(t: &Translator, k: crate::kickoff::Kickoff) -> String {
+    t.text("kickoff-time", Some(&args([("hour", format!("{:02}", k.minutes / 60)), ("minute", format!("{:02}", k.minutes % 60))])))
+}
+
 /// `DateFormat.getDateInstance()` in pt-BR: "23 de set. de 2022".
 pub fn date_medium(t: &Translator, clock: &Clock, millis: i64) -> String {
     let f = clock.fields(millis);

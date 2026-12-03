@@ -2,6 +2,7 @@
 // Golden Boy, team of the year, coach of the year) and the Hall of Fame. The patched season-end
 // screen a.cR hands the season over when it opens, right after f.al().
 
+pub mod club_coefficient;
 pub mod clubs;
 pub mod coaches;
 pub mod hall_of_fame;

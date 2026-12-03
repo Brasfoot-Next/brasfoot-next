@@ -251,7 +251,7 @@ impl Mod<'_> {
         self.sys.treated_injuries.clear();
         if self.world.mods.assets.as_ref().is_none_or(|a| a.clubs.is_empty()) {
             let season = self.world.season();
-            self.world.mods.assets = Some(AssetsState { clubs: Vec::new(), last_season: season });
+            self.world.mods.assets = Some(AssetsState { clubs: Vec::new(), last_season: season, index: Default::default() });
             self.start_assets();
         }
     }
@@ -266,7 +266,8 @@ impl Mod<'_> {
         let id = self.world.club(club).id;
         let name = self.world.club(club).stadium.map(|s| self.world.stadium(s).name.clone());
         let state = self.assets();
-        let i = match state.clubs.iter().position(|c| c.id == id) {
+        let found = state.index.find(state.clubs.len(), id, |i| state.clubs[i].id);
+        let i = match found {
             Some(i) => i,
             None => {
                 state.clubs.push(ClubAssets { id, stadium_base_name: name.unwrap_or_default(), ..Default::default() });

@@ -18,10 +18,10 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
             let world = &s.career.world;
             ui.spacing_mut().item_spacing.y = 0.0;
             let header = [
-                (t.text("calendar-column-date", None), 90.0),
+                (t.text("calendar-column-date", None), 150.0),
                 (t.text("calendar-column-competition", None), 230.0),
                 (t.text("calendar-column-venue", None), 60.0),
-                (t.text("calendar-column-opponent", None), 290.0),
+                (t.text("calendar-column-opponent", None), 230.0),
                 (t.text("calendar-column-score", None), 60.0),
             ];
             let (rect, _) = ui.allocate_exact_size(egui::vec2(736.0, 26.0), egui::Sense::hover());
@@ -31,6 +31,7 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
                 ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, text, theme::bold(12.0), theme::TEXT);
                 x += w;
             }
+            let kickoffs = crate::kickoff::Kickoffs::new(world);
             egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
                 for (i, m) in view::club_matches(world, s.club).into_iter().enumerate() {
                     let g = world.game_match(m);
@@ -42,7 +43,13 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
                     let mut x = rect.left() + 6.0;
                     let y = rect.center().y;
                     let date = world.game.days.get(g.day as usize).map(|d| d.date).unwrap_or(0);
-                    ui.painter().text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, format::date(t, &s.career.runtime.clock, date), theme::regular(12.0), theme::TEXT);
+                    // not in the game: the date with its weekday and kick-off time
+                    let clock = &s.career.runtime.clock;
+                    let when = match kickoffs.of(world, clock, m) {
+                        Some(k) => format::kickoff_with_date(t, clock, date, k),
+                        None => format::date(t, clock, date),
+                    };
+                    ui.painter().text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, when, theme::regular(12.0), theme::TEXT);
                     x += header[0].1;
                     if let Some(c) = g.competition {
                         ui.painter().text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, widgets::competition_name(t, world, c), theme::regular(12.0), theme::TEXT);
@@ -51,9 +58,7 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
                     ui.painter().text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, t.text(if home { "calendar-home" } else { "calendar-away" }, None), theme::regular(12.0), theme::MUTED);
                     x += header[2].1;
                     if let Some(r) = if home { g.away } else { g.home } {
-                        if let Some(uri) = files.crest(ui.ctx(), &world.club(r).file_ref) {
-                            egui::Image::new(uri).paint_at(ui, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 3.0), egui::vec2(20.0, 20.0)));
-                        }
+                        widgets::paint_club_badge(ui, files, world, r, egui::Rect::from_min_size(egui::pos2(x, rect.top() + 3.0), egui::vec2(20.0, 20.0)));
                         let name = widgets::fit_text(ui.painter(), &world.club(r).name, theme::bold(12.0), rect.right() - x - 28.0);
                         ui.painter().text(egui::pos2(x + 24.0, y), egui::Align2::LEFT_CENTER, name, theme::bold(12.0), theme::TEXT);
                     }

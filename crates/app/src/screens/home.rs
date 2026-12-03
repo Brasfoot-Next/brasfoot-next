@@ -5,12 +5,11 @@
 
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::PlayerId;
-use brasfoot_model::player::attribute;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
-use crate::screens::{contract, player_actions};
+use crate::screens::{contract, player_actions, player_table};
 use crate::screens::widgets::{self, crest};
 use crate::{format, glyphs, motion, theme, view};
 
@@ -37,7 +36,7 @@ pub fn show(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &Gam
             ui.vertical(|ui| {
                 ui.add_space(6.0);
                 egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(8).show(ui, |ui| {
-                    ui.set_width(ui.available_width() - 2.0);
+                    ui.set_width((ui.available_width() - 2.0).max(0.0));
                     ui.set_height(height - 16.0);
                     ui.vertical(|ui| {
                         egui::ScrollArea::horizontal().id_salt("squad-scroll").show(ui, |ui| squad_table(s, ui, t, files));
@@ -58,74 +57,6 @@ fn listed_squad(world: &brasfoot_model::world::World, club: brasfoot_model::ids:
         x.position.cmp(&y.position).then(x.style.cmp(&y.style)).then(y.strength.cmp(&x.strength)).then(y.star.cmp(&x.star))
     });
     squad
-}
-
-/// The squad as listed, sorted by a column when one is chosen (stable: equal rows keep the
-/// listing's order).
-fn sorted_squad(world: &brasfoot_model::world::World, club: brasfoot_model::ids::ClubId, sort: Option<(&'static str, bool)>, season: i32) -> Vec<PlayerId> {
-    let mut squad = listed_squad(world, club);
-    if let Some((key, descending)) = sort {
-        squad.sort_by(|&a, &b| {
-            let order = sort_value(world, a, key, season).compare(&sort_value(world, b, key, season));
-            if descending { order.reverse() } else { order }
-        });
-    }
-    squad
-}
-
-/// A cell's value for sorting the squad table.
-enum SortValue {
-    Number(f64),
-    Text(String),
-}
-
-impl SortValue {
-    fn compare(&self, other: &SortValue) -> std::cmp::Ordering {
-        match (self, other) {
-            (SortValue::Number(a), SortValue::Number(b)) => a.total_cmp(b),
-            (SortValue::Text(a), SortValue::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
-            (SortValue::Number(_), SortValue::Text(_)) => std::cmp::Ordering::Less,
-            (SortValue::Text(_), SortValue::Number(_)) => std::cmp::Ordering::Greater,
-        }
-    }
-}
-
-/// What the squad table sorts a column by: the number behind the cell, not its text.
-fn sort_value(world: &brasfoot_model::world::World, p: PlayerId, key: &str, season: i32) -> SortValue {
-    let x = world.player(p);
-    let number = |v: f64| SortValue::Number(v);
-    let (assists, goals, _) = x.season_totals(season);
-    match key {
-        "squad-column-position" => number(x.position as f64),
-        "squad-column-name" => SortValue::Text(x.name.clone()),
-        "squad-column-side" => number(x.side as f64),
-        "squad-column-goalkeeping" => number(x.attributes[attribute::GOALKEEPING] as f64),
-        "squad-column-defending" => number(x.attributes[attribute::DEFENDING] as f64),
-        "squad-column-playmaking" => number(x.attributes[attribute::PLAYMAKING] as f64),
-        "squad-column-finishing" => number(x.attributes[attribute::FINISHING] as f64),
-        "squad-column-speed" => number(x.attributes[attribute::SPEED] as f64),
-        "squad-column-technique" => number(x.attributes[attribute::TECHNIQUE] as f64),
-        "squad-column-passing" => number(x.attributes[attribute::PASSING] as f64),
-        "squad-column-strength" => number(x.strength as f64),
-        "squad-column-energy" => number(x.fitness as f64),
-        "squad-column-salary" => number(x.salary as f64),
-        "squad-column-value" | "squad-column-transfer" => number(x.market_value as f64),
-        "squad-column-goals" => number(goals as f64),
-        "squad-column-traits" => number((x.trait1 * 100 + x.trait2) as f64),
-        "squad-column-age" => number(x.age as f64),
-        "squad-column-career-goals" => number(x.career_goals as f64),
-        "squad-column-assists" => number(assists as f64),
-        // players without a rating last
-        "squad-column-average" => number(x.season_average_rating().unwrap_or(-1.0)),
-        "squad-column-rating" => number(brasfoot_engine::tactics::best_value(world, p) as f64),
-        _ => number(0.0),
-    }
-}
-
-/// The first click on a column sorts the biggest first, but for the names, positions, sides,
-/// traits and ages.
-fn default_descending(key: &str) -> bool {
-    !matches!(key, "squad-column-name" | "squad-column-position" | "squad-column-side" | "squad-column-traits" | "squad-column-age")
 }
 
 fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, text: Color32, back: Color32) {
@@ -265,7 +196,7 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     let rival = if home { g.away } else { g.home };
     ui.horizontal(|ui| {
         if let Some(r) = rival {
-            if files.crest(ui.ctx(), &world.club(r).file_ref).is_some() {
+            if files.crest(ui.ctx(), &world.club(r).file_ref).is_some() || widgets::designed_crest(world, r).is_some() {
                 crest(ui, files, world, r, 50.0);
             }
             ui.vertical(|ui| {
@@ -275,6 +206,11 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
                 };
                 ui.label(egui::RichText::new(name).font(theme::regular(13.0)).color(text));
                 ui.label(egui::RichText::new(widgets::match_round_text(t, world, m)).font(theme::regular(12.0)).color(text));
+                // not in the game: the match's kick-off slot
+                let clock = &s.career.runtime.clock;
+                if let (Some(k), Some(day)) = (crate::kickoff::Kickoffs::new(world).of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
+                    ui.label(egui::RichText::new(format::kickoff_with_date(t, clock, day.date, k)).font(theme::regular(11.0)).color(theme::MUTED));
+                }
             });
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -416,193 +352,64 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
 }
 
 fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
-    let skills = s.career.world.game.individual_skills;
-    let mut columns: Vec<(&'static str, f32)> = vec![("", 20.0), ("squad-column-position", 20.0), ("", 20.0), ("squad-column-name", 160.0), ("squad-column-side", 20.0)];
-    if skills {
-        for key in ["squad-column-goalkeeping", "squad-column-defending", "squad-column-playmaking", "squad-column-finishing", "squad-column-speed", "squad-column-technique", "squad-column-passing"] {
-            columns.push((key, 34.0));
-        }
-    } else {
-        columns.push(("squad-column-strength", 26.0));
-    }
-    let value_key = if skills { "squad-column-value" } else { "squad-column-transfer" };
-    columns.extend([
-        ("squad-column-energy", 74.0),
-        ("squad-column-salary", 64.0),
-        (value_key, 64.0),
-        ("squad-column-goals", 34.0),
-        ("squad-column-traits", 58.0),
-        ("squad-column-age", 34.0),
-        ("squad-column-career-goals", 34.0),
-        ("squad-column-assists", 34.0),
-        ("squad-column-average", 34.0),
-        ("squad-column-rating", 52.0),
-    ]);
+    use player_table::{Cell, Column, Row, RowContext, Sort, Standard};
+    const LIST: [Standard; 15] = [
+        Standard::Position,
+        Standard::Marker,
+        Standard::Name,
+        Standard::Side,
+        Standard::Skills,
+        Standard::Energy,
+        Standard::Salary,
+        Standard::Value,
+        Standard::Goals,
+        Standard::Traits,
+        Standard::Age,
+        Standard::CareerGoals,
+        Standard::Assists,
+        Standard::Average,
+        Standard::Rating,
+    ];
+    let list = &LIST;
     let world = &s.career.world;
-    let season = world.season();
-    let mut squad = sorted_squad(world, s.club, s.squad_sort, season);
-    let today = world.today_millis();
-    // drawn straight with the painter: one sensed rect per row, so hover and clicks are known
-    // before the row is painted, and no child layout per cell
-    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-    let ctx = ui.ctx().clone();
-    let fixed: f32 = columns.iter().filter(|(k, _)| *k != "squad-column-name").map(|(_, w)| w).sum();
-    let name_width = (ui.available_width() - fixed - 2.0).max(140.0);
-    let widths: Vec<f32> = columns.iter().map(|(k, w)| if *k == "squad-column-name" { name_width } else { *w }).collect();
-    let total: f32 = widths.iter().sum();
-    let small = theme::regular(11.0);
-    let (header, _) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::hover());
-    ui.painter().rect_filled(header, 0.0, theme::PANEL);
-    ui.painter().line_segment([header.left_bottom(), header.right_bottom()], Stroke::new(1.0, theme::GRID));
-    let mut x = header.left();
-    let mut sort = s.squad_sort;
-    for ((key, _), w) in columns.iter().zip(&widths) {
-        let cell = egui::Rect::from_min_size(egui::pos2(x, header.top()), egui::vec2(*w, header.height()));
-        x += w;
-        ui.painter().line_segment([cell.right_top(), cell.right_bottom()], Stroke::new(1.0, theme::GRID));
-        if key.is_empty() {
-            continue;
-        }
-        // the sorter: a click sorts by the column, another one turns the order round
-        let response = ui.interact(cell, egui::Id::unique(("squad-sort", *key)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        if response.hovered() {
-            ui.painter().rect_filled(cell.shrink(1.0), 0.0, theme::HOVER);
-        }
-        if response.clicked() {
-            sort = match sort {
-                Some((k, descending)) if k == *key => Some((k, !descending)),
-                _ => Some((*key, default_descending(key))),
-            };
-        }
-        let label = t.text(key, None);
-        ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, &label, small.clone(), theme::TEXT);
-        if let Some((k, descending)) = sort
-            && k == *key
-        {
-            let width = ui.painter().layout_no_wrap(label, small.clone(), theme::TEXT).size().x;
-            let c = egui::pos2((cell.center().x + width / 2.0 + 6.0).min(cell.right() - 4.0), cell.center().y);
-            let (tip, base) = if descending { (3.0, -3.0) } else { (-3.0, 3.0) };
-            let arrow = vec![c + egui::vec2(-3.0, base), c + egui::vec2(3.0, base), c + egui::vec2(0.0, tip)];
-            ui.painter().add(egui::Shape::convex_polygon(arrow, theme::ACCENT, Stroke::NONE));
-        }
-    }
-    if sort != s.squad_sort {
-        s.squad_sort = sort;
-        squad = sorted_squad(&s.career.world, s.club, sort, season);
-    }
-    let world = &s.career.world;
-    let mut current = s.selected_player.or_else(|| squad.first().copied());
-    let mut clicked = None;
-    let mut opened = None;
-    let mut action = None;
+    // the first column is blank, as in the game
+    let mut columns = vec![Column::new("", 20.0)];
+    columns.extend(player_table::standard_columns(world, list));
+    let context = RowContext {
+        today: world.today_millis(),
+        next_competition: view::next_match(world, s.club).and_then(|m| world.game_match(m).competition).filter(|&c| world.competition(c).kind != 0),
+    };
+    let rows: Vec<Row> = listed_squad(world, s.club)
+        .into_iter()
+        .map(|p| {
+            let mut cells = vec![(Cell::Empty, Sort::Number(0.0))];
+            cells.extend(player_table::standard_cells(world, t, p, &context, list));
+            Row { player: p, cells }
+        })
+        .collect();
     let human_squad = s.career.human_club() == Some(s.club);
-    let next_comp = view::next_match(world, s.club).and_then(|m| world.game_match(m).competition).filter(|&c| world.competition(c).kind != 0);
-    egui::ScrollArea::vertical().id_salt("squad-rows").auto_shrink([false, false]).show(ui, |ui| {
-        for (i, &p) in squad.iter().enumerate() {
-            let (rect, response) = ui.allocate_exact_size(egui::vec2(total, 20.0), egui::Sense::click());
-            if response.clicked() {
-                clicked = Some(p);
-                current = Some(p);
-            }
-            if response.double_clicked() {
-                opened = Some(p);
-            }
-            // eg.HB: the right button picks the row and shows the player's menu
-            if response.secondary_clicked() {
-                clicked = Some(p);
-                current = Some(p);
-            }
-            if human_squad {
-                response.context_menu(|ui| {
-                    if let Some(a) = player_actions::context_menu(ui, t, world, p) {
-                        action = Some((p, a));
-                    }
-                });
-            }
-            if response.hovered() {
-                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            // the row as a selectable item for screen readers (and the tests)
-            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, current == Some(p), &world.player(p).name));
-            if !ui.is_rect_visible(rect) {
-                continue;
-            }
-            let x = world.player(p);
-            let base = if i % 2 == 0 { theme::PANEL } else { theme::ROW_ALT };
-            let hover = motion::toward(&ctx, response.id, response.hovered(), motion::HOVER);
-            let select = motion::toward(&ctx, response.id.with("selected"), current == Some(p), motion::SELECT);
-            let painter = ui.painter();
-            painter.rect_filled(rect, 0.0, motion::mix(motion::mix(base, theme::HOVER, hover), theme::SELECTION, select));
-            // the selected row's accent mark grows from the middle of the left edge
-            if select > 0.0 {
-                let mark = egui::Rect::from_center_size(egui::pos2(rect.left() + 1.5, rect.center().y), egui::vec2(3.0, rect.height() * select));
-                painter.rect_filled(mark, 0.0, theme::ACCENT);
-            }
-            let (assists, goals, _) = x.season_totals(season);
-            let mut cells: Vec<(String, Color32, bool)> = vec![(String::new(), theme::TEXT, false), (widgets::position_short(t, x.position), theme::TEXT, false), (String::new(), theme::TEXT, false)];
-            let name_color = if x.listed_for_sale { theme::TEXT_BLUE } else { theme::TEXT };
-            cells.push((x.name.clone(), name_color, x.listed_for_sale || x.on_loan));
-            cells.push((widgets::side_short(t, x.side), theme::TEXT, false));
-            if skills {
-                for a in [attribute::GOALKEEPING, attribute::DEFENDING, attribute::PLAYMAKING, attribute::FINISHING, attribute::SPEED, attribute::TECHNIQUE, attribute::PASSING] {
-                    cells.push((x.attributes[a].to_string(), theme::TEXT, false));
-                }
-            } else {
-                cells.push((x.strength.to_string(), theme::TEXT, false));
-            }
-            cells.push((String::new(), theme::TEXT, false));
-            cells.push((format::compact_money(t, x.salary as i64), theme::TEXT, false));
-            cells.push((format::compact_money(t, x.market_value as i64), if x.listed_for_sale { theme::TEXT_GREEN } else { theme::TEXT }, false));
-            cells.push((goals.to_string(), theme::TEXT, false));
-            cells.push((format!("{}/{}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2)), theme::TEXT, false));
-            cells.push((x.age.to_string(), if x.age > 32 { theme::TEXT_RED } else { theme::TEXT_BLUE }, false));
-            cells.push((x.career_goals.to_string(), theme::TEXT, false));
-            cells.push((assists.to_string(), theme::TEXT, false));
-            match x.season_average_rating() {
-                Some(r) => cells.push((format::rating(t, r), widgets::rating_color(r), false)),
-                None => cells.push(("--".into(), theme::TEXT, false)),
-            }
-            let v = brasfoot_engine::tactics::best_value(world, p);
-            cells.push((v.to_string(), theme::rating_color(v), true));
-            let mut left = rect.left();
-            for (((key, _), w), (text, color, bold)) in columns.iter().zip(&widths).zip(cells) {
-                let cell = egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(*w, rect.height()));
-                left += w;
-                let font = if bold { theme::bold(11.0) } else { small.clone() };
-                match *key {
-                    "squad-column-name" => {
-                        let mut tx = cell.left() + 4.0;
-                        if x.star || x.world_class {
-                            widgets::paint_star(ui, files, egui::Rect::from_min_size(egui::pos2(tx, cell.center().y - 8.0), egui::vec2(16.0, 16.0)), x.star, x.world_class);
-                            tx += 17.0;
-                        }
-                        let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
-                        painter.text(egui::pos2(tx, cell.center().y), egui::Align2::LEFT_CENTER, text, font, color);
-                    }
-                    "squad-column-energy" => widgets::paint_energy_bar(ui.painter(), cell, x.fitness),
-                    "" if cell.left() > rect.left() + 30.0 => {
-                        if x.is_injured(today) {
-                            if let Some(icon) = files.jar_image(&ctx, "aicons/icontusao.png") {
-                                egui::Image::new(icon).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
-                            }
-                        } else if next_comp.is_some() && x.competition_stats.iter().find(|h| h.competition_id == next_comp).is_some_and(|h| h.is_suspended()) {
-                            let card = egui::Rect::from_center_size(cell.center(), egui::vec2(9.0, 13.0));
-                            ui.painter().rect_filled(card, 1.5, theme::BAD);
-                            ui.painter().rect_stroke(card, 1.5, egui::Stroke::new(0.8, egui::Color32::from_white_alpha(180)), egui::StrokeKind::Inside);
-                        }
-                    }
-                    _ => {
-                        ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, text, font, color);
-                    }
-                }
-            }
+    let mut action = None;
+    let mut menu = |ui: &mut egui::Ui, p: PlayerId| {
+        if let Some(a) = player_actions::context_menu(ui, t, world, p) {
+            action = Some((p, a));
         }
-    });
-    if let Some(p) = clicked {
-        s.selected_player = Some(p);
-        ctx.request_repaint();
+    };
+    let mut sort = s.squad_sort;
+    let out = player_table::Table {
+        id: "squad",
+        columns: &columns,
+        sort: &mut sort,
+        current: s.selected_player,
+        selection: None,
+        context_menu: if human_squad { Some(&mut menu) } else { None },
     }
-    if let Some(p) = opened {
+    .show(ui, t, files, rows);
+    s.squad_sort = sort;
+    if let Some(p) = out.clicked {
+        s.selected_player = Some(p);
+        ui.ctx().request_repaint();
+    }
+    if let Some(p) = out.opened {
         s.open_player = Some(p);
     }
     if let Some((p, a)) = action {

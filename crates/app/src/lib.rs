@@ -4,6 +4,7 @@ pub mod career;
 pub mod format;
 pub mod game_files;
 pub mod glyphs;
+pub mod kickoff;
 pub mod motion;
 pub mod patches;
 pub mod screens;
@@ -97,8 +98,10 @@ impl App {
                     Ok("assists") => screen.leaders = Some(screens::leaders::LeadersState::new(&screen.career.world, screens::leaders::Board::Assists, screen.club)),
                     Ok("messages") => screen.messages_open = true,
                     Ok("teams") => screen.teams_open = true,
-                    Ok("youth") => {
-                        screen.youth_state = Some(screens::youth::YouthState::new(screen.club));
+                    Ok(tab) if tab.starts_with("youth") => {
+                        let mut state = screens::youth::YouthState::new(screen.club);
+                        state.tab = tab.strip_prefix("youth-").and_then(|n| n.parse().ok()).unwrap_or(0);
+                        screen.youth_state = Some(state);
                         screen.youth_open = true;
                     }
                     Ok("newspaper") => {
@@ -117,7 +120,10 @@ impl App {
                     }
                     Ok(tab) if tab.starts_with("satellites-") => {
                         let mut state = screens::satellites::SatellitesState::new(&mut screen);
-                        state.select(tab["satellites-".len()..].parse().unwrap_or(0));
+                        // satellites-<tab>[-<panel>]
+                        let mut parts = tab["satellites-".len()..].split('-').map(|x| x.parse().unwrap_or(0));
+                        state.select(parts.next().unwrap_or(0));
+                        state.select_panel(parts.next().unwrap_or(0));
                         screen.satellites = Some(state);
                     }
                     Ok("classic-stadium") => {

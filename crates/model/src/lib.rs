@@ -8,6 +8,7 @@ pub mod canonical;
 pub mod clock;
 mod canonical_generated;
 pub mod countries;
+pub mod id_index;
 pub mod ids;
 pub mod messages;
 pub mod mods;

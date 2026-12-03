@@ -36,6 +36,10 @@ pub struct CareerScreen {
     pub youth_open: bool,
     pub youth_state: Option<youth::YouthState>,
     pub history_open: bool,
+    /// `a.hC(ah, 0)`'s list: one club's transfers, or every club's (`None`, "Todos os times").
+    pub history_club: Option<ClubId>,
+    /// The club `a.hC` was opened from (the combo's second entry), when opened from `Times`.
+    pub history_from: Option<ClubId>,
     pub search_open: bool,
     pub preferences_open: bool,
     pub training_open: bool,
@@ -76,6 +80,8 @@ pub struct CareerScreen {
     pub standings_stage: usize,
     pub standings_rounds: bool,
     pub status: Option<(String, egui::Color32)>,
+    /// The note of the "Salvar" entry while the save is written and a moment after.
+    pub save_toast: Option<super::save_toast::SaveToast>,
     pub awards: Option<awards::AwardsState>,
     /// Whether the season was over at the last frame: the awards open when it ends.
     season_over_seen: bool,
@@ -124,6 +130,8 @@ impl CareerScreen {
             youth_open: false,
             youth_state: None,
             history_open: false,
+            history_club: None,
+            history_from: None,
             search_open: false,
             preferences_open: false,
             training_open: false,
@@ -164,6 +172,7 @@ impl CareerScreen {
             standings_stage: 0,
             standings_rounds: false,
             status: None,
+            save_toast: None,
             awards: None,
             season_over_seen: career.world.game.season_over,
             ticked_at: None,
@@ -188,6 +197,16 @@ impl CareerScreen {
         egui::Panel::top("toolbar").frame(egui::Frame::new().fill(theme::OUTER)).show(ui, |ui| {
             toolbar.show(ui, |ui| navigation = self.toolbar(ui, t, files));
         });
+        if let Some(outcome) = self.career.finished_save()
+            && let Some(toast) = &mut self.save_toast
+        {
+            toast.finished(ui.ctx(), outcome);
+        }
+        if let Some(toast) = &self.save_toast
+            && !super::save_toast::show(toast, ui.ctx(), t)
+        {
+            self.save_toast = None;
+        }
         if let Some((text, color)) = self.status.clone() {
             egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::HEADER).inner_margin(6)).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -663,7 +682,11 @@ impl CareerScreen {
                                 self.trophies_club = self.career.human_club();
                                 self.trophies_open = true;
                             }
-                            Some(HistoryEntry::Transfers) => self.history_open = true,
+                            Some(HistoryEntry::Transfers) => {
+                                self.history_club = None;
+                                self.history_from = None;
+                                self.history_open = true;
+                            }
                             Some(HistoryEntry::HeadToHead) => self.open_head_to_head(),
                             Some(HistoryEntry::TeamOfRound) => self.team_of_round = Some(team_of_round::TeamOfRoundState::new(&self.career.world, self.club, false)),
                             Some(HistoryEntry::TeamOfYear) => self.team_of_round = Some(team_of_round::TeamOfRoundState::new(&self.career.world, self.club, true)),
@@ -689,10 +712,9 @@ impl CareerScreen {
                 }
                 widgets::menu_separator(ui);
                 if widgets::menu_entry(ui, &t.text("options-save", None), true, "") {
-                    self.status = Some(match self.career.save(None) {
-                        Ok(()) => (t.text("status-saved", None), theme::GOOD),
-                        Err(e) => (t.text("status-save-failed", Some(&args([("reason", e)]))), theme::BAD),
-                    });
+                    if !self.career.saving() {
+                        self.save_toast = Some(super::save_toast::SaveToast::started(ui.ctx(), self.career.save_in_background()));
+                    }
                     ui.close();
                 }
                 widgets::menu_separator(ui);

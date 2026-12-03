@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use brasfoot_engine::tactics::best_value;
 use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::AcademyKid;
+use brasfoot_model::mods::{AcademyKid, Graduate, GraduateExit, ProgressPoint};
 use brasfoot_model::rng::java_round;
 use brasfoot_model::world::World;
 use brasfoot_simulation::Sim;
@@ -243,7 +243,7 @@ impl Mod<'_> {
                 }
             };
             self.correct_age_at(i, p);
-            let factor = self.youth_league_development_factor(p) * self.academy_factor(club);
+            let factor = self.youth_league_development_factor(p) * self.academy_factor(club) * self.youth_coach_factor(club);
             let i = index.find(self, &key).expect("the kid was just seen");
             advance(&mut self.kids()[i], now, factor);
             let target = target_strength(&self.kids()[i]);
@@ -302,7 +302,55 @@ impl Mod<'_> {
         self.kids().retain(|k| seen.contains(&k.key) && !(k.professional && k.development_age >= END_AGE));
         // taken after this run's own promotions, so the next refresh of the same day finds nothing
         self.sys.academy_last_run = Some(self.academy_run());
+        self.track_academy();
         self.youth_league_tick();
+    }
+
+    /// Not in the mod: the human clubs' juniors who left since the last check join the
+    /// graduates (promoted, sold or released), and the juniors and graduates the academy still
+    /// follows get today's point on their chart.
+    pub fn track_academy(&mut self) {
+        let humans = humans(self.world);
+        let today = self.world.today_millis();
+        let year = crate::economy::year(self.world);
+        let mut watch = std::mem::take(&mut self.world.mods.academy_watch);
+        watch.retain(|(id, _)| humans.contains(id));
+        let mut followed: Vec<PlayerId> = Vec::new();
+        for &id in &humans {
+            let Some(club) = self.world.club_by_game_id(id) else { continue };
+            let now = self.world.club(club).youth_squad.clone();
+            if let Some((_, before)) = watch.iter().find(|(c, _)| *c == id) {
+                for &p in before.iter().filter(|p| !now.contains(p)) {
+                    let x = self.world.player(p);
+                    let exit = match x.club {
+                        None => GraduateExit::Released,
+                        Some(c) if c == club => GraduateExit::Promoted,
+                        Some(_) => GraduateExit::Sold,
+                    };
+                    let graduate = Graduate { player: p, club: id, exit, year, age: x.age, strength: x.strength };
+                    self.world.mods.academy_graduates.push(graduate);
+                }
+            }
+            match watch.iter_mut().find(|(c, _)| *c == id) {
+                Some(entry) => entry.1 = now.clone(),
+                None => watch.push((id, now.clone())),
+            }
+            followed.extend(now);
+            followed.extend(self.world.mods.academy_graduates.iter().filter(|g| g.club == id && g.exit != GraduateExit::Released).map(|g| g.player));
+        }
+        self.world.mods.academy_watch = watch;
+        if self.world.mods.academy.is_none() {
+            return;
+        }
+        for p in followed {
+            let key = player_key(self.world, p);
+            let point = ProgressPoint { day: today, strength: self.world.player(p).strength, rating: best_value(self.world, p) };
+            if let Some(kid) = self.kids().iter_mut().find(|k| k.key == key)
+                && kid.progress.last().is_none_or(|last| last.day != today)
+            {
+                kid.progress.push(point);
+            }
+        }
     }
 
     /// `Base.bonusDestaque(String, int, double)`: a kid's ceiling and development age go up.
@@ -336,7 +384,17 @@ impl Mod<'_> {
         Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }.promote_from_youth_list(p, club);
         // F.aB(300): the contract screen's transient state
         self.on_promoted(p);
+        self.track_academy();
         Ok(())
+    }
+
+    /// `BaseDialog`'s "Dispensar": the junior leaves the club and the game's youth list
+    /// (`p.n(null)`, `ky().remove(p)`, `SR.Q().remove(p)`).
+    pub fn release_junior(&mut self, club: ClubId, p: PlayerId) {
+        self.world.player_mut(p).club = None;
+        self.world.club_mut(club).youth_squad.retain(|&x| x != p);
+        self.world.game.youth_players.retain(|&x| x != p);
+        self.track_academy();
     }
 
     /// `Base.aoPromover(F)`: a promoted kid turns professional and gets his strength at once.
@@ -377,6 +435,7 @@ impl Mod<'_> {
             notified: false,
             year_joined: crate::economy::year(self.world),
             last_time: now,
+            progress: Vec::new(),
         }
     }
 
@@ -384,7 +443,10 @@ impl Mod<'_> {
     /// academies, `Patrimonio`) scout more and filter better prospects.
     fn draw_ceiling(&mut self, club: ClubId) -> f64 {
         let academy = self.pillar_level(club, brasfoot_model::mods::Pillar::Academy);
-        let mean = MEAN_CEILING + academy as f64 * 1.2;
+        let mut mean = MEAN_CEILING + academy as f64 * 1.2;
+        if self.sys.config.on(Switch::RealisticYouth) {
+            mean = crate::youth_plan::mean_ceiling(self.world, club, academy);
+        }
         let reputation = self.world.club(club).reputation;
         let r = sorte!(self, "Base");
         let mut t = mean + r.next_gaussian() * CEILING_DEVIATION;
@@ -405,7 +467,9 @@ impl Mod<'_> {
             return 1.0;
         }
         let expected = 32.0 * fraction * 0.5;
-        (season_games(self.world, p) as f64 / expected).clamp(0.15, 1.0)
+        // the realistic academy: training with the squad is worth half the speed at least
+        let floor = if self.sys.config.on(Switch::RealisticYouth) { crate::youth_plan::TRAINING_FLOOR } else { 0.15 };
+        (season_games(self.world, p) as f64 / expected).clamp(floor, 1.0)
     }
 
     /// `Base.sincronizarAtributos(F, int)`

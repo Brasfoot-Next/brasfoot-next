@@ -82,6 +82,7 @@ impl World {
     }
 
     /// `ah.v(int, int)`: club income, into the cash and, for a human club, its finances by kind.
+    /// The counters are Java ints and wrap on overflow as the original's do.
     pub fn club_income(&mut self, club: ClubId, amount: i32, kind: i32) {
         let c = self.club_mut(club);
         c.cash += amount as i64;
@@ -89,10 +90,10 @@ impl World {
             let f = &mut c.finances;
             match kind {
                 1 => f.income_transfers += amount as i64,
-                3 => f.income_type3 += amount,
-                5 => f.income_type5 += amount,
-                6 => f.income_type6 += amount,
-                9 => f.income_type9 += amount,
+                3 => f.income_type3 = f.income_type3.wrapping_add(amount),
+                5 => f.income_type5 = f.income_type5.wrapping_add(amount),
+                6 => f.income_type6 = f.income_type6.wrapping_add(amount),
+                9 => f.income_type9 = f.income_type9.wrapping_add(amount),
                 _ => {}
             }
         }
@@ -131,10 +132,10 @@ impl World {
             let f = &mut c.finances;
             match kind {
                 1 => f.expense_transfers += amount as i64,
-                4 => f.expense_type4 += amount,
-                7 => f.expense_type7 += amount,
-                8 => f.expense_type8 += amount,
-                _ => f.expense_other += amount,
+                4 => f.expense_type4 = f.expense_type4.wrapping_add(amount),
+                7 => f.expense_type7 = f.expense_type7.wrapping_add(amount),
+                8 => f.expense_type8 = f.expense_type8.wrapping_add(amount),
+                _ => f.expense_other = f.expense_other.wrapping_add(amount),
             }
         }
     }

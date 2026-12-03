@@ -52,6 +52,17 @@ impl Sim<'_> {
         new
     }
 
+    /// Not in the game: a satellite's owner puts an unemployed coach of its choice in charge.
+    /// The caller keeps the club's books, which `al.E` restarts.
+    pub fn appoint_coach(&mut self, club: ClubId, coach: CoachId) {
+        match self.world.club(club).coach {
+            Some(old) if old == coach => return,
+            Some(old) => self.leave(old, coach),
+            None => {}
+        }
+        self.arrive(coach, club);
+    }
+
     /// `al.lN()`: the coach remembers the club he is leaving.
     pub(crate) fn remember_last_club(&mut self, coach: CoachId) {
         let club = self.coach_club(coach).expect("a coach with a club");

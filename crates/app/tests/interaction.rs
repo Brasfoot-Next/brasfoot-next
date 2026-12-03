@@ -32,6 +32,10 @@ fn harness() -> Harness<'static, App> {
         years: 3,
     });
     career.world.mods.master_sponsor.offers.clear();
+    // the window's offers and loan requests for the squad are drawn from a clock-seeded random:
+    // a dialog on some runs would cover the rows
+    career.systems.config.set(brasfoot_systems::config::Switch::Offers, false);
+    career.systems.config.set(brasfoot_systems::config::Switch::LoanRequests, false);
     let app = App::with_career(Translator::new(DEFAULT_LOCALE), files, career);
     let mut ready = false;
     let mut harness = Harness::builder().with_size(egui::vec2(1360.0, 768.0)).build_ui_state(

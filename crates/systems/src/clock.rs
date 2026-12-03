@@ -17,6 +17,7 @@ impl Mod<'_> {
         self.stadiums_tick();
         self.runtime.checkpoint("mod Base");
         self.academy_tick();
+        self.youth_plan_tick();
         self.runtime.checkpoint("mod Jornal");
         self.news_tick();
         self.runtime.checkpoint("mod Economia");

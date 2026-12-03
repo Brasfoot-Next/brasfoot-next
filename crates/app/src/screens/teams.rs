@@ -447,8 +447,16 @@ fn right_column(
             s.trophies_club = Some(viewed);
             s.trophies_open = true;
         }
-        btn(glyphs::CLUB_RECORD, &t.text("home-club-record", None), false);
-        btn(glyphs::MARKET, &t.text("toolbar-market", None), false);
+        // iA.qP(): the club's record (a.hw)
+        if btn(glyphs::CLUB_RECORD, &t.text("home-club-record", None), true).clicked() {
+            s.club_history = Some(viewed);
+        }
+        // iA.sC(): the transfers (a.hC(ah, 0)), on this club's
+        if btn(glyphs::MARKET, &t.text("teams-transfers", None), true).clicked() {
+            s.history_club = Some(viewed);
+            s.history_from = Some(viewed);
+            s.history_open = true;
+        }
         if btn(glyphs::YOUTH, &t.text("toolbar-youth", None), true).clicked() {
             s.youth_state = Some(youth::YouthState::new(viewed));
             s.youth_open = true;

@@ -207,7 +207,7 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
             egui::ScrollArea::vertical().id_salt("right").max_height(580.0).show(ui, |ui| {
                 ui.set_min_height(580.0);
                 if rounds {
-                    rounds_list(world, ui, t, league_stage.expect("checked"));
+                    rounds_list(world, &s.career.runtime.clock, ui, t, league_stage.expect("checked"));
                 } else {
                     statistics(s, ui, t, files, current);
                 }
@@ -587,10 +587,21 @@ fn statistics(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     egui::Frame::new().fill(theme::CARD).inner_margin(5).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 6.0;
+        // the values wrap inside the column instead of widening it past the window
+        let label_width = lines
+            .iter()
+            .map(|(label, _)| ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), theme::bold(11.0), Color32::WHITE).size().x))
+            .fold(0.0, f32::max);
+        let value_width = (ui.available_width() - label_width - 8.0).max(60.0);
         egui::Grid::new("history").num_columns(2).spacing([8.0, 10.0]).show(ui, |ui| {
             for (label, value) in lines {
-                ui.label(egui::RichText::new(label).font(theme::bold(11.0)));
-                ui.label(egui::RichText::new(value).font(theme::regular(11.0)));
+                ui.allocate_ui(egui::vec2(label_width, 0.0), |ui| {
+                    ui.label(egui::RichText::new(label).font(theme::bold(11.0)));
+                });
+                ui.allocate_ui(egui::vec2(value_width, 0.0), |ui| {
+                    ui.set_max_width(value_width);
+                    ui.add(egui::Label::new(egui::RichText::new(value).font(theme::regular(11.0))).wrap());
+                });
                 ui.end_row();
             }
         });
@@ -600,8 +611,9 @@ fn statistics(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     });
 }
 
-fn rounds_list(world: &World, ui: &mut egui::Ui, t: &Translator, stage: StageId) {
+fn rounds_list(world: &World, clock: &brasfoot_model::clock::Clock, ui: &mut egui::Ui, t: &Translator, stage: StageId) {
     let rounds = view::league_rounds(world, stage);
+    let kickoffs = crate::kickoff::Kickoffs::new(world);
     for (i, round) in rounds.iter().enumerate() {
         ui.label(egui::RichText::new(t.text("tables-round", Some(&args([("number", i + 1)])))).font(theme::bold(12.0)));
         for &m in round {
@@ -611,6 +623,10 @@ fn rounds_list(world: &World, ui: &mut egui::Ui, t: &Translator, stage: StageId)
                 ui.add_sized([120.0, 20.0], egui::Label::new(egui::RichText::new(name(g.home)).font(theme::regular(11.0))).halign(egui::Align::Max).truncate());
                 ui.add_sized([30.0, 20.0], egui::Label::new(egui::RichText::new(if g.played { format!("{}x{}", g.home_goals, g.away_goals) } else { "x".into() }).font(theme::bold(11.0))));
                 ui.add_sized([120.0, 20.0], egui::Label::new(egui::RichText::new(name(g.away)).font(theme::regular(11.0))).truncate());
+                // not in the game: the kick-off slot
+                if let (Some(k), Some(day)) = (kickoffs.of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
+                    ui.label(egui::RichText::new(crate::format::kickoff(t, clock, day.date, k)).font(theme::regular(10.0)).color(theme::MUTED));
+                }
             });
         }
         ui.add_space(8.0);

@@ -47,7 +47,9 @@ pub fn humans(world: &World) -> HashSet<i32> {
 
 /// `Economia.humano(ah)`
 pub fn is_human(world: &World, club: ClubId) -> bool {
-    humans(world).contains(&world.club(club).id)
+    // the same as `humans(world).contains(..)`, without building the set on every call
+    let id = world.club(club).id;
+    world.game.human_coaches.iter().any(|&c| world.coach(c).club_id.is_some_and(|h| world.club(h).id == id))
 }
 
 /// `Economia.clubesIA()`: the AI clubs (no national teams, no human ones), in the game's order.
@@ -453,11 +455,25 @@ impl Mod<'_> {
         if self.world.mods.economy.is_none() {
             return;
         }
+        let first_year = year(self.world) - 1;
+        let len = self.world.game.transfers.len();
+        // not in the mod: the transfers before the last pass's end were all read then and are
+        // in `processed`, so a pass over them would skip them all; it reads only the new ones
+        // while the list before that point is the same (same entry at its end, same year). It
+        // ran over the whole list on every deal, hundreds of times a day in a window. (The
+        // only difference: a player renamed between two passes is not charged a second time.)
+        let start = match &self.sys.accounted {
+            Some((mark, sig, year)) if *mark <= len && *year == first_year && (*mark == 0 || signature(self.world, &self.world.game.transfers[*mark - 1]) == *sig) => *mark,
+            _ => 0,
+        };
+        self.sys.accounted = Some((len, len.checked_sub(1).map(|i| signature(self.world, &self.world.game.transfers[i])).unwrap_or_default(), first_year));
+        if start == len && start > 0 {
+            return;
+        }
         let clubs = clubs_by_id(self.world);
         let humans = humans(self.world);
         let national = national_teams(self.world);
-        let first_year = year(self.world) - 1;
-        for i in (0..self.world.game.transfers.len()).rev() {
+        for i in (start..len).rev() {
             let t = &self.world.game.transfers[i];
             if t.year < first_year {
                 break;
@@ -490,7 +506,10 @@ impl Mod<'_> {
                 self.withhold_income(from, fee, crate::credit::IncomeSource::PlayerSale);
             }
         }
-        self.state().processed.retain(|s| s.split('|').next().and_then(|y| y.parse::<i32>().ok()).is_none_or(|y| y >= first_year));
+        // what is new is of this year: the older years go only on a pass from the start
+        if start == 0 {
+            self.state().processed.retain(|s| s.split('|').next().and_then(|y| y.parse::<i32>().ok()).is_none_or(|y| y >= first_year));
+        }
     }
 
     /// What a human club earns every month, for every AI club: the master sponsor's instalment,
@@ -543,11 +562,29 @@ impl Mod<'_> {
     pub fn club(&mut self, club: ClubId) -> &mut EconomyClub {
         self.ensure_economy();
         let id = self.world.club(club).id;
-        if self.state().club(id).is_none() {
-            let fortune = self.initial_fortune(club);
-            self.state().clubs.push(EconomyClub { id, fortune, ..Default::default() });
+        // not in the mod: the entry's place is remembered by the club's arena index and checked
+        // by its id, so the market's thousands of calls a deal find it at once
+        let remembered = self.sys.economy_slots.get(club.index()).copied().flatten();
+        let state = self.world.mods.economy.as_ref().expect("the economy has started");
+        let found = match remembered {
+            Some(i) if state.clubs.get(i).is_some_and(|c| c.id == id) => Some(i),
+            _ => state.index.find(state.clubs.len(), id, |i| state.clubs[i].id),
+        };
+        let i = match found {
+            Some(i) => i,
+            None => {
+                let fortune = self.initial_fortune(club);
+                let state = self.state();
+                state.clubs.push(EconomyClub { id, fortune, ..Default::default() });
+                state.clubs.len() - 1
+            }
+        };
+        let slots = &mut self.sys.economy_slots;
+        if slots.len() <= club.index() {
+            slots.resize(club.index() + 1, None);
         }
-        self.state().club_mut(id).expect("just added")
+        slots[club.index()] = Some(i);
+        &mut self.state().clubs[i]
     }
 
     /// `Economia.fortuna(ah)`: game cash for human clubs, the mod's figure for the AI.

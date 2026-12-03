@@ -433,7 +433,12 @@ impl Mod<'_> {
                 } else {
                     0.30
                 };
-                out.push((self.world.club(buyer).id, signings as i64, brasfoot_model::rng::java_round(fortune as f64 * share)));
+                let mut budget = brasfoot_model::rng::java_round(fortune as f64 * share);
+                // not in the mod: the board of a human's owned satellite caps its spending
+                if let Some(left) = crate::satellite_management::budget_left(self.world, buyer) {
+                    budget = budget.min(left);
+                }
+                out.push((self.world.club(buyer).id, signings as i64, budget));
             }
         }
         out
@@ -502,6 +507,8 @@ impl Mod<'_> {
         let buyer_fortune = self.fortune(buyer);
         let top = buyer_fortune >= BIG_SPENDER || self.has_owner(buyer) || self.world.club(buyer).reputation >= 5;
         let max_age = if self.satellite_policy(buyer) == Some(SatellitePolicy::YoungPlayers) { 23 } else { 31 };
+        // not in the mod: the board of a human's owned satellite caps its wages
+        let wage_cap = crate::satellite_management::wage_cap(self.world, buyer);
         let team = team_average(self.world, buyer);
         let positions = self.urgency(buyer);
         let min_strength = if top { 74 } else { 60 };
@@ -520,6 +527,11 @@ impl Mod<'_> {
         let mut pool: [Vec<PlayerId>; 5] = Default::default();
         let market = if self.world.mods.smart_ai { Some(self.smart_market()) } else { None };
         let count = market.as_ref().map_or(self.world.game.players.len(), |m| m.len());
+        // asked of every candidate's club: the national teams once; the buyer's wages and
+        // board do not change while the pool is made
+        let national = crate::economy::national_teams(self.world);
+        let buyer_wages = self.world.club_wages(buyer);
+        let cushion = if crate::boards::gambling(self.world, buyer) { 0 } else { WAGE_CUSHION_MONTHS };
         for i in 0..count {
             let (p, known_value) = match &market {
                 Some(m) => (m[i].0, Some(m[i].1)),
@@ -533,8 +545,11 @@ impl Mod<'_> {
             if x.market_value as i64 > budget {
                 continue;
             }
+            if wage_cap.is_some_and(|cap| x.salary as i64 > cap) {
+                continue;
+            }
             let Some(owner) = x.club else { continue };
-            if owner == buyer || is_national_team(self.world, owner) || is_human(self.world, owner) || self.world.club(owner).squad.len() <= 18 || self.sys.traded.contains(&p) {
+            if owner == buyer || national.contains(&owner) || is_human(self.world, owner) || self.world.club(owner).squad.len() <= 18 || self.sys.traded.contains(&p) {
                 continue;
             }
             if known_value.unwrap_or_else(|| value(self.world, p)) < min_upgrade[pos as usize] {
@@ -549,8 +564,7 @@ impl Mod<'_> {
             }
             if self.world.mods.smart_ai {
                 // the wages after the signing still covered for a few months
-                let wages = self.world.club_wages(buyer) + self.world.player(p).salary as i64;
-                let cushion = if crate::boards::gambling(self.world, buyer) { 0 } else { WAGE_CUSHION_MONTHS };
+                let wages = buyer_wages + self.world.player(p).salary as i64;
                 if buyer_fortune - price < cushion * wages {
                     continue;
                 }
@@ -717,6 +731,10 @@ impl Mod<'_> {
         sorted.sort_by(|&a, &b| squad_value(world, b).cmp(&squad_value(world, a)));
         let mut benched: Vec<PlayerId> = sorted[20.min(sorted.len())..].to_vec();
         benched.sort_by(|&a, &b| squad_value(world, a).cmp(&squad_value(world, b)));
+        // not in the mod: nobody moves until this returns, so the AI clubs and their starters'
+        // averages are worked out once for all the benched players (the same figures)
+        let mut ai: Option<Vec<ClubId>> = None;
+        let mut averages: HashMap<(ClubId, usize), f64> = HashMap::new();
         for p in benched {
             let x = self.world.player(p);
             let position = x.position;
@@ -733,11 +751,17 @@ impl Mod<'_> {
             let country = self.world.club(club).country;
             let worth = value(self.world, p);
             let margin = scale(self.world, 8) as f64;
-            let mut destinations: Vec<ClubId> = ai_clubs(self.world)
-                .into_iter()
+            let world = &*self.world;
+            let mut destinations: Vec<ClubId> = ai
+                .get_or_insert_with(|| ai_clubs(world))
+                .iter()
+                .copied()
                 .filter(|&t| {
-                    let c = self.world.club(t);
-                    t != club && c.squad.len() < SQUAD_TARGET && c.reputation <= reputation && worth as f64 >= starters_average(self.world, t, position as usize) - margin
+                    let c = world.club(t);
+                    t != club
+                        && c.squad.len() < SQUAD_TARGET
+                        && c.reputation <= reputation
+                        && worth as f64 >= *averages.entry((t, position as usize)).or_insert_with(|| starters_average(world, t, position as usize)) - margin
                 })
                 .collect();
             sorte!(self, "Mercado").shuffle(&mut destinations);

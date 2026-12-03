@@ -384,6 +384,10 @@ pub fn satellite_event_key(event: &brasfoot_model::mods::SatelliteEvent) -> &'st
         AiPromotion { .. } => "satellite-event-ai-promotion",
         AiCession { .. } => "satellite-event-ai-cession",
         PlayerSale { .. } => "satellite-event-player-sale",
+        Rebrand { .. } => "satellite-event-rebrand",
+        CoachHired { .. } => "satellite-event-coach-hired",
+        CoachSacked { .. } => "satellite-event-coach-sacked",
+        GoalsReview { .. } => "satellite-event-goals-review",
     }
 }
 

@@ -1,5 +1,5 @@
-//! The Transfer History screen (`a.hC`, "Histórico de transferências"): view all
-//! transfers made across the season.
+//! The Transfer History screen (`a.hC`, "Histórico de transferências"): every club's last 200
+//! transfers, or all of one club's when opened from `Times` (`a.hC(ah, 0)`, `hC.si()`).
 
 use brasfoot_i18n::Translator;
 use eframe::egui::{self, Color32, Stroke};
@@ -32,14 +32,36 @@ fn body(
     files: &GameFiles,
     open: &mut bool,
 ) {
-    let world = &s.career.world;
-    let transfers = &world.game.transfers;
-
     if widgets::dialog_title(ui, files, Some(glyphs::HISTORY), &t.text("history-title", None)) {
         *open = false;
     }
 
     ui.add_space(8.0);
+    // hC.mQ(): "Todos os times" and the club it was opened from
+    if let Some(from) = s.history_from {
+        let all = t.text("history-all-clubs", None);
+        let name = s.career.world.club(from).name.clone();
+        let shown = if s.history_club.is_some() { name.clone() } else { all.clone() };
+        egui::ComboBox::from_id_salt("history-club").width(260.0).selected_text(shown).show_ui(ui, |ui| {
+            ui.selectable_value(&mut s.history_club, None, all);
+            ui.selectable_value(&mut s.history_club, Some(from), name);
+        });
+        ui.add_space(6.0);
+    }
+    let world = &s.career.world;
+    // hC.si(): newest first, the club's whole list or the last 200 of everybody's; a transfer
+    // whose player is gone (ap.x() null) is left out
+    let club_id = s.history_club.map(|c| world.club(c).id);
+    let shown: Vec<&brasfoot_model::saved::Transfer> = world
+        .game
+        .transfers
+        .iter()
+        .rev()
+        .filter(|tr| tr.player.is_some())
+        .filter(|tr| club_id.is_none_or(|id| tr.from_club == id || tr.to_club == id))
+        .take(if club_id.is_some() { usize::MAX } else { 200 })
+        .collect();
+    let transfers = &shown;
 
     // Transfers Table
     egui::Frame::new()
@@ -59,7 +81,7 @@ fn body(
                 ui.separator();
 
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-                    for tr in transfers.iter().rev() {
+                    for tr in transfers.iter() {
                         let date_str = format!("{:02}/{:02}/{}", tr.day, tr.month, tr.year);
                         let player_name = tr
                             .player

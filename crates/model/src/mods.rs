@@ -36,6 +36,13 @@ pub struct ModState {
     /// they were first seen (`LinkedHashMap` by key). None before the academy first runs.
     #[serde(default)]
     pub academy: Option<Vec<AcademyKid>>,
+    /// Not in the mod: the juniors who left the human clubs' academies, oldest first.
+    #[serde(default)]
+    pub academy_graduates: Vec<Graduate>,
+    /// Not in the mod: each human club's youth squad at the last check (club game id and
+    /// players), to tell who left and how.
+    #[serde(default)]
+    pub academy_watch: Vec<(i32, Vec<crate::ids::PlayerId>)>,
     /// `bfmod.Torcida` (`sav/<save>.torcida`): the fans' mood beyond the game's own bar.
     #[serde(default)]
     pub fans: FansState,
@@ -86,6 +93,10 @@ pub struct ModState {
     /// `bfmod.Jornal.noticias` (`sav/<save>.noticias`): the newspaper's articles.
     #[serde(default)]
     pub articles: Vec<Article>,
+    /// Not in the mod (`BASE_REALISTA`): the realistic academy, its staff, the human's plan and
+    /// the AI clubs' youth profiles.
+    #[serde(default)]
+    pub youth_plan: YouthPlanState,
 }
 
 /// An article in `bfmod.Jornal` ("Gazeta do Brasfoot").
@@ -462,6 +473,13 @@ pub enum SatelliteEvent {
     AiPromotion { player: String, strength: i32, cost: i64 },
     AiCession { player: String },
     PlayerSale { player: String, strength: i32, buyer: String, price: i64 },
+    /// Not in the mod: the parent renamed its satellite.
+    Rebrand { from: String },
+    /// Not in the mod: the parent hired or sacked the satellite's coach.
+    CoachHired { coach: String },
+    CoachSacked { coach: String },
+    /// Not in the mod: the season's goals reviewed at the turn.
+    GoalsReview { met: i32, total: i32, bonus: i64 },
 }
 
 /// One line of the networks' history: year, the clubs' names (data) and the event.
@@ -487,6 +505,154 @@ pub struct SatellitesState {
     pub last_season: i32,
     /// `iniciadoRedesIA`
     pub ai_started: bool,
+    /// Not in the mod: what a human parent decides for each of its satellites, by satellite id.
+    #[serde(default)]
+    pub managed: Vec<SatelliteManagement>,
+}
+
+/// Not in the mod: the parent's management of one satellite. Board, brand and goals are for an
+/// owned satellite; the automatic rules also run for a partner.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SatelliteManagement {
+    pub satellite: i32,
+    /// 0 to 100; 50 is neutral. Moves the satellite's matches by up to 2% either way.
+    pub morale: i32,
+    pub board: SatelliteBoard,
+    pub rules: SatelliteRules,
+    /// The goals of `goals_season`.
+    pub goals: Vec<SatelliteGoal>,
+    pub goals_season: i32,
+    /// The season as it goes, read at every tick; the review at the turn uses the last reading.
+    pub tracking: SatelliteTracking,
+    /// Seasons in a row with most goals missed; the coach goes at two.
+    pub failed_seasons: i32,
+    pub reviews: Vec<SatelliteReview>,
+    /// The parent's loanees at the satellite: (player key, months without a game, his games
+    /// and the satellite's games at the last monthly check).
+    pub idle: Vec<(String, i32, i32, i32)>,
+    /// The month of the last monthly check, 1 to 12.
+    pub month: i32,
+    /// The first generated crests' pattern; replaced by `crest_design`, kept for older saves.
+    pub crest: Option<i32>,
+    /// The crest the owner designed, drawn instead of the game's picture.
+    pub crest_design: Option<CrestDesign>,
+}
+
+/// A crest drawn from its parts (not in the game): the app paints it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CrestDesign {
+    /// The outline: classic shield, round-bottomed shield, crowned shield, circle, oval, octagon.
+    pub shape: u8,
+    /// The field: plain, stripes, hoops, halves, sash, quarters, chevron, pale, chequers, fess, bend.
+    pub pattern: u8,
+    /// Field, pattern and trim colours, `#rrggbb`.
+    pub colours: [String; 3],
+    /// The charge in the middle: none, star, ball, crown, bolt, cross, tower.
+    pub emblem: u8,
+    /// Stars over the crest, 0 to 5.
+    pub stars: u8,
+    /// The letters it carries.
+    pub text: String,
+    /// Where they go: none, centre, band, around (a circle's ring).
+    pub text_style: u8,
+}
+
+impl Default for CrestDesign {
+    fn default() -> Self {
+        CrestDesign {
+            shape: 0,
+            pattern: 1,
+            colours: ["#1e3a8a".to_owned(), "#ffffff".to_owned(), "#e8be50".to_owned()],
+            emblem: 0,
+            stars: 0,
+            text: String::new(),
+            text_style: 2,
+        }
+    }
+}
+
+impl Default for SatelliteManagement {
+    fn default() -> Self {
+        SatelliteManagement {
+            satellite: -1,
+            morale: 50,
+            board: SatelliteBoard::default(),
+            rules: SatelliteRules::default(),
+            goals: Vec::new(),
+            goals_season: -1,
+            tracking: SatelliteTracking::default(),
+            failed_seasons: 0,
+            reviews: Vec::new(),
+            idle: Vec::new(),
+            month: -1,
+            crest: None,
+            crest_design: None,
+        }
+    }
+}
+
+/// The satellite's board as the parent sets it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SatelliteBoard {
+    /// The highest monthly wage the satellite pays a signing.
+    pub wage_cap: Option<i64>,
+    /// What the satellite may spend on signings in a season.
+    pub transfer_budget: Option<i64>,
+    /// What it spent on signings this season.
+    pub spent: i64,
+}
+
+/// The automatic moves between parent and satellite, each on or off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SatelliteRules {
+    /// A young player the parent leaves out goes on loan to the satellite when a window opens.
+    pub idle_young_down: bool,
+    /// A loanee without a game for two months comes back, with no fine.
+    pub unused_loan_back: bool,
+    /// The satellite's standout joins the parent at the season's turn (owned only).
+    pub standout_up: bool,
+    /// The parent's squad above 30 sends its spare players on loan when a window opens.
+    pub squad_excess_down: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SatelliteGoal {
+    Promotion,
+    TopFinish { place: i32 },
+    RevealYoung { count: i32 },
+    Profit,
+}
+
+/// The season of a satellite so far.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SatelliteTracking {
+    /// The division at the season's start (1 the first).
+    pub division: i32,
+    /// The league place now, and the league's size.
+    pub position: i32,
+    pub clubs: i32,
+    pub league_games: i32,
+    pub league_total: i32,
+    /// Players of 21 or less with 10 games or more for the satellite this season.
+    pub young: i32,
+    pub start_cash: i64,
+    pub cash: i64,
+    /// The parent's injections less its withdrawals this season.
+    pub injected: i64,
+}
+
+/// A season's goals, reviewed at the turn.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SatelliteReview {
+    pub year: i32,
+    pub goals: Vec<(SatelliteGoal, bool)>,
+    pub bonus: i64,
+    pub coach_sacked: bool,
 }
 
 impl SatellitesState {
@@ -508,6 +674,11 @@ impl SatellitesState {
 
     pub fn remove(&mut self, satellite: i32) {
         self.links.retain(|l| l.satellite != satellite);
+        self.managed.retain(|m| m.satellite != satellite);
+    }
+
+    pub fn management(&self, satellite: i32) -> Option<&SatelliteManagement> {
+        self.managed.iter().find(|m| m.satellite == satellite)
     }
 }
 
@@ -610,11 +781,15 @@ pub struct AssetsState {
     pub clubs: Vec<ClubAssets>,
     /// `ultimaTemporada`
     pub last_season: i32,
+    /// Not saved: `clubs` by id.
+    #[serde(skip)]
+    pub index: crate::id_index::IdIndex,
 }
 
 impl AssetsState {
     pub fn club(&self, id: i32) -> Option<&ClubAssets> {
-        self.clubs.iter().find(|c| c.id == id)
+        let i = self.index.find(self.clubs.len(), id, |i| self.clubs[i].id)?;
+        Some(&self.clubs[i])
     }
 }
 
@@ -890,6 +1065,43 @@ pub struct AcademyKid {
     pub year_joined: i32,
     /// `ultimoT`: the season time (season index plus the year's fraction) of the last run.
     pub last_time: f64,
+    /// Not in the mod: his strength day by day while in a human club, for his chart.
+    #[serde(default)]
+    pub progress: Vec<ProgressPoint>,
+}
+
+/// Not in the mod: how a junior left a human club's academy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GraduateExit {
+    /// Promoted to the club's squad.
+    Promoted,
+    /// Sold to another club.
+    Sold,
+    /// Released, left without a club.
+    Released,
+}
+
+/// Not in the mod: a junior who left a human club's academy.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Graduate {
+    pub player: crate::ids::PlayerId,
+    /// The academy's club game id.
+    pub club: i32,
+    pub exit: GraduateExit,
+    /// The year he left, his age and strength then.
+    pub year: i32,
+    pub age: i32,
+    pub strength: i32,
+}
+
+/// Not in the mod: a junior's strength on a day of the human club's academy, for his chart.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProgressPoint {
+    /// The game day (`World::today_millis`).
+    pub day: i64,
+    pub strength: i32,
+    /// His value at his best slot (the squad's Rating).
+    pub rating: i32,
 }
 
 /// `Comissao.Cargo`, in its order.
@@ -1038,6 +1250,9 @@ pub struct EconomyState {
     /// `eventos`: owners arriving and leaving.
     #[serde(default)]
     pub events: Vec<OwnerEvent>,
+    /// Not saved: `clubs` by id.
+    #[serde(skip)]
+    pub index: crate::id_index::IdIndex,
 }
 
 /// `Economia.eventos`: {year, club name, "Novo dono" or "Dono saiu"}.
@@ -1051,11 +1266,13 @@ pub struct OwnerEvent {
 
 impl EconomyState {
     pub fn club(&self, id: i32) -> Option<&EconomyClub> {
-        self.clubs.iter().find(|c| c.id == id)
+        let i = self.index.find(self.clubs.len(), id, |i| self.clubs[i].id)?;
+        Some(&self.clubs[i])
     }
 
     pub fn club_mut(&mut self, id: i32) -> Option<&mut EconomyClub> {
-        self.clubs.iter_mut().find(|c| c.id == id)
+        let i = self.index.find(self.clubs.len(), id, |i| self.clubs[i].id)?;
+        Some(&mut self.clubs[i])
     }
 }
 
@@ -1280,4 +1497,211 @@ pub struct CashBook {
     /// books them under "Multas e outros", the analysis tells them apart.
     #[serde(default)]
     pub borrowed: std::collections::BTreeMap<i32, i64>,
+}
+
+/// Not in the mod: a role of a club's youth academy staff.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum YouthRole {
+    /// Runs the plan: the higher the level, the more rules run on their own.
+    Coordinator,
+    /// How far the academy looks for kids and how well it reads their ceiling.
+    HeadScout,
+    /// How fast the juniors develop.
+    YouthCoach,
+    /// Where the academy's kids go on loan.
+    LoanManager,
+}
+
+impl YouthRole {
+    pub const ALL: [YouthRole; 4] = [YouthRole::Coordinator, YouthRole::HeadScout, YouthRole::YouthCoach, YouthRole::LoanManager];
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// Not in the mod: what an AI club makes of its academy. It is drawn by country and size and
+/// drifts with what the club does over the seasons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum YouthProfile {
+    /// Invests in the academy and sells its kids.
+    Developer,
+    /// A small academy; the squad is bought ready.
+    Buyer,
+    #[default]
+    Balanced,
+}
+
+/// Not in the mod: a professional of a club's youth academy staff.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct YouthStaffMember {
+    pub role: YouthRole,
+    /// Indices into the staff first names and surnames (`brands::staff`).
+    pub name: (u16, u16),
+    /// 1 to 5.
+    pub level: i32,
+    /// Monthly.
+    pub salary: i64,
+    /// The year hired; 0 for a candidate.
+    pub since: i32,
+}
+
+/// Not in the mod: one club's academy beyond its kids.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClubYouth {
+    /// The club's game id.
+    pub club: i32,
+    pub profile: YouthProfile,
+    pub staff: Vec<YouthStaffMember>,
+    /// The season of `spent`, and what the academy spent on kids and scouts in it.
+    pub season: i32,
+    pub spent: i64,
+    /// What the academy did since the profile was last reviewed: kids sold (income), kids
+    /// bought (spent) and kids promoted.
+    pub sales: i64,
+    pub purchases: i64,
+    pub promoted: i32,
+}
+
+impl ClubYouth {
+    pub fn level(&self, role: YouthRole) -> i32 {
+        self.staff.iter().find(|m| m.role == role).map_or(0, |m| m.level)
+    }
+
+    pub fn hired(&self, role: YouthRole) -> Option<&YouthStaffMember> {
+        self.staff.iter().find(|m| m.role == role)
+    }
+}
+
+/// Not in the mod: the human's academy plan. The cuts are ranks at the kid's position in the
+/// squad (1 the best of the position), compared by rating.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct YouthPlanRules {
+    /// Promote a junior who already rates like the n-th best of his position, or one of 19 whose
+    /// ceiling gets there.
+    pub promote: bool,
+    pub promote_rank: i32,
+    /// Release a junior of 17 or more whose ceiling does not reach the n-th best.
+    pub release: bool,
+    pub release_rank: i32,
+    /// Scout and buy kids whose ceiling reaches the n-th best.
+    pub recruit: bool,
+    pub recruit_rank: i32,
+    /// The season's budget for kids and scouts, as a share of the cash, and the most for one
+    /// kid, as a share of that budget.
+    pub budget_percent: i32,
+    pub max_per_kid_percent: i32,
+    /// The positions to recruit (goalkeeper, full-back, centre-back, midfielder, forward).
+    pub recruit_positions: [bool; 5],
+    /// Lend the promoted kids without a place to a club where they start, in a league of this
+    /// level at least (11 to 20).
+    pub loan: bool,
+    pub loan_min_level: i32,
+    /// Turn down offers for kids whose ceiling reaches the n-th best.
+    pub protect: bool,
+    pub protect_rank: i32,
+}
+
+impl Default for YouthPlanRules {
+    fn default() -> Self {
+        YouthPlanRules {
+            promote: true,
+            promote_rank: 3,
+            release: true,
+            release_rank: 3,
+            recruit: true,
+            recruit_rank: 2,
+            budget_percent: 5,
+            max_per_kid_percent: 50,
+            recruit_positions: [true; 5],
+            loan: true,
+            loan_min_level: 15,
+            protect: true,
+            protect_rank: 2,
+        }
+    }
+}
+
+/// Not in the mod: what the academy's plan did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum YouthPlanAction {
+    Promoted,
+    Released,
+    Loaned,
+    Scouted,
+    Bought,
+    OfferReceived,
+    OfferRefused,
+    Sold,
+    /// Turned 20: promoted, or released.
+    AgeLimitPromoted,
+    AgeLimitReleased,
+    /// Room made for the year's trials.
+    ReleasedForTrials,
+    Trials,
+}
+
+/// Not in the mod: an entry of the plan's log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct YouthPlanEntry {
+    /// The game day (`World::today_millis`).
+    pub day: i64,
+    pub action: YouthPlanAction,
+    pub player: String,
+    /// The other club, if any.
+    pub other: String,
+    /// The money involved, or a count.
+    pub value: i64,
+}
+
+/// Not in the mod: an AI club's offer for one of the human's juniors.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct YouthOffer {
+    pub player: crate::ids::PlayerId,
+    /// The buyer's game id.
+    pub buyer: i32,
+    pub fee: i64,
+    pub day: i64,
+}
+
+/// Not in the mod: a kid the human's head scout is watching for the plan.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct YouthWatch {
+    pub player: crate::ids::PlayerId,
+    pub since: i64,
+}
+
+/// Not in the mod: the realistic academy's state.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct YouthPlanState {
+    /// The system ran on this save.
+    pub started: bool,
+    pub clubs: Vec<ClubYouth>,
+    /// The season of the last trials.
+    pub trials_season: i32,
+    /// The last day the daily work ran, and the last week of the weekly work.
+    pub last_day: i64,
+    pub last_week: i64,
+    pub rules: YouthPlanRules,
+    /// The month of the staff candidates, and the candidates.
+    pub candidates_month: i32,
+    pub candidates: Vec<YouthStaffMember>,
+    /// The human club's plan log, newest last.
+    pub log: Vec<YouthPlanEntry>,
+    pub offers: Vec<YouthOffer>,
+    pub watching: Vec<YouthWatch>,
+    /// Not saved: `clubs` by club id.
+    #[serde(skip)]
+    pub index: crate::id_index::IdIndex,
+}
+
+impl YouthPlanState {
+    pub fn club(&self, id: i32) -> Option<&ClubYouth> {
+        Some(&self.clubs[self.position(id)?])
+    }
+
+    /// The entry's place in `clubs`.
+    pub fn position(&self, id: i32) -> Option<usize> {
+        self.index.find(self.clubs.len(), id, |i| self.clubs[i].club)
+    }
 }

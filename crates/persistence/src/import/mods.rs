@@ -34,6 +34,7 @@ pub fn import_mods(s22: &Path, world: &mut World) {
                 last_season: current_season,
                 cleaned: false,
                 events: Vec::new(),
+                index: Default::default(),
             };
             for l in rows {
                 match l[0] {
@@ -403,6 +404,7 @@ pub fn import_mods(s22: &Path, world: &mut World) {
                 notified: c[5] == "1",
                 year_joined: c[6].parse().unwrap_or(0),
                 last_time: c[7].parse().unwrap_or(0.0),
+                progress: Vec::new(),
             });
         }
         if !kids.is_empty() {
@@ -525,7 +527,7 @@ pub fn import_mods(s22: &Path, world: &mut World) {
     if let Some(text) = read("patrimonio") {
         let rows = lines_of(&text, 2);
         if !rows.is_empty() {
-            let mut assets = AssetsState { clubs: Vec::new(), last_season: current_season };
+            let mut assets = AssetsState { clubs: Vec::new(), last_season: current_season, index: Default::default() };
             for l in rows {
                 match l[0] {
                     "TEMPORADA" => {

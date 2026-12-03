@@ -99,6 +99,8 @@ pub struct GalleryCard {
     pub seasons: Vec<i32>,
     /// Not in the game: the mod's Super Mundial, kept in its own state, not in the club's titles.
     pub super_mundial: bool,
+    /// Not in the game: the mod's youth league (`CampeonatoBase`), from its champions' history.
+    pub youth_league: bool,
 }
 
 /// Port of `a.di.py()`: the club's titles (`ah.cT()`) grouped as the gallery shows them, at
@@ -110,11 +112,11 @@ pub fn club_gallery(world: &World, club: brasfoot_model::ids::ClubId) -> Vec<Gal
     // not in the game or the mod's gallery: the Super Mundial's editions won, first
     let seasons: Vec<i32> = world.mods.super_mundial.editions.values().rev().filter(|e| e.champion_id == c.id).map(|e| e.year - world.game.start_year + 1).collect();
     if !seasons.is_empty() {
-        cards.push(GalleryCard { competition: None, count: seasons.len() as i32, seasons, super_mundial: true });
+        cards.push(GalleryCard { competition: None, count: seasons.len() as i32, seasons, super_mundial: true, youth_league: false });
     }
     // a.di.M(kind, _) and N(kind, sub): newest first, one entry per season
     let mut add = |kind: i32, sub: Option<i32>| {
-        let mut card = GalleryCard { competition: None, count: 0, seasons: Vec::new(), super_mundial: false };
+        let mut card = GalleryCard { competition: None, count: 0, seasons: Vec::new(), super_mundial: false, youth_league: false };
         let mut last_season = -1;
         for t in trophies.iter().rev() {
             if t.competition_kind == kind && sub.is_none_or(|s| t.competition_subkind == s) && t.season != last_season {
@@ -156,6 +158,14 @@ pub fn club_gallery(world: &World, club: brasfoot_model::ids::ClubId) -> Vec<Gal
         add(10, None);
         for division in 1..=4 {
             add(3, Some(division));
+        }
+        // not in the game or the mod's gallery: the youth league's titles, by the champion's
+        // name as its history keeps it
+        let mut years: Vec<i32> = world.mods.youth_league.history.iter().filter(|h| h.champion == c.name).map(|h| h.year).collect();
+        years.sort_unstable_by(|a, b| b.cmp(a));
+        if !years.is_empty() && cards.len() < 16 {
+            let seasons = years.iter().map(|y| y - world.game.start_year + 1).collect();
+            cards.push(GalleryCard { competition: None, count: years.len() as i32, seasons, super_mundial: false, youth_league: true });
         }
     }
     cards

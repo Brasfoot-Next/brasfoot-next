@@ -10,7 +10,7 @@ use crate::Navigation;
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
 use crate::screens::{
-    assets, awards, calendar, champions, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
+    assets, awards, calendar, champions, friendlies, season_summary, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
 };
 use crate::{format, glyphs, motion, theme, view};
 
@@ -83,6 +83,12 @@ pub struct CareerScreen {
     /// The note of the "Salvar" entry while the save is written and a moment after.
     pub save_toast: Option<super::save_toast::SaveToast>,
     pub awards: Option<awards::AwardsState>,
+    /// The season's summary at its end (not in the game).
+    pub summary: Option<season_summary::SummaryState>,
+    /// `a.h`, "Jogos Amistosos" (F9).
+    pub friendly: Option<friendlies::FriendlyState>,
+    /// The pre-season window while `mods.pre_season` asks for it.
+    pre_season: Option<friendlies::PreSeasonState>,
     /// Whether the season was over at the last frame: the awards open when it ends.
     season_over_seen: bool,
     /// The season and day the mod's tick last ran for.
@@ -174,6 +180,9 @@ impl CareerScreen {
             status: None,
             save_toast: None,
             awards: None,
+            summary: None,
+            friendly: None,
+            pre_season: None,
             season_over_seen: career.world.game.season_over,
             ticked_at: None,
             tick_warned: false,
@@ -187,7 +196,7 @@ impl CareerScreen {
 
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
-        self.open_awards_at_season_end();
+        self.open_awards_at_season_end(t);
         self.mod_tick();
         self.fast_forward_step(&ui.ctx().clone(), t);
         self.simulate_step(&ui.ctx().clone(), t);
@@ -485,21 +494,62 @@ impl CareerScreen {
             if open {
                 self.awards = Some(state);
             }
+        } else if let Some(state) = self.summary.take() {
+            // the ceremony opens over the summary, which comes back when it closes
+            match season_summary::window(self, &state, &ctx, t, files) {
+                season_summary::SummaryAction::Stay => self.summary = Some(state),
+                season_summary::SummaryAction::Close => {}
+                season_summary::SummaryAction::Ceremony => {
+                    let season = brasfoot_systems::awards::season::Season::current(&self.career.world);
+                    self.awards = Some(awards::AwardsState::new(&self.career.world, season, true, awards::Tab::BallonDor));
+                    self.summary = Some(state);
+                }
+                season_summary::SummaryAction::NewSeason => {
+                    self.advance_one_day(t);
+                }
+            }
+        }
+        if let Some(mut state) = self.friendly.take() {
+            let mut open = true;
+            friendlies::window(self, &mut state, &ctx, t, files, &mut open);
+            if open {
+                self.friendly = Some(state);
+            }
+        }
+        // f.aa(): the pre-season screens before the season's first day
+        if self.career.world.mods.pre_season.is_some() {
+            let mut state = self.pre_season.take().unwrap_or_else(|| friendlies::PreSeasonState::new(&mut self.career, t));
+            if !friendlies::pre_season_window(self, &mut state, &ctx, t, files) {
+                self.pre_season = Some(state);
+            }
+        } else {
+            self.pre_season = None;
+        }
+        // a.eg: F9, "Jogos Amistosos"
+        if ctx.input(|i| i.key_pressed(egui::Key::F9)) && !self.round_open {
+            self.open_friendlies();
         }
         navigation
     }
 
     /// The patched season-end screen `a.cR` hands the season to the mod, which shows its awards
-    /// (`BolaDeOuro.fimDeTemporada`, when someone played enough to win the Ballon d'Or).
-    fn open_awards_at_season_end(&mut self) {
+    /// (`BolaDeOuro.fimDeTemporada`). Here the season's summary comes first, with the awards'
+    /// winners in it and the whole ceremony a click away.
+    fn open_awards_at_season_end(&mut self, t: &Translator) {
         let over = self.career.world.game.season_over;
         if over && !self.season_over_seen {
-            let season = brasfoot_systems::awards::season::Season::current(&self.career.world);
-            if !season.ballon_dor(1).is_empty() {
-                self.awards = Some(awards::AwardsState::new(&self.career.world, season, true, awards::Tab::BallonDor));
-            }
+            self.summary = Some(season_summary::SummaryState::new(&self.career.world, t));
         }
         self.season_over_seen = over;
+    }
+
+    /// `eg.re()`: "Jogos Amistosos" for the human coach's club, while the season runs.
+    pub fn open_friendlies(&mut self) {
+        let Some(club) = self.career.human_club() else { return };
+        if self.career.world.game.season_over || self.career.world.mods.pre_season.is_some() {
+            return;
+        }
+        self.friendly = Some(friendlies::FriendlyState::new(&mut self.career, club));
     }
 
     /// `components.m` calls `BolaDeOuro.tick` each time the main screen is built: here once per
@@ -507,7 +557,7 @@ impl CareerScreen {
     fn mod_tick(&mut self) {
         let world = &self.career.world;
         let today = (world.season(), world.game.day);
-        if world.game.season_over || self.ticked_at == Some(today) {
+        if world.game.season_over || world.mods.pre_season.is_some() || self.ticked_at == Some(today) {
             return;
         }
         self.ticked_at = Some(today);
@@ -795,6 +845,10 @@ impl CareerScreen {
     /// One day of the world; what is not ported yet goes to the status bar. False when the day
     /// did not pass.
     fn advance_one_day(&mut self, t: &Translator) -> bool {
+        // the pre-season window starts the season itself
+        if self.career.world.mods.pre_season.is_some() {
+            return false;
+        }
         match self.career.advance() {
             Ok(()) => {
                 self.status = None;
@@ -822,6 +876,9 @@ impl CareerScreen {
     fn window_open(&self) -> bool {
         let world = &self.career.world;
         self.awards.is_some()
+            || self.summary.is_some()
+            || self.friendly.is_some()
+            || world.mods.pre_season.is_some()
             || !self.career.systems.squad_offers.is_empty()
             || !world.mods.master_sponsor.offers.is_empty()
             || world.mods.investor.shown.is_some()

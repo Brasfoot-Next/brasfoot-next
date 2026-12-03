@@ -21,7 +21,7 @@ const BRAZILIAN_STATES: [&str; 27] = [
     "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
 ];
 
-const REPUTATIONS: [&str; 6] = [
+pub(crate) const REPUTATIONS: [&str; 6] = [
     "teams-reputation-0",
     "teams-reputation-1",
     "teams-reputation-2",
@@ -87,7 +87,7 @@ fn left_column(
     egui::Frame::new().fill(theme::OUTER).inner_margin(6).corner_radius(4).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::vertical().id_salt("teams-tree").max_height(280.0).show(ui, |ui| {
-            if let Some(c) = club_tree(ui, t, files, &s.career.world, &s.teams_search, viewed) {
+            if let Some(c) = club_tree(ui, t, files, &s.career.world, &s.teams_search, viewed, false) {
                 picked_club = Some(c);
             }
         });
@@ -124,13 +124,16 @@ fn left_column(
     }
 }
 
-fn club_tree(
+/// The clubs by country, division and regionals (`iA`'s tree); with `internationals`, the clubs
+/// of no league after them ("Internacionais", `ah.kn()` false), as `a.h` and `a.jH` list them.
+pub(crate) fn club_tree(
     ui: &mut egui::Ui,
     t: &Translator,
     files: &GameFiles,
     world: &World,
     search_query: &str,
     viewed: ClubId,
+    internationals: bool,
 ) -> Option<ClubId> {
     let mut clicked_club = None;
     let query = search_query.trim().to_lowercase();
@@ -215,6 +218,32 @@ fn club_tree(
                         });
                 }
             });
+    }
+
+    if internationals {
+        let mut others: Vec<ClubId> = world
+            .game
+            .clubs
+            .iter()
+            .copied()
+            .filter(|&c| !world.club(c).league_club)
+            .filter(|&c| query.is_empty() || world.club(c).name.to_lowercase().contains(&query))
+            .collect();
+        if !others.is_empty() {
+            others.sort_by(|&a, &b| world.club(a).name.cmp(&world.club(b).name));
+            let id = ui.make_persistent_id("internationals-node");
+            egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, !query.is_empty())
+                .show_header(ui, |ui| {
+                    ui.label(egui::RichText::new(t.text("friendly-internationals", None)).font(theme::bold(12.0)));
+                })
+                .body(|ui| {
+                    for c in others {
+                        if club_row(ui, files, world, c, viewed) {
+                            clicked_club = Some(c);
+                        }
+                    }
+                });
+        }
     }
 
     clicked_club

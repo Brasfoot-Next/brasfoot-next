@@ -14,6 +14,11 @@ pub struct ModState {
     pub smart_ai: bool,
     /// `bfmod.Economia`: None until the economy starts on this save (`clubes == null`).
     pub economy: Option<EconomyState>,
+    /// The game's pre-season screens are open (`f.aa()` waiting on `cR.pl()` and `cR.AC()`, or
+    /// `bV.pl()` in a new game): the season's first day is not looked for until they close. Not
+    /// the mod's; kept with the save so a save made then still starts its season.
+    #[serde(default)]
+    pub pre_season: Option<PreSeason>,
     /// `bfmod.Premios`, `HallDaFama` and `Clubes`: what the season-end awards keep.
     #[serde(default)]
     pub awards: AwardsState,
@@ -1704,4 +1709,14 @@ impl YouthPlanState {
     pub fn position(&self, id: i32) -> Option<usize> {
         self.index.find(self.clubs.len(), id, |i| self.clubs[i].club)
     }
+}
+
+/// What the pre-season screens offer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PreSeason {
+    /// `cR.pl()`, "Deseja marcar amistosos?": only at a new season, not in a new game.
+    pub friendlies: bool,
+    /// A new season (`f.aa()`), whose first day is played when the screens close (`f.V()`);
+    /// a new game only looks for it (`bV.AB()`).
+    pub new_season: bool,
 }

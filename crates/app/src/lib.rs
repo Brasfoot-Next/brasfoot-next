@@ -73,6 +73,15 @@ impl App {
                         screen.tables_open = true;
                     }
                     Ok("calendar") => screen.calendar_open = true,
+                    Ok("season-summary") => screen.summary = Some(screens::season_summary::SummaryState::new(&screen.career.world, &t)),
+                    Ok("pre-season") => screen.career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: true, new_season: false }),
+                    Ok("pre-season-tournament") => screen.career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: false, new_season: false }),
+                    Ok("friendlies") => screen.open_friendlies(),
+                    Ok("transfers") => {
+                        screen.history_club = Some(screen.club);
+                        screen.history_from = Some(screen.club);
+                        screen.history_open = true;
+                    }
                     Ok("simulate") => screen.simulate_open = true,
                     Ok("coaches") => screen.coaches_open = true,
                     Ok("lineup") => screen.lineup_open = true,

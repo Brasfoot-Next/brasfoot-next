@@ -11,8 +11,21 @@ use crate::{format, motion, theme, view};
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK)).inner_margin(12);
     motion::dialog(ctx, "calendar", open, egui::vec2(736.0, 576.0), frame, |ui, open| {
-            if widgets::dialog_title(ui, files, None, &t.text("calendar-title", None)) {
+            // a.eg's Agenda menu: "Jogos Amistosos" (eg.re()), for the human's own club
+            let human = s.career.human_club();
+            let can_mark = human == Some(s.club) && !s.career.world.game.season_over && s.career.world.mods.pre_season.is_none();
+            let mut friendlies = false;
+            if widgets::dialog_title_with(ui, files, None, &t.text("calendar-title", None), |ui| {
+                if can_mark && crate::screens::controls::compact_button(ui, &t.text("calendar-friendlies", None), crate::screens::controls::Kind::Secondary, true).clicked() {
+                    friendlies = true;
+                }
+            }) {
                 *open = false;
+            }
+            if friendlies {
+                *open = false;
+                s.open_friendlies();
+                return;
             }
             ui.add_space(8.0);
             let world = &s.career.world;

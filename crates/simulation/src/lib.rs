@@ -13,6 +13,7 @@ pub mod cup;
 pub mod evolution;
 pub mod fixture_tables;
 pub mod fixtures;
+pub mod friendlies;
 pub mod game;
 pub mod human;
 pub mod knockout;

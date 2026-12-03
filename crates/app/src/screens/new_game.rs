@@ -713,7 +713,7 @@ impl CoachStep {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if controls::button(ui, &t.text("add-human-coach-button-start", None), controls::Kind::Primary, true).clicked() {
-                    // bV.oq(), then bV.AB() (the friendly tournament of a.jH is not ported)
+                    // bV.oq(), then bV.pl() (the friendly tournament of a.jH) or bV.AB()
                     match self.validate(t) {
                         None => {
                             self.hire();
@@ -727,21 +727,9 @@ impl CoachStep {
         ui.add_space(32.0);
         if start {
             let mut career = std::mem::replace(&mut self.career, Career::empty());
-            if self.friendly_tournament
-                && let Some(first_human) = career.world.game.human_clubs.first().copied()
-            {
-                let mut invited = vec![first_human];
-                for &c in &career.world.game.clubs {
-                    if c != first_human && career.world.club(c).league_club {
-                        invited.push(c);
-                        if invited.len() == 8 {
-                            break;
-                        }
-                    }
-                }
-                if invited.len() >= 4 {
-                    career.create_friendly_tournament(&t.text("add-human-coach-friendly-name", None), invited);
-                }
+            if self.friendly_tournament {
+                // bV.pl(): the friendly tournament's screen (a.jH) comes before the first day
+                career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: false, new_season: false });
             }
             match career.begin() {
                 Ok(()) => return Some(career),

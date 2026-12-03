@@ -90,6 +90,18 @@ impl Sim<'_> {
             self.world.competition_mut(t).main_stage = None;
         }
         self.world.game.season_over = false;
+        // cR.pl() and cR.AC(): with the screens on and a human coach with a club, the friendlies
+        // and the friendly tournament are offered before the first day (f.bs, !f.bD())
+        if self.runtime.screens && self.world.game.human_coaches.iter().any(|&c| self.world.coach(c).club_id.is_some()) {
+            self.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: true, new_season: true });
+            return;
+        }
+        self.start_season();
+    }
+
+    /// `f.az()` and `f.V()` once the pre-season screens close (`jH.AU()`, `jH.AV()`, `cR.AC()`).
+    pub fn start_season(&mut self) {
+        self.world.mods.pre_season = None;
         self.find_next_day();
         // V(): f.ap() plays the first day unless a human club plays it (the screens then ask for
         // the line-up)

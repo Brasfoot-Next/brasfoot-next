@@ -76,6 +76,9 @@ pub struct MinutePools {
 #[derive(Debug, Default)]
 pub struct Runtime {
     pub rng: RandomSource,
+    /// `f.bs`: the game runs with its screens, which ask the human at the season start.
+    /// Off in the harnesses and the tests.
+    pub screens: bool,
     /// What `Calendar.getInstance()` reads: the clock and the time zone.
     pub clock: Clock,
     /// The game's name lists, for the players it creates.

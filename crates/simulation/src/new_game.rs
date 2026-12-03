@@ -621,43 +621,6 @@ impl Sim<'_> {
         add(|g| &mut g.super_cup_d, CompetitionKind::SuperCupD, 5, 1);
         add(|g| &mut g.intercontinental_cup, CompetitionKind::IntercontinentalCup, 5, 2);
     }
-
-    /// `a.jH`: creates a pre-season friendly tournament with `clubs` (4, 6, or 8 teams).
-    pub fn create_friendly_tournament(&mut self, name: &str, mut clubs: Vec<ClubId>) {
-        let count = clubs.len();
-        if count < 4 {
-            return;
-        }
-        let cup = match self.world.game.friendly_tournament {
-            Some(c) => c,
-            None => {
-                let id = CompetitionId(self.world.competitions.len() as u32);
-                self.world.competitions.push(Competition {
-                    class: CompetitionKind::FriendlyTournament,
-                    kind: 11,
-                    name: name.to_owned(),
-                    ..Default::default()
-                });
-                self.world.game.friendly_tournament = Some(id);
-                id
-            }
-        };
-        self.world.competition_mut(cup).name = name.to_owned();
-        self.runtime.rng.shuffle(&mut clubs);
-        let groups = if count == 8 { 2 } else { 1 };
-        let knockout_teams = if count == 8 { 2 } else { 0 };
-        let options = crate::stages::StageOptions {
-            teams: count,
-            groups,
-            knockout_teams,
-            two_rounds: false,
-            two_legged_knockout: vec![false; 7],
-            ..Default::default()
-        };
-        let stage = self.new_league_stage(&options, &clubs, 0, 11, cup, true);
-        self.world.stage_mut(stage).name = name.to_owned();
-        self.world.competition_mut(cup).main_stage = Some(stage);
-    }
 }
 
 impl Sim<'_> {

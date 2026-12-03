@@ -36,8 +36,23 @@ impl Sim<'_> {
         competition: CompetitionId,
         stadium: Option<StadiumId>,
     ) -> MatchId {
+        self.new_match_in(Some(stage), round, home, away, day, competition, stadium)
+    }
+
+    /// `best.I(L, ...)` with the stage it may lack: a friendly (`f.a.b`) has none, and the day
+    /// then lists no stage for it (`a.a(L)` adds the null, which `f.aC()` skips).
+    pub fn new_match_in(
+        &mut self,
+        stage: Option<StageId>,
+        round: i32,
+        home: ClubId,
+        away: ClubId,
+        day: usize,
+        competition: CompetitionId,
+        stadium: Option<StadiumId>,
+    ) -> MatchId {
         let mut m = Match {
-            stage: Some(stage),
+            stage,
             home: Some(home),
             away: Some(away),
             day: day as i32,
@@ -48,7 +63,7 @@ impl Sim<'_> {
         if let Some(s) = m.stadium {
             m.stadium_condition = self.world.stadium(s).condition;
         }
-        let stage_kind = self.world.stage(stage).kind_code();
+        let stage_kind = stage.map(|s| self.world.stage(s).kind_code()).unwrap_or(-1);
         if stage_kind == 9 {
             // a qualifier: a ground of the home team's country (c.a.SR.s(pais))
             let country = self.world.club(home).country;
@@ -69,7 +84,9 @@ impl Sim<'_> {
         self.world.matches.push(m);
         let d = &mut self.world.game.days[day];
         d.matches.push(id);
-        if !d.stages.contains(&stage) {
+        if let Some(stage) = stage
+            && !d.stages.contains(&stage)
+        {
             d.stages.push(stage);
         }
         if !d.competitions.contains(&competition) {

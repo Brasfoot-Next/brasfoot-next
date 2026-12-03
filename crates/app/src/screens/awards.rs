@@ -414,7 +414,7 @@ fn columns(t: &Translator, specs: &[ColumnSpec]) -> Vec<(String, f32)> {
 
 
 /// `nomeClube(Candidato)`
-fn club_name(t: &Translator, world: &World, c: &Candidate) -> String {
+pub(crate) fn club_name(t: &Translator, world: &World, c: &Candidate) -> String {
     c.club.map(|k| world.club(k).name.clone()).unwrap_or_else(|| t.text("awards-ceremony-no-club", None))
 }
 
@@ -556,11 +556,11 @@ fn winners_rows(t: &Translator, world: &World) -> Vec<Vec<Cell>> {
 }
 
 /// A player of the team of the year on the pitch (`Escalado`).
-struct Picked {
-    slot: TeamSlot,
-    name: String,
-    club: String,
-    country: i32,
+pub(crate) struct Picked {
+    pub slot: TeamSlot,
+    pub name: String,
+    pub club: String,
+    pub country: i32,
 }
 
 /// `selecao(Temporada)`: the season shown (partial while it runs) and the past ones recorded.
@@ -622,7 +622,7 @@ fn slot_places(slot: TeamSlot) -> &'static [(f32, f32)] {
     }
 }
 
-fn paint_team(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect, team: &[Picked]) {
+pub(crate) fn paint_team(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect, team: &[Picked]) {
     crate::screens::pitch::paint_pitch(ui.painter(), rect);
     let field = rect.shrink2(vec2(40.0, 16.0));
     let mut used: HashMap<u8, usize> = HashMap::new();

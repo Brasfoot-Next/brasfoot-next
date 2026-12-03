@@ -14,6 +14,7 @@ use brasfoot_persistence::native::{read_save, write_save};
 use brasfoot_systems::ModSystems;
 use brasfoot_model::options::GameOptions;
 use brasfoot_simulation::Sim;
+use brasfoot_simulation::friendlies::{FriendlyAnswer, TournamentFormula};
 use brasfoot_simulation::human::HumanDecisions;
 use brasfoot_simulation::human::substitutions::MatchGrid;
 use brasfoot_simulation::new_game::NewGame;
@@ -68,6 +69,7 @@ impl Career {
     fn new(world: World, path: PathBuf, files: &GameFiles) -> Self {
         let mut runtime = Runtime::new(RandomSource::from_clock());
         runtime.names = files.name_lists();
+        runtime.screens = true;
         #[cfg(not(target_arch = "wasm32"))]
         let config = std::fs::read_to_string(files.dir.join("bfmod.config")).unwrap_or_default();
         #[cfg(target_arch = "wasm32")]
@@ -286,15 +288,57 @@ impl Career {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.hire_new_human_coach(club, name, nationality);
     }
 
-    /// `a.jH`: creates a pre-season friendly tournament.
-    pub fn create_friendly_tournament(&mut self, name: &str, clubs: Vec<ClubId>) {
-        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.create_friendly_tournament(name, clubs);
+    fn sim(&mut self) -> Sim<'_> {
+        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }
+    }
+
+    /// `jH.AU()`: the pre-season friendly tournament (`f.L.a`).
+    pub fn create_friendly_tournament(&mut self, clubs: Vec<ClubId>, formula: TournamentFormula, name: &str, city: &str, draw: bool) {
+        self.sim().create_friendly_tournament(clubs, formula, name, city, draw);
+    }
+
+    /// `f.a.L(ah)`: the friendly days the club is free on.
+    pub fn friendly_dates(&mut self, club: ClubId) -> Vec<usize> {
+        self.sim().friendly_dates(club)
+    }
+
+    /// `f.a.a(ah, ah, int, int)`
+    pub fn friendly_answer(&mut self, club: ClubId, rival: ClubId, at_home: bool, day: usize) -> FriendlyAnswer {
+        self.sim().friendly_answer(club, rival, at_home, day)
+    }
+
+    /// `a.h.mL()`: the friendly, its fee paid first when the rival asked for one.
+    pub fn schedule_friendly(&mut self, club: ClubId, rival: ClubId, at_home: bool, day: usize, fee: i32) {
+        let mut sim = self.sim();
+        if fee > 0 {
+            sim.pay_friendly_fee(club, fee);
+        }
+        sim.schedule_friendly(club, rival, at_home, day);
+    }
+
+    /// The pre-season screens close: a new season looks for its first day and plays it
+    /// (`f.az()`, `f.V()`), a new game only looks for it (`bV.AB()`).
+    pub fn start_season(&mut self) -> Result<(), CareerError> {
+        let new_season = self.world.mods.pre_season.as_ref().is_some_and(|p| p.new_season);
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let mut sim = self.sim();
+            if new_season {
+                sim.start_season();
+            } else {
+                sim.world.mods.pre_season = None;
+                sim.find_next_day();
+            }
+        }));
+        result.map_err(|panic| CareerError::NotPortedYet(panic_text(panic)))
     }
 
     /// `bV.AB()`: the first match day (`f.az()`), and the career's first save, named after its
     /// first human coach.
     pub fn begin(&mut self) -> Result<(), String> {
-        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.find_next_day();
+        // with the friendly tournament asked for (bV.pl()), the day is looked for once it is made
+        if self.world.mods.pre_season.is_none() {
+            self.sim().find_next_day();
+        }
         let coach = self.world.game.human_coaches.first().map(|&c| self.world.coach(c).name.clone()).unwrap_or_default();
         self.path = free_save_path(&coach);
         self.save(None)

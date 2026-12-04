@@ -198,6 +198,9 @@ pub const POSITION_DEFENDER: Color32 = Color32::from_rgb(0x2f, 0x6f, 0xd6);
 pub const POSITION_MIDFIELDER: Color32 = Color32::from_rgb(0x1f, 0x9d, 0x63);
 pub const POSITION_FORWARD: Color32 = Color32::from_rgb(0xd0, 0x45, 0x4a);
 /// The pitch drawn by the app: two greens for the stripes and the lines.
+/// The two sides of a match on the drawn pitch: home and away.
+pub const MATCH_HOME: Color32 = Color32::from_rgb(0x4f, 0x8f, 0xf7);
+pub const MATCH_AWAY: Color32 = Color32::from_rgb(0xf2, 0x8c, 0x28);
 pub const PITCH_DARK: Color32 = Color32::from_rgb(0x1d, 0x5c, 0x37);
 pub const PITCH_LIGHT: Color32 = Color32::from_rgb(0x22, 0x68, 0x3e);
 

@@ -488,6 +488,18 @@ live-round-continue = Continuar
 live-round-penalties = Pên: { $home } x { $away }
 live-round-pause = Pausar
 live-round-resume = Retomar
+match-view-goal = GOL!
+match-view-penalty = Pênalti!
+match-view-free-kick = Falta perigosa
+match-view-save = Defesa de { $player }
+match-view-wide = { $player } chuta para fora
+match-view-defending = { $club } sai jogando da defesa
+match-view-midfield = { $club } troca passes no meio-campo
+match-view-attacking = { $club } no ataque
+match-view-danger = Perigo! { $club } chega na área
+match-ratings-title = Notas dos jogadores
+match-ratings-best = Melhor em campo: { $player } ({ $rating })
+match-ratings-substitutes = Substituições
 
 # Contract Renewal (a.fy - Novo Contrato)
 contract-title = Renovação de Contrato

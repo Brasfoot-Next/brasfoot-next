@@ -24,6 +24,11 @@ pub struct StartScreen {
     game_saves: Vec<PathBuf>,
     #[cfg(not(target_arch = "wasm32"))]
     path: String,
+    /// The `.bfn` the browser's file picker read.
+    #[cfg(target_arch = "wasm32")]
+    upload: crate::screens::editor::io::UploadedFile,
+    #[cfg(target_arch = "wasm32")]
+    notice: Option<String>,
     error: Option<String>,
 }
 
@@ -35,6 +40,10 @@ impl StartScreen {
             game_saves: _files.saves(),
             #[cfg(not(target_arch = "wasm32"))]
             path: String::new(),
+            #[cfg(target_arch = "wasm32")]
+            upload: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            notice: None,
             error: None,
         }
     }
@@ -73,6 +82,9 @@ impl StartScreen {
                 }
             }
 
+            #[cfg(target_arch = "wasm32")]
+            self.backup(ui, t);
+
             #[cfg(not(target_arch = "wasm32"))]
             {
                 menu::section(ui, &t.text("start-import", None));
@@ -109,5 +121,57 @@ impl StartScreen {
             None => {}
         }
         navigation
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl StartScreen {
+    /// The web build only: each career's `.bfn` to download, and a downloaded one to load back.
+    fn backup(&mut self, ui: &mut egui::Ui, t: &Translator) {
+        use crate::screens::editor::io;
+        let uploaded = self.upload.lock().ok().and_then(|mut slot| slot.take());
+        if let Some((name, bytes)) = uploaded {
+            match brasfoot_persistence::native::decode_meta(&mut &bytes[..]) {
+                Ok(meta) => {
+                    let base = std::path::Path::new(&name).file_stem().and_then(|s| s.to_str()).unwrap_or("carreira").to_owned();
+                    let mut stem = base.clone();
+                    let mut n = 2;
+                    while crate::web_saves::exists(&stem) {
+                        stem = format!("{base} {n}");
+                        n += 1;
+                    }
+                    crate::web_saves::write(&stem, bytes, Default::default());
+                    self.notice = Some(t.text("start-backup-loaded", Some(&args([("club", meta.club.clone())]))));
+                    self.error = None;
+                    self.careers = own_saves();
+                }
+                Err(_) => self.error = Some(t.text("start-backup-not-a-save", Some(&args([("name", name)])))),
+            }
+        }
+        menu::section(ui, &t.text("start-backup", None));
+        ui.label(egui::RichText::new(t.text("start-backup-hint", None)).color(theme::MUTED));
+        ui.add_space(8.0);
+        if let Some(notice) = &self.notice {
+            ui.label(egui::RichText::new(notice).font(theme::bold(13.0)).color(theme::GOOD));
+            ui.add_space(6.0);
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (path, meta) in &self.careers {
+                let label = t.text("start-backup-download", Some(&args([("club", meta.club.clone()), ("season", meta.season.to_string())])));
+                if controls::button(ui, &label, controls::Kind::Secondary, true).clicked() {
+                    let stem = crate::career::save_stem(path);
+                    if let Some(bytes) = crate::web_saves::read(&stem)
+                        && let Err(e) = io::web_download(&format!("{stem}.bfn"), "application/octet-stream", &bytes)
+                    {
+                        self.error = Some(e);
+                    }
+                }
+            }
+            if controls::button(ui, &t.text("start-backup-upload", None), controls::Kind::Primary, true).clicked() {
+                io::open_web_file_picker(".bfn", self.upload.clone());
+            }
+        });
+        // the picker answers later: look again until it does
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
     }
 }

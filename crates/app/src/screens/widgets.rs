@@ -197,6 +197,22 @@ pub fn position_name(t: &Translator, position: i32) -> String {
     t.text(&format!("position-{position}"), None)
 }
 
+/// The role inside the position (`Motor.NOMES`).
+pub fn role_name(t: &Translator, role: brasfoot_model::player::Role) -> String {
+    t.text(&format!("role-{}", role.index()), None)
+}
+
+/// The position's name, with the role when the position has two ("Meia (Volante)").
+pub fn position_with_role(t: &Translator, world: &brasfoot_model::world::World, p: brasfoot_model::ids::PlayerId) -> String {
+    let x = world.player(p);
+    let (position, role) = (position_name(t, x.position), role_name(t, brasfoot_engine::tactics::role(world, p)));
+    if position == role { position } else { t.text("player-position-with-role", Some(&brasfoot_i18n::args([("position", position), ("role", role)]))) }
+}
+
+pub fn role_short(t: &Translator, role: brasfoot_model::player::Role) -> String {
+    t.text(&format!("role-short-{}", role.index()), None)
+}
+
 /// `aq.rK`: D, E.
 pub fn side_short(t: &Translator, side: i32) -> String {
     t.text(&format!("side-short-{side}"), None)

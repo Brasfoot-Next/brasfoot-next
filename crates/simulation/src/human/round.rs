@@ -73,6 +73,12 @@ impl LiveRound {
     pub fn human_row(&self) -> Option<&LiveRow> {
         self.rows.iter().find(|r| r.human)
     }
+
+    /// `Taticas.Partida.automatica` of a human club's match: the staff picked the human's
+    /// tactic for it.
+    pub fn automatic_tactic(&self, m: MatchId) -> bool {
+        self.engines.get(&m).and_then(|e| e.tactics.as_ref()).is_some_and(|t| t.automatic)
+    }
 }
 
 /// `h.a.abg`, the shoot-out order of an AI club: higher position first, else strength, else

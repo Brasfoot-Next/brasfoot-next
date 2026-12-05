@@ -34,6 +34,8 @@ fn main() -> eframe::Result {
             if let Some(zoom) = std::env::var("BF_ZOOM").ok().and_then(|z| z.parse::<f32>().ok()) {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
+            // the GitHub releases: a newer one is installed for the next start
+            brasfoot_next::updater::start(&cc.egui_ctx);
             Ok(Box::new(App::new(translator, GameFiles::locate().with_patches(Library::open()))))
         }),
     )
@@ -52,6 +54,8 @@ fn main() {
     let web_options = eframe::WebOptions::default();
 
     wasm_bindgen_futures::spawn_local(async {
+        // the careers are read from IndexedDB before the first screen lists them
+        brasfoot_next::web_saves::preload().await;
         let document = web_sys::window()
             .expect("no global window exists")
             .document()

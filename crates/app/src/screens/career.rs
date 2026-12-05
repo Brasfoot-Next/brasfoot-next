@@ -82,6 +82,9 @@ pub struct CareerScreen {
     pub status: Option<(String, egui::Color32)>,
     /// The note of the "Salvar" entry while the save is written and a moment after.
     pub save_toast: Option<super::save_toast::SaveToast>,
+    /// The window "Atualizações e versões".
+    #[cfg(not(target_arch = "wasm32"))]
+    pub updates_open: bool,
     pub awards: Option<awards::AwardsState>,
     /// The season's summary at its end (not in the game).
     pub summary: Option<season_summary::SummaryState>,
@@ -179,6 +182,8 @@ impl CareerScreen {
             standings_rounds: false,
             status: None,
             save_toast: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            updates_open: false,
             awards: None,
             summary: None,
             friendly: None,
@@ -197,6 +202,10 @@ impl CareerScreen {
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
         self.open_awards_at_season_end(t);
+        // f.ap(): the autosave when the days stop for the player's match
+        if self.career.autosave_due() {
+            self.save_toast = Some(super::save_toast::SaveToast::started(ui.ctx(), self.career.save_in_background()));
+        }
         self.mod_tick();
         self.fast_forward_step(&ui.ctx().clone(), t);
         self.simulate_step(&ui.ctx().clone(), t);
@@ -206,10 +215,13 @@ impl CareerScreen {
         egui::Panel::top("toolbar").frame(egui::Frame::new().fill(theme::OUTER)).show(ui, |ui| {
             toolbar.show(ui, |ui| navigation = self.toolbar(ui, t, files));
         });
-        if let Some(outcome) = self.career.finished_save()
-            && let Some(toast) = &mut self.save_toast
-        {
-            toast.finished(ui.ctx(), outcome);
+        if let Some(outcome) = self.career.finished_save() {
+            match &mut self.save_toast {
+                Some(toast) => toast.finished(ui.ctx(), outcome),
+                // a save nobody watched that failed still says so
+                None if outcome.is_err() => self.save_toast = Some(super::save_toast::SaveToast::started(ui.ctx(), outcome)),
+                None => {}
+            }
         }
         if let Some(toast) = &self.save_toast
             && !super::save_toast::show(toast, ui.ctx(), t)
@@ -231,6 +243,14 @@ impl CareerScreen {
         });
         newspaper::drain_news(self, t);
         let ctx = ui.ctx().clone();
+        // the restart of an update: the career is saved first
+        #[cfg(not(target_arch = "wasm32"))]
+        if super::updates::window(&ctx, t, &mut self.updates_open) {
+            match self.career.save(None) {
+                Ok(()) => crate::updater::restart(&ctx),
+                Err(e) => self.save_toast = Some(super::save_toast::SaveToast::started(&ctx, Err(e))),
+            }
+        }
         // the dialogs are drawn while they fade out too
         let mut open = self.tables_open;
         standings::window(self, &ctx, t, files, &mut open);
@@ -767,6 +787,11 @@ impl CareerScreen {
                     }
                     ui.close();
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                if widgets::menu_entry(ui, &t.text("options-updates", None), true, "") {
+                    self.updates_open = true;
+                    ui.close();
+                }
                 widgets::menu_separator(ui);
                 if widgets::menu_entry(ui, &t.text("options-close-career", None), true, "") {
                     navigation = Navigation::CloseCareer;
@@ -776,6 +801,13 @@ impl CareerScreen {
                 ui.add_space(14.0);
                 let today = format::date(t, &self.career.runtime.clock, self.career.world.today_millis());
                 ui.label(egui::RichText::new(today).font(theme::bold(13.0)).color(egui::Color32::WHITE));
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    ui.add_space(12.0);
+                    if super::updates::toolbar_pill(ui, t) {
+                        self.updates_open = true;
+                    }
+                }
             });
         });
         navigation

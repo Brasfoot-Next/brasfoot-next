@@ -239,7 +239,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         (
             x.name.clone(),
             x.country,
-            x.position,
+            widgets::position_with_role(t, world, p),
             x.side,
             x.age,
             x.contract_until,
@@ -304,7 +304,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         let small = |ui: &mut egui::Ui, s: String| {
             ui.label(egui::RichText::new(s).font(theme::regular(11.0)).color(text));
         };
-        small(ui, t.text("player-line-long", Some(&args([("position", widgets::position_name(t, position)), ("side", t.text(&format!("side-{}", side), None)), ("age", age.to_string())]))));
+        small(ui, t.text("player-line-long", Some(&args([("position", position), ("side", t.text(&format!("side-{}", side), None)), ("age", age.to_string())]))));
         if is_injured {
             small(ui, t.text("player-injured-until", Some(&args([("date", format::date_medium(t, &s.career.runtime.clock, injured_until))]))));
         } else {

@@ -55,6 +55,8 @@ pub mod support;
 pub mod team_of_round;
 pub mod teams;
 pub mod training;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updates;
 pub mod trophies;
 pub mod widgets;
 pub mod youth;

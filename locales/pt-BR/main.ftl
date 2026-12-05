@@ -47,6 +47,23 @@ position-1 = Lateral
 position-2 = Zagueiro
 position-3 = Meia
 position-4 = Atacante
+# Motor.NOMES: the role inside the position (the mod's slot kinds)
+role-0 = Goleiro
+role-1 = Zagueiro
+role-2 = Lateral
+role-3 = Ala
+role-4 = Volante
+role-5 = Meia
+role-6 = Atacante
+role-7 = Ponta
+role-short-0 = G
+role-short-1 = ZAG
+role-short-2 = LAT
+role-short-3 = ALA
+role-short-4 = VOL
+role-short-5 = MEI
+role-short-6 = ATA
+role-short-7 = PON
 side-short-0 = D
 side-short-1 = E
 side-0 = Direito
@@ -114,6 +131,12 @@ start-open-file-hint = Caminho de um arquivo .s22 ou .bfn
 start-import-detail = Save do Brasfoot, vira uma carreira nova
 start-open = Abrir
 start-error-read = Não foi possível abrir: { $reason }
+start-backup = Cópia de segurança
+start-backup-hint = As carreiras ficam guardadas neste navegador. Baixe o arquivo .bfn de vez em quando: limpar os dados do site apaga as carreiras, e o arquivo baixado pode ser carregado aqui de novo, neste ou em outro computador.
+start-backup-download = Baixar { $club } ({ $season }ª temporada)
+start-backup-upload = Carregar arquivo .bfn
+start-backup-loaded = Carreira carregada: { $club }
+start-backup-not-a-save = O arquivo { $name } não é um save do Brasfoot Next.
 
 # Main toolbar (a.eg, bfmod.BarraPrincipal)
 toolbar-home = Início
@@ -262,6 +285,14 @@ player-card-games = Jogos:
 player-card-goals = Gols:
 player-card-assists = Assistências:
 player-card-average = Nota Média:
+# the legend under the pitches of the line-up and the substitutions
+pitch-legend-overall = Overall
+pitch-legend-role = Função
+pitch-legend-energy = Energia
+pitch-legend-defence = Defensor
+pitch-tip-overall = Overall { $value }
+pitch-tip-energy = Energia { $value }%
+player-position-with-role = { $position } ({ $role })
 player-line = { $position } - Lado { $side } - { $age } anos
 player-strength = Força:
 player-value = Valor:
@@ -555,6 +586,8 @@ player-search-label-strength = Força
 player-search-label-value = Valor
 player-search-label-trait1 = Característica 1
 player-search-label-trait2 = Característica 2
+player-search-label-role = Função
+player-search-label-any-trait = Característica (1 ou 2)
 player-search-label-nationality = Nacionalidade
 player-search-label-playing-in = Atuando no
 player-search-label-goalkeeping = Goleiro
@@ -586,6 +619,7 @@ player-search-result-many = { $count ->
    *[other] { $count } jogadores encontrados
 }
 player-search-column-position = P
+player-search-column-role = Função
 player-search-column-name = Nome
 player-search-column-club = Time
 player-search-column-side = L
@@ -679,6 +713,31 @@ match-substitutions-halftime = Intervalo
 match-substitutions-subs-left = Substituições restantes: { $count }
 match-substitutions-formation = { $d }-{ $m }-{ $a }
 match-substitutions-events = Lances
+# Taticas.mostrarRival, Taticas.texto
+match-substitutions-rival-tactic = { $club } joga: { $style ->
+        [1] Ataque total
+        [2] Contra-ataque
+       *[0] Equilibrado
+    } · marcação { $marking ->
+        [1] pesada
+        [2] muito pesada
+       *[0] leve
+    } · { $focus ->
+        [1] pelas laterais
+       *[0] pelo meio
+    }
+match-substitutions-own-automatic = {"   ·   "}Sua tática (automática): { $style ->
+        [1] Ataque total
+        [2] Contra-ataque
+       *[0] Equilibrado
+    } · marcação { $marking ->
+        [1] pesada
+        [2] muito pesada
+       *[0] leve
+    } · { $focus ->
+        [1] pelas laterais
+       *[0] pelo meio
+    }
 
 # a.fB: preferences
 options-preferences = Preferências

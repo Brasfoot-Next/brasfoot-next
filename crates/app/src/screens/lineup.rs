@@ -38,6 +38,8 @@ pub const FORMATION_KEYS: [&str; 14] = [
     "lineup-formation-4231-wings",
 ];
 /// `aq.pb`: the pitch's condition (`I.dX()`).
+/// The legend under the pitch.
+const LEGEND: f32 = 28.0;
 const CONDITION_KEYS: [&str; 4] = ["lineup-pitch-excellent", "lineup-pitch-very-good", "lineup-pitch-bad", "lineup-pitch-poor"];
 
 
@@ -142,12 +144,12 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
     let gap = 12.0;
     let height = (ui.available_height() - FOOTER - gap).max(240.0);
     // the pitch at the original's 2:3, leaving the squad at least 520 wide
-    let pitch_width = (height * 2.0 / 3.0).min(ui.available_width() - 520.0 - gap).max(220.0);
+    let pitch_width = ((height - LEGEND) * 2.0 / 3.0).min(ui.available_width() - 520.0 - gap).max(220.0);
     let pitch_size = vec2(pitch_width, pitch_width * 1.5);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(pitch_size.x);
-            ui.add_space(((height - pitch_size.y) / 2.0).max(0.0));
+            ui.add_space(((height - LEGEND - pitch_size.y) / 2.0).max(0.0));
             // bz.u, x, v: ah.k(), ah.j(), ah.n() at once, as the original
             if let Some((which, p)) = pitch(state, ui, t, &s.career.world, &mut targets, pitch_size) {
                 let club = s.career.world.club_mut(human_club);
@@ -157,6 +159,8 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
                     _ => club.corner_taker = Some(p),
                 }
             }
+            ui.add_space(6.0);
+            super::pitch::legend(ui, t, true);
         });
         ui.add_space(gap);
         ui.vertical(|ui| {
@@ -183,7 +187,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
             }
         });
     });
-    drop_dragged(state, ui, &s.career.world, &targets);
+    drop_dragged(state, ui, t, &s.career.world, &targets);
     // bz: the space bar plays, like the button
     if ui.input(|i| i.key_pressed(egui::Key::Space)) {
         play = true;
@@ -245,7 +249,7 @@ fn short_squad(state: &LineupState, t: &Translator, world: &World, club: ClubId)
 }
 
 /// The dragged player follows the pointer; on release it goes to the place under it.
-fn drop_dragged(state: &mut LineupState, ui: &egui::Ui, world: &World, targets: &Targets) {
+fn drop_dragged(state: &mut LineupState, ui: &egui::Ui, t: &Translator, world: &World, targets: &Targets) {
     let Some(from) = state.dragging else { return };
     let (pointer, down, released) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down(), i.pointer.any_released()));
     if let Some(pos) = pointer
@@ -253,9 +257,8 @@ fn drop_dragged(state: &mut LineupState, ui: &egui::Ui, world: &World, targets: 
         && let Some(p) = state.lineup.grid.get(from).and_then(|place| place.player)
     {
         let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("lineup-drag")));
-        let x = world.player(p);
         painter.circle_filled(pos + vec2(0.0, 3.0), TOKEN + 2.0, Color32::from_black_alpha(90));
-        super::pitch::token_with_energy(&painter, pos, x.position, x.strength, Some(x.fitness), &x.name, true, false);
+        super::pitch::player_token(&painter, t, world, p, pos, true, true, false);
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     if released || !down {
@@ -290,9 +293,8 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
         let painter = ui.painter();
         match place.player {
             Some(p) if state.dragging != Some(slot) => {
-                let x = world.player(p);
                 let selected = state.selected_slot == Some(slot) || hovered_target;
-                super::pitch::token_with_energy(painter, center, x.position, x.strength, Some(x.fitness), &x.name, selected, captain == Some(p));
+                super::pitch::player_token(painter, t, world, p, center, true, selected, captain == Some(p));
                 if response.hovered() && state.dragging.is_none() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
                 }
@@ -301,27 +303,7 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
                     let is_fk = free_kicks == Some(p);
                     let is_ck = corners == Some(p);
                     response.on_hover_ui(|ui| {
-                        ui.label(egui::RichText::new(&x.name).font(theme::bold(13.0)).color(theme::TEXT));
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{} · {} · {} anos",
-                                widgets::position_name(t, x.position),
-                                widgets::side_short(t, x.side),
-                                x.age,
-                            ))
-                            .font(theme::regular(11.0))
-                            .color(theme::MUTED),
-                        );
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(format!("{} {}", t.text("squad-column-strength", None), x.strength)).font(theme::bold(12.0)).color(theme::TEXT));
-                            ui.add_space(6.0);
-                            ui.label(egui::RichText::new(format!("{} {}%", t.text("squad-column-energy", None), x.fitness)).font(theme::bold(12.0)).color(theme::energy_color(x.fitness)));
-                        });
-                        ui.label(
-                            egui::RichText::new(format!("{}/{}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2)))
-                                .font(theme::regular(11.0))
-                                .color(theme::MUTED),
-                        );
+                        super::pitch::player_tooltip(ui, t, world, p);
                         let mut roles = Vec::new();
                         if is_cap {
                             roles.push(t.text("lineup-context-captain", None));
@@ -384,7 +366,8 @@ fn player_row(ui: &egui::Ui, t: &Translator, world: &World, state: &LineupState,
             let x = world.player(p);
             widgets::paint_position_badge(&painter, t, pos2(rect.left() + 16.0, rect.center().y), x.position);
             let right = rect.right() - 10.0;
-            painter.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, x.strength.to_string(), theme::bold(12.0), theme::TEXT);
+            let overall = brasfoot_engine::tactics::best_value(world, p);
+            painter.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, overall.to_string(), theme::bold(12.0), theme::rating_color(overall));
             let energy = Rect::from_min_size(pos2(right - 74.0, rect.center().y - 3.0), vec2(42.0, 6.0));
             painter.rect_filled(energy, 3.0, theme::HEADER);
             painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));
@@ -392,6 +375,7 @@ fn player_row(ui: &egui::Ui, t: &Translator, world: &World, state: &LineupState,
             ui.painter().with_clip_rect(name_room).text(pos2(name_room.left(), rect.center().y), egui::Align2::LEFT_CENTER, &x.name, theme::regular(12.0), theme::TEXT);
             if response.hovered() && state.dragging.is_none() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                egui::Tooltip::for_widget(response).show(|ui| super::pitch::player_tooltip(ui, t, world, p));
             }
         }
         _ => {

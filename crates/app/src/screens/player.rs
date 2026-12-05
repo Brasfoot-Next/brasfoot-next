@@ -43,7 +43,7 @@ pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(360.0);
-                    ui.label(egui::RichText::new(t.text("player-line", Some(&args([("position", widgets::position_name(t, x.position)), ("side", widgets::side_short(t, x.side)), ("age", x.age.to_string())])))).font(theme::bold(14.0)));
+                    ui.label(egui::RichText::new(t.text("player-line", Some(&args([("position", widgets::position_with_role(t, world, p)), ("side", widgets::side_short(t, x.side)), ("age", x.age.to_string())])))).font(theme::bold(14.0)));
                     ui.horizontal(|ui| match x.club {
                         Some(c) => {
                             widgets::crest(ui, files, world, c, 18.0);

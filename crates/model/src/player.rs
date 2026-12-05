@@ -12,6 +12,70 @@ pub mod position {
     pub const FORWARD: i32 = 4;
 }
 
+/// The traits (`F.ey`, `F.ez`; names in `aq.qM`) the roles look at.
+pub mod traits {
+    pub const HEADING: i32 = 5;
+    pub const TACKLING: i32 = 7;
+    pub const DRIBBLING: i32 = 8;
+    pub const MARKING: i32 = 10;
+}
+
+/// The slot kinds of the mod's engine (`bfmod.Motor`: goleiro, zagueiro, lateral, ala, volante,
+/// meia, atacante, ponta), in its order: the role a player has inside his position. With
+/// individual skills the engine finds it from the attributes (`Motor.melhorTipo`,
+/// `brasfoot_engine::tactics::role`); without them every kind of a position is worth the same
+/// and [`Role::from_traits`] reads it from the traits instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Role {
+    Goalkeeper,
+    CentreBack,
+    FullBack,
+    WingBack,
+    DefensiveMidfielder,
+    Midfielder,
+    Forward,
+    Winger,
+}
+
+impl Role {
+    /// `Motor.NOMES`' order, the index `Motor.melhorTipo` gives.
+    pub const ALL: [Role; 8] = [Role::Goalkeeper, Role::CentreBack, Role::FullBack, Role::WingBack, Role::DefensiveMidfielder, Role::Midfielder, Role::Forward, Role::Winger];
+
+    /// Not in the original or the mod, for the game without individual skills. Following the
+    /// pairs `F.at(int)` hands out: a midfielder with Desarme or Marcação holds, a full back
+    /// without Marcação is a wing back (Cruzamento, Velocidade, Passe, Finalização), a forward
+    /// with Drible plays wide.
+    pub fn from_traits(position: i32, trait1: i32, trait2: i32) -> Role {
+        let has = |t: i32| trait1 == t || trait2 == t;
+        match position {
+            position::GOALKEEPER => Role::Goalkeeper,
+            position::FULL_BACK if has(traits::MARKING) => Role::FullBack,
+            position::FULL_BACK => Role::WingBack,
+            position::CENTRE_BACK => Role::CentreBack,
+            position::MIDFIELDER if has(traits::TACKLING) || has(traits::MARKING) => Role::DefensiveMidfielder,
+            position::MIDFIELDER => Role::Midfielder,
+            _ if has(traits::DRIBBLING) && !has(traits::HEADING) => Role::Winger,
+            _ => Role::Forward,
+        }
+    }
+
+    /// Its place in [`Role::ALL`], for the catalog's keys.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The position the role belongs to.
+    pub fn position(self) -> i32 {
+        match self {
+            Role::Goalkeeper => position::GOALKEEPER,
+            Role::FullBack | Role::WingBack => position::FULL_BACK,
+            Role::CentreBack => position::CENTRE_BACK,
+            Role::DefensiveMidfielder | Role::Midfielder => position::MIDFIELDER,
+            Role::Forward | Role::Winger => position::FORWARD,
+        }
+    }
+}
+
 /// Indexes of `Player::attributes` (individual-skills mode), in the game's own order
 /// (`F.aF(int)`): the mod's labels Gol, Vel, Tec, Pas, Des, Arm, Fin.
 pub mod attribute {
@@ -68,6 +132,11 @@ impl SeasonStats {
 }
 
 impl Player {
+    /// The role inside his position read from his traits ([`Role::from_traits`]).
+    pub fn role_from_traits(&self) -> Role {
+        Role::from_traits(self.position, self.trait1, self.trait2)
+    }
+
     /// `F.a(Boolean)`: world-class players are always stars.
     pub fn set_star(&mut self, star: bool) {
         self.star = star || self.world_class;
@@ -353,5 +422,21 @@ mod tests {
         p.trait1 = 7;
         p.compute_style();
         assert_eq!(p.style, 0);
+    }
+
+    #[test]
+    fn roles_from_the_traits() {
+        // F.at(3): Desarme/Marcação pairs hold, Armação/Passe pairs create
+        assert_eq!(Role::from_traits(position::MIDFIELDER, 7, 10), Role::DefensiveMidfielder);
+        assert_eq!(Role::from_traits(position::MIDFIELDER, 11, 10), Role::DefensiveMidfielder);
+        assert_eq!(Role::from_traits(position::MIDFIELDER, 4, 11), Role::Midfielder);
+        // F.at(1): Cruzamento/Velocidade is a wing back, any pair with Marcação a full back
+        assert_eq!(Role::from_traits(position::FULL_BACK, 6, 13), Role::WingBack);
+        assert_eq!(Role::from_traits(position::FULL_BACK, 6, 10), Role::FullBack);
+        assert_eq!(Role::from_traits(position::FORWARD, 13, 8), Role::Winger);
+        assert_eq!(Role::from_traits(position::FORWARD, 9, 5), Role::Forward);
+        for role in Role::ALL {
+            assert_eq!(Role::ALL[role.index()], role);
+        }
     }
 }

@@ -33,6 +33,10 @@
 
 Cada versão tem os executáveis prontos na página de [Releases](https://github.com/Brasfoot-Next/brasfoot-next/releases): Linux, Windows, macOS (Apple Silicon e Intel) e a versão web.
 
+O jogo no desktop se atualiza sozinho: ao abrir, ele procura a versão mais nova nas Releases, baixa e instala, e a versão nova vale a partir do próximo início (o botão **Reiniciar agora** faz isso na hora, salvando a carreira antes). A janela **Atualizações e versões** (na abertura e no menu Opções) liga e desliga a atualização automática e instala qualquer versão publicada, inclusive uma anterior, para voltar atrás.
+
+Na versão web as carreiras ficam guardadas no navegador (IndexedDB). A tela **Jogo salvo** baixa o arquivo `.bfn` de cada carreira, como cópia de segurança, e carrega um `.bfn` de volta.
+
 ## Rodando
 
 Precisa do Rust estável (edição 2024).
@@ -56,7 +60,7 @@ Times, elencos e ligas vêm da tela **Patches**, na abertura do jogo. O [banco o
 1. Atualize `version` em `crates/app/Cargo.toml` (por exemplo `0.2.0`) e faça o commit.
 2. Crie e envie a tag: `git tag v0.2.0 && git push origin v0.2.0`.
 
-A [esteira de release](.github/workflows/release.yml) compila o jogo para cada plataforma e publica a Release com os pacotes. Rodada à mão no Actions, ela só compila, sem publicar.
+A [esteira de release](.github/workflows/release.yml) compila o jogo para cada plataforma e publica a Release com os pacotes; a mensagem do commit da tag vira as notas da versão, que a janela **Atualizações e versões** mostra. Rodada à mão no Actions, ela só compila, sem publicar.
 
 ## Documentação
 

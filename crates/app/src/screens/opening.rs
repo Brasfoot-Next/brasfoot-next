@@ -20,11 +20,25 @@ pub struct OpeningScreen {
     /// This app's latest career, read once when the screen opens.
     latest: Option<(PathBuf, SaveMeta)>,
     error: Option<String>,
+    /// The window "Atualizações e versões".
+    #[cfg(not(target_arch = "wasm32"))]
+    updates_open: bool,
 }
 
 impl OpeningScreen {
     pub fn new() -> Self {
-        OpeningScreen { latest: own_saves().into_iter().next(), error: None }
+        OpeningScreen {
+            latest: own_saves().into_iter().next(),
+            error: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            updates_open: false,
+        }
+    }
+
+    /// Development (`BF_SCREEN=updates`): the window of the updates already open.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_updates_open() -> Self {
+        OpeningScreen { updates_open: true, ..OpeningScreen::new() }
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
@@ -34,6 +48,14 @@ impl OpeningScreen {
             ui.add_space(top.max(32.0));
             menu::brand(ui, t, Some(&t.text("opening-subtitle", None)));
             ui.add_space(28.0);
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let asked = crate::screens::updates::banner(ui, t);
+                self.updates_open |= asked.open_window;
+                if asked.restart {
+                    crate::updater::restart(ui.ctx());
+                }
+            }
             if let Some(e) = &self.error {
                 menu::error(ui, e);
             }
@@ -66,6 +88,13 @@ impl OpeningScreen {
                 navigation = Navigation::Support;
             }
             #[cfg(not(target_arch = "wasm32"))]
+            {
+                let detail = t.text("opening-updates-detail", Some(&args([("version", env!("CARGO_PKG_VERSION").to_owned())])));
+                if menu::row(ui, Glyph::Import, &t.text("opening-updates", None), &detail, false, true).clicked() {
+                    self.updates_open = true;
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             if menu::row(ui, Glyph::Power, &t.text("opening-exit", None), "", false, true).clicked() {
                 navigation = Navigation::Exit;
             }
@@ -75,6 +104,10 @@ impl OpeningScreen {
                 ui.label(egui::RichText::new(version).font(theme::regular(11.0)).color(theme::MUTED));
             });
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::screens::updates::window(&ui.ctx().clone(), t, &mut self.updates_open) {
+            crate::updater::restart(ui.ctx());
+        }
         navigation
     }
 }

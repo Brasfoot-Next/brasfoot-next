@@ -23,7 +23,7 @@ use crate::glyphs;
 use crate::screens::career::CareerScreen;
 use crate::screens::menu::{self, Glyph};
 use crate::screens::match_view::{self, Live, PitchPlay, SIDE_COLORS};
-use crate::screens::pitch::{paint_pitch, slot_center, token};
+use crate::screens::pitch::{paint_pitch, slot_center};
 use crate::screens::widgets::{self, crest};
 use crate::{motion, theme};
 use crate::screens::controls;
@@ -618,14 +618,16 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                 });
             });
         });
-        ui.add_space(12.0);
+        ui.add_space(8.0);
+        rival_tactic(s, state, w, ui, t);
+        ui.add_space(8.0);
         let editable = w.editable == Some(w.tab);
         let mut targets: Vec<(usize, Rect)> = Vec::new();
         ui.horizontal_top(|ui| {
             // the pitch
             ui.vertical(|ui| {
                 // the pitch takes the height there is, at the original's 2:3
-                let height = (ui.available_height() - 30.0).clamp(300.0, 600.0);
+                let height = (ui.available_height() - 58.0).clamp(300.0, 600.0);
                 let size = vec2(height * 2.0 / 3.0, height);
                 let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
                 paint_pitch(ui.painter(), rect);
@@ -642,8 +644,10 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                     if let Some(p) = w.grids[w.tab].places[slot]
                         && w.dragging != Some(slot)
                     {
-                        let x = s.career.world.player(p);
-                        super::pitch::token_with_energy(ui.painter(), center, x.position, x.strength, Some(x.fitness), &x.name, w.selected == Some(slot) || target, false);
+                        super::pitch::player_token(ui.painter(), t, &s.career.world, p, center, true, w.selected == Some(slot) || target, false);
+                        if w.dragging.is_none() && response.hovered() {
+                            egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
+                        }
                     } else if w.dragging.is_some_and(|d| (2..=25).contains(&d)) {
                         ui.painter().circle_filled(center, if target { 9.0 } else { 4.0 }, Color32::from_white_alpha(if target { 200 } else { 70 }));
                     }
@@ -651,6 +655,8 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                 let lines = formation(&w.grids[w.tab]);
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(t.text("match-substitutions-formation", Some(&args([("d", lines[0]), ("m", lines[1]), ("a", lines[2])])))).font(theme::bold(13.0)).color(theme::MUTED));
+                ui.set_max_width(size.x);
+                super::pitch::legend(ui, t, true);
             });
             ui.add_space(16.0);
             ui.vertical(|ui| {
@@ -679,6 +685,12 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                                 }
                                 let target = w.dragging.is_some() && pointer.is_some_and(|p| rect.contains(p));
                                 bench_chip(ui, t, &s.career.world, w, slot, rect, target);
+                                if w.dragging.is_none()
+                                    && response.hovered()
+                                    && let Some(p) = w.grids[w.tab].places[slot]
+                                {
+                                    egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
+                                }
                             }
                         });
                         ui.add_space(4.0);
@@ -686,10 +698,17 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                 });
                 ui.add_space(10.0);
                 // the tactics (`Do`, `Dp`, `Dn`), the human's only
-                if editable && let Some(club) = if w.tab == 0 { h } else { a } {
+                if let Some(club) = if w.tab == 0 { h } else { a } {
                     menu::panel().show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        widgets::tactics_combos(ui, t, "match-tactics", &mut s.career.world.club_mut(club).tactics);
+                        if editable {
+                            widgets::tactics_combos(ui, t, "match-tactics", &mut s.career.world.club_mut(club).tactics);
+                        } else {
+                            // not in a.cD, which hides them: the other side's tactic, as the
+                            // mod's line on top tells it (Taticas.mostrarRival)
+                            let mut shown = s.career.world.club(club).tactics.clone();
+                            ui.add_enabled_ui(false, |ui| widgets::tactics_combos(ui, t, "match-tactics-rival", &mut shown));
+                        }
                     });
                     ui.add_space(10.0);
                 }
@@ -712,7 +731,7 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                 });
             });
         });
-        drop_in_match(s, state, w, ui, &targets);
+        drop_in_match(s, state, w, ui, t, &targets);
     });
     // Esc, Space and Enter go back to the match (`pb()`)
     if !open || (!w.fresh && ctx.input(|i| i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter))) {
@@ -745,7 +764,7 @@ fn move_player(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWi
     s.career.move_in_match(&mut w.grids[tab], from, to, state.round.half(), state.round.minute(), w.half_time);
 }
 
-fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ui: &egui::Ui, targets: &[(usize, Rect)]) {
+fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ui: &egui::Ui, t: &Translator, targets: &[(usize, Rect)]) {
     let Some(from) = w.dragging else { return };
     let (pointer, down) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
     if let Some(pos) = pointer
@@ -753,8 +772,7 @@ fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut Substitutions
         && let Some(p) = w.grids[w.tab].places[from]
     {
         let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("match-drag")));
-        let x = s.career.world.player(p);
-        token(&painter, pos, x.position, x.strength, &x.name, true, false);
+        super::pitch::player_token(&painter, t, &s.career.world, p, pos, true, true, false);
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     if !down {
@@ -776,12 +794,57 @@ fn bench_chip(ui: &egui::Ui, t: &Translator, world: &World, w: &SubstitutionsWin
             painter.rect_filled(rect, 6.0, if selected { theme::SELECTION } else { theme::CARD });
             let x = world.player(p);
             widgets::paint_position_badge(&painter, t, pos2(rect.left() + 16.0, rect.center().y), x.position);
-            painter.text(pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, x.strength.to_string(), theme::bold(12.0), theme::TEXT);
-            let room = Rect::from_x_y_ranges(rect.left() + 32.0..=rect.right() - 36.0, rect.y_range());
+            let overall = brasfoot_engine::tactics::best_value(world, p);
+            let right = rect.right() - 10.0;
+            painter.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, overall.to_string(), theme::bold(12.0), theme::rating_color(overall));
+            let energy = Rect::from_min_size(pos2(right - 66.0, rect.center().y - 3.0), vec2(36.0, 6.0));
+            painter.rect_filled(energy, 3.0, theme::HEADER);
+            painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));
+            let room = Rect::from_x_y_ranges(rect.left() + 32.0..=energy.left() - 6.0, rect.y_range());
             ui.painter().with_clip_rect(room).text(pos2(room.left(), rect.center().y), egui::Align2::LEFT_CENTER, &x.name, theme::regular(12.0), theme::TEXT);
         }
         _ => {
             painter.rect_stroke(rect.shrink(0.5), 6.0, Stroke::new(1.0, if target { theme::ACCENT } else { theme::BORDER }), egui::StrokeKind::Inside);
         }
     }
+}
+
+/// `Taticas.mostrarRival`: on top of the window, the rival's real tactic ("<rival> joga: ...")
+/// and, when the staff picked it, the player's own. With the mod's tactics on.
+fn rival_tactic(s: &CareerScreen, state: &RoundState, w: &SubstitutionsWindow, ui: &mut egui::Ui, t: &Translator) {
+    if !s.career.systems.config.on(brasfoot_systems::config::Switch::Tactics) {
+        return;
+    }
+    let world = &s.career.world;
+    let Some(human) = w.editable else { return };
+    let g = world.game_match(w.game_match);
+    let sides = [g.home, g.away];
+    let (Some(rival), Some(mine)) = (sides[1 - human], sides[human]) else { return };
+    let mut text = t.text("match-substitutions-rival-tactic", Some(&tactic_args(world, rival, Some(world.club(rival).name.clone()))));
+    if state.round.automatic_tactic(w.game_match) {
+        text.push_str(&t.text("match-substitutions-own-automatic", Some(&tactic_args(world, mine, None))));
+    }
+    egui::Frame::new().fill(theme::ACCENT.gamma_multiply(0.16)).stroke(Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.5))).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 7)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            widgets::paint_icon(ui.painter(), Rect::from_center_size(ui.cursor().min + vec2(9.0, 9.0), vec2(16.0, 16.0)), glyphs::LINEUP, theme::ACCENT);
+            ui.add_space(22.0);
+            ui.label(egui::RichText::new(text).font(theme::bold(13.0)).color(theme::TEXT));
+        });
+    });
+}
+
+/// `Taticas.texto(int[])`'s parts for a club: style, marking and where it attacks, each clamped
+/// as `estilo`, `marcacao` and `concentrar` do.
+fn tactic_args(world: &World, club: ClubId, name: Option<String>) -> brasfoot_i18n::Args<'static> {
+    let tactics = &world.club(club).tactics;
+    let at = |i: usize, max: i32| tactics.get(i).copied().unwrap_or(0).clamp(0, max);
+    let mut a = brasfoot_i18n::Args::new();
+    if let Some(name) = name {
+        a.set("club", name);
+    }
+    a.set("style", at(1, 2));
+    a.set("marking", at(2, 2));
+    a.set("focus", at(3, 1));
+    a
 }

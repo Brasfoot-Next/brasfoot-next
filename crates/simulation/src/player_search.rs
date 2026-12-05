@@ -2,7 +2,7 @@
 //! (`b.D` with `b.E`).
 
 use brasfoot_model::ids::PlayerId;
-use brasfoot_model::player::attribute;
+use brasfoot_model::player::{Role, attribute};
 use brasfoot_model::saved::Player;
 use brasfoot_model::world::World;
 
@@ -40,6 +40,11 @@ pub struct PlayerFilter {
     pub world_class: bool,
     pub for_loan: bool,
     pub for_sale: bool,
+    /// Not in the original: the role inside the position ([`Role`]).
+    pub role: Option<Role>,
+    /// Not in the original: a trait the player has in either of his two places (`mi` and `mj`
+    /// look at one place each).
+    pub any_trait: Option<i32>,
 }
 
 /// `D.f(String)`: Latin-1 and Latin Extended-A letters to their base letter, per UTF-16 unit.
@@ -79,6 +84,9 @@ impl PlayerFilter {
             return false;
         }
         if self.trait1.is_some_and(|x| p.trait1 != x) || self.trait2.is_some_and(|x| p.trait2 != x) {
+            return false;
+        }
+        if self.role.is_some_and(|r| brasfoot_engine::tactics::role_of(world, p) != r) || self.any_trait.is_some_and(|x| p.trait1 != x && p.trait2 != x) {
             return false;
         }
         if self.nationality.is_some_and(|x| p.country != x) {

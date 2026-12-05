@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, Stroke, vec2};
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::new_game::country_name;
-use crate::screens::pitch::{TOKEN, paint_pitch, slot_center, token};
+use crate::screens::pitch::{TOKEN, paint_pitch, slot_center, token_with_energy};
 use crate::screens::widgets;
 use crate::{motion, theme};
 
@@ -124,7 +124,8 @@ pub fn window(s: &mut CareerScreen, state: &mut TeamOfRoundState, ctx: &egui::Co
             for (i, &p) in eleven.players.iter().enumerate().take(PLACES.len()) {
                 let center = slot_center(rect, PLACES[i]);
                 let x = world.player(p);
-                token(ui.painter(), center, x.position, x.strength, &x.name, best == Some(p), false);
+                let overall = brasfoot_engine::tactics::best_value(world, p);
+                token_with_energy(ui.painter(), center, x.position, overall, None, &x.name, None, best == Some(p), false);
                 if let Some(Some(club)) = eleven.clubs.get(i) {
                     let r = egui::Rect::from_center_size(center + vec2(-TOKEN * 0.9, -TOKEN * 0.8), vec2(16.0, 16.0));
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));

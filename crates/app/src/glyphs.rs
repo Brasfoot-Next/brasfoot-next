@@ -79,3 +79,7 @@ pub const SAVE: &str = "\u{E248}";
 pub const DONE: &str = "\u{E184}";
 /// Phosphor `warning-circle`
 pub const ALERT: &str = "\u{E4E2}";
+/// Phosphor `download-simple`
+pub const DOWNLOAD: &str = "\u{E20C}";
+/// Phosphor `arrows-clockwise`
+pub const REFRESH: &str = "\u{E094}";

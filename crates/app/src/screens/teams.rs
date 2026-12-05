@@ -279,7 +279,7 @@ fn player_card(
         // Player header
         ui.horizontal(|ui| {
             flag(ui, files, p.country, 14.0);
-            let pos = widgets::position_short(t, p.position);
+            let pos = widgets::position_with_role(t, world, player_id);
             ui.label(egui::RichText::new(format!("{} - {pos}", p.name)).font(theme::bold(12.0)));
             if p.star || p.world_class {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());

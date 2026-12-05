@@ -39,7 +39,7 @@ pub fn export_zip(filename: &str, bytes: &[u8], custom_path: Option<&str>) -> Re
 }
 
 #[cfg(target_arch = "wasm32")]
-fn web_download(filename: &str, mime: &str, bytes: &[u8]) -> Result<(), String> {
+pub fn web_download(filename: &str, mime: &str, bytes: &[u8]) -> Result<(), String> {
     use wasm_bindgen::JsCast;
 
     let window = web_sys::window().ok_or("no window")?;

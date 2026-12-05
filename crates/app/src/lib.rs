@@ -9,7 +9,11 @@ pub mod motion;
 pub mod patches;
 pub mod screens;
 pub mod theme;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updater;
 pub mod view;
+#[cfg(target_arch = "wasm32")]
+pub mod web_saves;
 
 use brasfoot_i18n::Translator;
 use eframe::egui;
@@ -59,6 +63,8 @@ impl App {
             Ok("new") => state = State::NewGame(NewGameScreen::new(&files)),
             Ok("patches") => state = State::Patches(PatchesScreen::new()),
             Ok("editor") => state = State::Editor(Box::new(EditorScreen::new(&files))),
+            #[cfg(not(target_arch = "wasm32"))]
+            Ok("updates") => state = State::Opening(OpeningScreen::with_updates_open()),
             _ => {}
         }
         if let Some(path) = std::env::var_os("BF_OPEN").map(std::path::PathBuf::from) {

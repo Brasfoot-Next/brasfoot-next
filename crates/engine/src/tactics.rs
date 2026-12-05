@@ -660,6 +660,30 @@ pub fn best_kind(world: &World, p: PlayerId) -> usize {
     kind
 }
 
+/// The player's role: the kind of `Motor.melhorTipo` with individual skills (as `BaseDialog`
+/// shows it next to the value), the traits' guess without them, where every kind of a position
+/// is worth the same.
+pub fn role(world: &World, p: PlayerId) -> brasfoot_model::player::Role {
+    role_of(world, world.player(p))
+}
+
+/// [`role`] for a player in hand.
+pub fn role_of(world: &World, player: &brasfoot_model::saved::Player) -> brasfoot_model::player::Role {
+    if !individual(world) {
+        return player.role_from_traits();
+    }
+    let mut best = -1;
+    let mut kind = 0;
+    for (t, &s) in TYPICAL_SLOT.iter().enumerate() {
+        let v = mod_value(true, player, s);
+        if crate::tables::SLOT_ROLE[s as usize][0] == player.position && v > best {
+            best = v;
+            kind = t;
+        }
+    }
+    brasfoot_model::player::Role::ALL[kind]
+}
+
 /// `Motor.titular`: in the club's last line-up.
 pub fn is_starter(world: &World, p: PlayerId) -> bool {
     let player = world.player(p);

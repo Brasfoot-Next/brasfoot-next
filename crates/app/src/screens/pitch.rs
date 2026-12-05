@@ -1,8 +1,12 @@
 //! The pitch the app draws for the line-up (`a.bz`) and the substitutions window (`a.cD`), in
 //! the theme instead of `aicons/campo.png`, and the players on it.
 
+use brasfoot_i18n::Translator;
+use brasfoot_model::ids::PlayerId;
+use brasfoot_model::world::World;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 
+use crate::screens::widgets;
 use crate::theme;
 
 pub const TOKEN: f32 = 18.0;
@@ -71,18 +75,24 @@ pub fn paint_pitch(painter: &egui::Painter, rect: Rect) {
     }
 }
 
-/// A player on the pitch: a disc in the position's color with the strength, the name under it.
-pub fn token(painter: &egui::Painter, center: Pos2, position: i32, strength: i32, name: &str, selected: bool, captain: bool) {
-    token_with_energy(painter, center, position, strength, None, name, selected, captain);
+/// A player on the pitch: a disc in the position's color with his Overall (the number of the
+/// squad's Overall column, `Motor.melhorValor`), his role on a tag at its top left, the name
+/// under it and, if asked, his energy under the name.
+#[allow(clippy::too_many_arguments)]
+pub fn player_token(painter: &egui::Painter, t: &Translator, world: &World, p: PlayerId, center: Pos2, energy: bool, selected: bool, captain: bool) {
+    let x = world.player(p);
+    let overall = brasfoot_engine::tactics::best_value(world, p);
+    let tag = widgets::role_short(t, brasfoot_engine::tactics::role(world, p));
+    token_with_energy(painter, center, x.position, overall, energy.then_some(x.fitness), &x.name, Some(&tag), selected, captain);
 }
 
-/// A player on the pitch with an optional energy bar (`0..=100`) under the name.
+/// A player on the pitch from his numbers.
 #[allow(clippy::too_many_arguments)]
-pub fn token_with_energy(painter: &egui::Painter, center: Pos2, position: i32, strength: i32, energy: Option<i32>, name: &str, selected: bool, captain: bool) {
+pub fn token_with_energy(painter: &egui::Painter, center: Pos2, position: i32, overall: i32, energy: Option<i32>, name: &str, tag: Option<&str>, selected: bool, captain: bool) {
     painter.circle_filled(center, TOKEN, theme::position_color(position));
     let ring = if selected { Stroke::new(3.0, Color32::WHITE) } else { Stroke::new(1.5, Color32::from_white_alpha(170)) };
     painter.circle_stroke(center, TOKEN, ring);
-    painter.text(center, egui::Align2::CENTER_CENTER, strength.to_string(), theme::bold(13.0), Color32::WHITE);
+    painter.text(center, egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(13.0), Color32::WHITE);
     let mut job = egui::text::LayoutJob::simple_singleline(name.to_owned(), theme::bold(10.0), Color32::WHITE);
     job.wrap = egui::text::TextWrapping::truncate_at_width(104.0);
     let galley = painter.layout_job(job);
@@ -97,6 +107,9 @@ pub fn token_with_energy(painter: &egui::Painter, center: Pos2, position: i32, s
         let fill = Rect::from_min_size(bar.min, vec2(bar.width() * e as f32 / 100.0, bar.height()));
         painter.rect_filled(fill, 2.0, theme::energy_color(e));
     }
+    if let Some(tag) = tag {
+        role_tag(painter, center + vec2(-TOKEN * 0.95, -TOKEN * 0.8), tag);
+    }
     if captain {
         let badge = center + vec2(TOKEN * 0.8, -TOKEN * 0.8);
         painter.circle_filled(badge, 7.5, theme::STAR);
@@ -104,3 +117,62 @@ pub fn token_with_energy(painter: &egui::Painter, center: Pos2, position: i32, s
     }
 }
 
+
+/// The role's tag ("VOL") centered on `center`.
+fn role_tag(painter: &egui::Painter, center: Pos2, tag: &str) {
+    let galley = painter.layout_no_wrap(tag.to_owned(), theme::bold(8.5), Color32::WHITE);
+    let rect = Rect::from_center_size(center, galley.size() + vec2(6.0, 1.0));
+    painter.rect_filled(rect, 4.0, Color32::from_black_alpha(200));
+    painter.rect_stroke(rect, 4.0, Stroke::new(1.0, Color32::from_white_alpha(90)), egui::StrokeKind::Inside);
+    painter.galley(rect.min + vec2(3.0, 0.5), galley, Color32::WHITE);
+}
+
+/// What the marks of a player on the pitch mean: the number in the disc is his Overall, the tag
+/// his role, the bar his energy; the disc's color his position.
+pub fn legend(ui: &mut egui::Ui, t: &Translator, energy: bool) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let label = |ui: &mut egui::Ui, key: &str| {
+            ui.label(egui::RichText::new(t.text(key, None)).font(theme::regular(11.0)).color(theme::MUTED));
+            ui.add_space(8.0);
+        };
+        let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+        ui.painter().circle_filled(rect.center(), 10.0, theme::position_color(3));
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "75", theme::bold(10.0), Color32::WHITE);
+        label(ui, "pitch-legend-overall");
+        let (rect, _) = ui.allocate_exact_size(vec2(28.0, 16.0), egui::Sense::hover());
+        role_tag(ui.painter(), rect.center(), &widgets::role_short(t, brasfoot_model::player::Role::DefensiveMidfielder));
+        label(ui, "pitch-legend-role");
+        if energy {
+            let (rect, _) = ui.allocate_exact_size(vec2(30.0, 16.0), egui::Sense::hover());
+            let bar = Rect::from_center_size(rect.center(), vec2(28.0, 5.0));
+            ui.painter().rect_filled(bar, 2.0, Color32::from_black_alpha(190));
+            ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * 0.7, bar.height())), 2.0, theme::energy_color(70));
+            label(ui, "pitch-legend-energy");
+        }
+        // full backs and centre backs share the color
+        for (position, key) in [(0, "position-0"), (1, "pitch-legend-defence"), (3, "position-3"), (4, "position-4")] {
+            let (rect, _) = ui.allocate_exact_size(vec2(10.0, 16.0), egui::Sense::hover());
+            ui.painter().circle_filled(rect.center(), 4.5, theme::position_color(position));
+            label(ui, key);
+        }
+    });
+}
+
+/// The tooltip of a player of the line-up or the substitutions: name, position and role, side
+/// and age, Overall and energy, traits.
+pub fn player_tooltip(ui: &mut egui::Ui, t: &Translator, world: &World, p: PlayerId) {
+    use brasfoot_i18n::args;
+    let x = world.player(p);
+    ui.label(egui::RichText::new(&x.name).font(theme::bold(13.0)).color(theme::TEXT));
+    let line = t.text("player-line", Some(&args([("position", widgets::position_with_role(t, world, p)), ("side", widgets::side_short(t, x.side)), ("age", x.age.to_string())])));
+    ui.label(egui::RichText::new(line).font(theme::regular(11.0)).color(theme::MUTED));
+    ui.horizontal(|ui| {
+        let overall = brasfoot_engine::tactics::best_value(world, p);
+        ui.label(egui::RichText::new(t.text("pitch-tip-overall", Some(&args([("value", overall)])))).font(theme::bold(12.0)).color(theme::rating_color(overall)));
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(t.text("pitch-tip-energy", Some(&args([("value", x.fitness)])))).font(theme::bold(12.0)).color(theme::energy_color(x.fitness)));
+    });
+    let traits = format!("{}/{}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2));
+    ui.label(egui::RichText::new(traits).font(theme::regular(11.0)).color(theme::MUTED));
+}

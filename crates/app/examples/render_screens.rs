@@ -18,6 +18,11 @@ fn main() {
         .and_then(|(w, h)| Some(egui::vec2(w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or(egui::vec2(1360.0, 768.0));
     let tabs: Vec<String> = args.get(3).map(|t| t.split(',').map(str::to_owned).collect()).unwrap_or_else(|| vec![String::new(), "tables".into(), "calendar".into()]);
+    // BF_UPDATES: the updater's list first (with BF_VERSION, an older build sees a new version)
+    if std::env::var_os("BF_UPDATES").is_some() {
+        brasfoot_next::updater::check();
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
     for tab in &tabs {
         let name = if tab.is_empty() { "principal" } else { tab.as_str() };
         // SAFETY: single-threaded setup before the app reads it

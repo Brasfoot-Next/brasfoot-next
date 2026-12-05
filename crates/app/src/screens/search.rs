@@ -5,7 +5,7 @@
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::countries;
 use brasfoot_model::ids::PlayerId;
-use brasfoot_model::player::attribute;
+use brasfoot_model::player::{Role, attribute};
 use brasfoot_model::world::World;
 use brasfoot_simulation::player_search::{PlayerFilter, VALUE_BANDS};
 use eframe::egui::{self, Stroke};
@@ -55,6 +55,9 @@ pub struct SearchState {
     value_band: Option<usize>,
     trait1: Option<i32>,
     trait2: Option<i32>,
+    /// Not in the original: the role and a trait in either place.
+    role: Option<Role>,
+    any_trait: Option<i32>,
     nationality: Option<i32>,
     playing_in: Option<usize>,
     star: bool,
@@ -80,6 +83,8 @@ impl Default for SearchState {
             value_band: None,
             trait1: None,
             trait2: None,
+            role: None,
+            any_trait: None,
             nationality: None,
             playing_in: None,
             star: false,
@@ -118,6 +123,8 @@ impl SearchState {
             value_band: self.value_band,
             trait1: self.trait1,
             trait2: self.trait2,
+            role: self.role,
+            any_trait: self.any_trait,
             nationality: self.nationality,
             playing_in: self.playing_in,
             star: self.star,
@@ -152,11 +159,14 @@ impl SearchState {
 #[derive(Clone, Copy, PartialEq)]
 enum Column {
     Position,
+    Role,
     Name,
     Club,
     Side,
     Strength,
     Attribute(usize),
+    /// Not in `b.D`: the mod's Overall (`Motor.melhorValor`), as the squad shows it.
+    Overall,
     Salary,
     Value,
     CareerGoals,
@@ -232,6 +242,13 @@ fn filters(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             let sides: Vec<(i32, String)> = (0..2).map(|x| (x, t.text(&format!("side-{x}"), None))).collect();
             combo(&mut cols[1], "search-side", t, &mut state.side, &sides);
         });
+        // the roles of the position picked, or all of them
+        menu::field_label(ui, &t.text("player-search-label-role", None));
+        let roles: Vec<(Role, String)> = Role::ALL.iter().filter(|r| state.position.is_none_or(|p| r.position() == p)).map(|&r| (r, widgets::role_name(t, r))).collect();
+        if state.role.is_some_and(|r| !roles.iter().any(|(x, _)| *x == r)) {
+            state.role = None;
+        }
+        combo(ui, "search-role", t, &mut state.role, &roles);
         ui.add_space(8.0);
         if skills {
             for (index, key) in ATTRIBUTES {
@@ -253,6 +270,8 @@ fn filters(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             menu::field_label(&mut cols[1], &t.text("player-search-label-trait2", None));
             combo(&mut cols[1], "search-trait2", t, &mut state.trait2, &traits);
         });
+        menu::field_label(ui, &t.text("player-search-label-any-trait", None));
+        combo(ui, "search-any-trait", t, &mut state.any_trait, &traits);
         ui.add_space(6.0);
         menu::field_label(ui, &t.text("player-search-label-nationality", None));
         let mut nations: Vec<(i32, String)> = countries::COUNTRIES.iter().map(|c| (c.id, country_name(t, c.id))).collect();
@@ -324,6 +343,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
 
     let mut columns: Vec<(Option<Column>, String, f32)> = vec![
         (Some(Column::Position), t.text("player-search-column-position", None), 26.0),
+        (Some(Column::Role), t.text("player-search-column-role", None), 48.0),
         (None, String::new(), 24.0),
         (Some(Column::Name), t.text("player-search-column-name", None), 0.0),
         (Some(Column::Club), t.text("player-search-column-club", None), 150.0),
@@ -336,6 +356,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     } else {
         columns.push((Some(Column::Strength), t.text("player-search-column-strength", None), 30.0));
     }
+    columns.push((Some(Column::Overall), t.text("squad-column-rating", None), 52.0));
     columns.extend([
         (Some(Column::Salary), t.text("player-search-column-salary", None), 62.0),
         (Some(Column::Value), t.text("player-search-column-value", None), 58.0),
@@ -377,7 +398,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             let down = match state.sort {
                 Some((c, down)) if c == column => !down,
-                _ => !matches!(column, Column::Name | Column::Club | Column::Position | Column::Side),
+                _ => !matches!(column, Column::Name | Column::Club | Column::Position | Column::Role | Column::Side),
             };
             state.sort = Some((column, down));
             if let Some(list) = &mut state.results {
@@ -434,6 +455,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
                 painter.text(cell.center(), egui::Align2::CENTER_CENTER, text, theme::regular(11.0), theme::TEXT);
             };
             center(next(), widgets::position_short(t, pl.position));
+            center(next(), widgets::role_short(t, brasfoot_engine::tactics::role_of(world, pl)));
             let cell = next();
             if let Some(uri) = files.jar_image(&ctx, &format!("aflags/{}.png", pl.country)) {
                 egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(16.0, 16.0)));
@@ -456,6 +478,9 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             } else {
                 center(next(), pl.strength.to_string());
             }
+            let overall = brasfoot_engine::tactics::best_value(world, p);
+            let cell = next();
+            painter.text(cell.center(), egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(11.0), theme::rating_color(overall));
             center(next(), format::compact_money(t, pl.salary as i64));
             center(next(), format::compact_money(t, pl.market_value as i64));
             center(next(), format!("{}/{}", widgets::trait_short(t, pl.trait1), widgets::trait_short(t, pl.trait2)));
@@ -496,6 +521,7 @@ fn sort(world: &World, list: &mut [PlayerId], column: Column, down: bool) {
         let (x, y) = (world.player(a), world.player(b));
         let order = match column {
             Column::Position => x.position.cmp(&y.position),
+            Column::Role => brasfoot_engine::tactics::role_of(world, x).index().cmp(&brasfoot_engine::tactics::role_of(world, y).index()),
             Column::Name => collate(&x.name).cmp(&collate(&y.name)),
             Column::Club => {
                 let name = |c: Option<brasfoot_model::ids::ClubId>| c.map(|c| collate(&world.club(c).name)).unwrap_or_default();
@@ -504,6 +530,7 @@ fn sort(world: &World, list: &mut [PlayerId], column: Column, down: bool) {
             Column::Side => x.side.cmp(&y.side),
             Column::Strength => x.strength.cmp(&y.strength),
             Column::Attribute(i) => x.attributes[i].cmp(&y.attributes[i]),
+            Column::Overall => brasfoot_engine::tactics::best_value(world, a).cmp(&brasfoot_engine::tactics::best_value(world, b)),
             Column::Salary => x.salary.cmp(&y.salary),
             Column::Value => x.market_value.cmp(&y.market_value),
             Column::CareerGoals => x.career_goals.cmp(&y.career_goals),

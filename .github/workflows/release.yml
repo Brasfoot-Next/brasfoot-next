@@ -126,6 +126,13 @@ jobs:
     needs: [version, desktop, web]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      # the tagged commit's message is the release's notes: the game's "Atualizações e versões"
+      # window shows them
+      - name: Release notes
+        run: git log -1 --format=%B "$GITHUB_SHA" > notes.md
+
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -135,4 +142,5 @@ jobs:
         with:
           name: Brasfoot Next ${{ github.ref_name }}
           files: packages/*
+          body_path: notes.md
           generate_release_notes: true

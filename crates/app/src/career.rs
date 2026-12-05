@@ -33,6 +33,23 @@ pub struct Career {
     /// A save still being written on its own thread (`Career::save_in_background`).
     #[cfg(not(target_arch = "wasm32"))]
     pending_save: Option<std::thread::JoinHandle<Result<(), String>>>,
+    /// A save still being written to IndexedDB.
+    #[cfg(target_arch = "wasm32")]
+    pending_save: Option<crate::web_saves::Outcome>,
+    autosave: Autosave,
+}
+
+/// The fields of `best.f` the autosave of `f.ap()` keeps, all transient.
+#[derive(Default)]
+struct Autosave {
+    /// `bJ`: the stops counted towards the next save of "A cada 3 jogos".
+    games: i32,
+    /// `bM`: the season started (`cR.pn()`) with "Início do ano": the next stop saves.
+    year_start: bool,
+    /// The match the player was last stopped for, `None` before the first look. The first
+    /// stop after opening a career does not save (`bL`, set by `bV.oq()` and the load in `c.a`
+    /// and cleared by the next `ap()`).
+    seen: Option<Option<MatchId>>,
 }
 
 /// A save still on its thread is finished before the career goes away (closing the career or
@@ -61,8 +78,8 @@ impl Career {
             runtime: Runtime::new(RandomSource::from_clock()),
             systems: ModSystems::new(ModConfig::default()),
             path: PathBuf::new(),
-            #[cfg(not(target_arch = "wasm32"))]
             pending_save: None,
+            autosave: Autosave::default(),
         }
     }
 
@@ -85,8 +102,8 @@ impl Career {
             runtime,
             systems: ModSystems::new(config),
             path,
-            #[cfg(not(target_arch = "wasm32"))]
             pending_save: None,
+            autosave: Autosave::default(),
         }
     }
 
@@ -116,7 +133,10 @@ impl Career {
         #[cfg(not(target_arch = "wasm32"))]
         let (meta, mut world) = read_save::<World>(bfn).map_err(|e| CareerError::Read(format!("{e:?}")))?;
         #[cfg(target_arch = "wasm32")]
-        let (_meta, mut world) = web_load(bfn).map_err(CareerError::Read)?;
+        let (_meta, mut world) = {
+            let bytes = crate::web_saves::read(&save_stem(bfn)).ok_or_else(|| CareerError::Read("save not found".to_owned()))?;
+            brasfoot_persistence::native::decode_save::<World>(&bytes[..]).map_err(|e| CareerError::Read(format!("{e:?}")))?
+        };
         // the original's load relinks the transfer history by the numbers of the save (g.b.Aj)
         world.relink_transfers();
         #[cfg(not(target_arch = "wasm32"))]
@@ -133,6 +153,7 @@ impl Career {
         } else {
             false
         };
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut career = Career::new(world, bfn.to_owned(), files);
         #[cfg(not(target_arch = "wasm32"))]
         if migrated_mods {
@@ -159,8 +180,18 @@ impl Career {
 
         #[cfg(target_arch = "wasm32")]
         {
-            web_save(&self.path, &meta, &self.world)
+            self.web_save(meta)
         }
+    }
+
+    /// Encodes the save and hands it to IndexedDB; the outcome comes in [`Self::finished_save`].
+    #[cfg(target_arch = "wasm32")]
+    fn web_save(&mut self, meta: SaveMeta) -> Result<(), String> {
+        let bytes = brasfoot_persistence::native::encode_save(&meta, &self.world).map_err(|e| format!("{e:?}"))?;
+        let outcome = crate::web_saves::Outcome::default();
+        crate::web_saves::write(&save_stem(&self.path), bytes, outcome.clone());
+        self.pending_save = Some(outcome);
+        Ok(())
     }
 
     /// The save of the "Salvar" entry: the world is copied now (a fraction of a second) and
@@ -195,7 +226,7 @@ impl Career {
         #[cfg(not(target_arch = "wasm32"))]
         return self.pending_save.as_ref().is_some_and(|h| !h.is_finished());
         #[cfg(target_arch = "wasm32")]
-        false
+        self.pending_save.as_ref().is_some_and(|o| o.borrow().is_none())
     }
 
     /// The outcome of the save on its thread, once, when it has finished.
@@ -204,7 +235,39 @@ impl Career {
         if self.pending_save.as_ref().is_some_and(|h| h.is_finished()) {
             return self.wait_for_save();
         }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(outcome) = self.pending_save.as_ref().and_then(|o| o.borrow_mut().take()) {
+            self.pending_save = None;
+            return Some(outcome);
+        }
         None
+    }
+
+    /// `f.ap()`'s autosave, looked at on every frame: true when the player has just been
+    /// stopped for a match (`ay()`) and `autoSalvar` asks for a save there. "A cada 3 jogos"
+    /// counts like the original, saving on every fourth stop.
+    pub fn autosave_due(&mut self) -> bool {
+        let waiting = self.human_waiting().map(|(_, m)| m);
+        let Some(seen) = self.autosave.seen.replace(waiting) else { return false };
+        if waiting.is_none() || waiting == seen {
+            return false;
+        }
+        match self.world.game.autosave {
+            1 if self.autosave.games >= 3 => {
+                self.autosave.games = 0;
+                true
+            }
+            1 => {
+                self.autosave.games += 1;
+                false
+            }
+            2 => true,
+            3 if self.autosave.year_start => {
+                self.autosave.year_start = false;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Waits for the save on its thread, if any, and gives its outcome.
@@ -320,6 +383,10 @@ impl Career {
     /// (`f.az()`, `f.V()`), a new game only looks for it (`bV.AB()`).
     pub fn start_season(&mut self) -> Result<(), CareerError> {
         let new_season = self.world.mods.pre_season.as_ref().is_some_and(|p| p.new_season);
+        // cR.pn(): the next stop saves with "Início do ano"
+        if new_season && self.world.game.autosave == 3 {
+            self.autosave.year_start = true;
+        }
         let result = catch_unwind(AssertUnwindSafe(|| {
             let mut sim = self.sim();
             if new_season {
@@ -491,21 +558,13 @@ fn free_save_path(name: &str) -> PathBuf {
 
     #[cfg(target_arch = "wasm32")]
     {
-        let storage = web_sys::window().and_then(|w| w.local_storage().ok()).flatten();
-        let exists = |stem: &str| -> bool {
-            storage.as_ref().and_then(|s| s.get_item(&format!("bfn_save:{stem}")).ok().flatten()).is_some()
-        };
-        if !exists(&base) {
-            return PathBuf::from(format!("{base}.bfn"));
-        }
+        let mut stem = base.clone();
         let mut n = 2;
-        loop {
-            let stem = format!("{base} {n}");
-            if !exists(&stem) {
-                return PathBuf::from(format!("{stem}.bfn"));
-            }
+        while crate::web_saves::exists(&stem) {
+            stem = format!("{base} {n}");
             n += 1;
         }
+        PathBuf::from(format!("{stem}.bfn"))
     }
 }
 
@@ -528,116 +587,18 @@ pub fn own_saves() -> Vec<(PathBuf, SaveMeta)> {
 
     #[cfg(target_arch = "wasm32")]
     {
-        let mut saves = Vec::new();
-        let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() else {
-            return saves;
-        };
-        let Ok(len) = storage.length() else {
-            return saves;
-        };
-        for i in 0..len {
-            let Ok(Some(key)) = storage.key(i) else { continue };
-            if let Some(stem) = key.strip_prefix("bfn_save:") {
-                if let Ok(Some(b64)) = storage.get_item(&key) {
-                    if let Some(bytes) = b64_decode(&b64) {
-                        if let Ok(meta) = brasfoot_persistence::native::decode_meta(&mut &bytes[..]) {
-                            saves.push((PathBuf::from(format!("{stem}.bfn")), meta));
-                        }
-                    }
-                }
-            }
-        }
+        let mut saves: Vec<(PathBuf, SaveMeta)> = crate::web_saves::with_all(|all| {
+            all.iter()
+                .filter_map(|(stem, bytes)| brasfoot_persistence::native::decode_meta(&mut &bytes[..]).ok().map(|m| (PathBuf::from(format!("{stem}.bfn")), m)))
+                .collect()
+        });
         saves.sort_by_key(|(_, m)| std::cmp::Reverse(m.saved_at));
         saves
     }
 }
 
+/// The name a save is kept under in the browser.
 #[cfg(target_arch = "wasm32")]
-fn save_storage_key(path: &Path) -> String {
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("carreira");
-    format!("bfn_save:{stem}")
-}
-
-#[cfg(target_arch = "wasm32")]
-fn web_save(path: &Path, meta: &SaveMeta, world: &World) -> Result<(), String> {
-    match brasfoot_persistence::native::encode_save(meta, world) {
-        Ok(bytes) => {
-            let key = save_storage_key(path);
-            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()).flatten() {
-                let b64 = b64_encode(&bytes);
-                if let Err(e) = storage.set_item(&key, &b64) {
-                    log::warn!("Falha ao salvar no localStorage: {e:?}");
-                }
-            }
-            Ok(())
-        }
-        Err(e) => {
-            log::warn!("Falha ao codificar save: {e:?}");
-            Ok(())
-        }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn web_load(path: &Path) -> Result<(SaveMeta, World), String> {
-    let key = save_storage_key(path);
-    let storage = web_sys::window()
-        .and_then(|w| w.local_storage().ok())
-        .flatten()
-        .ok_or_else(|| "Local storage não disponível".to_string())?;
-    let b64 = storage.get_item(&key)
-        .map_err(|e| format!("{e:?}"))?
-        .ok_or_else(|| "Save não encontrado".to_string())?;
-    let bytes = b64_decode(&b64)
-        .ok_or_else(|| "Dados corrompidos do save".to_string())?;
-    brasfoot_persistence::native::decode_save(&bytes[..])
-        .map_err(|e| format!("{e:?}"))
-}
-
-#[cfg(target_arch = "wasm32")]
-fn b64_encode(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
-    for chunk in bytes.chunks(3) {
-        let b0 = chunk[0];
-        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
-        out.push(TABLE[(b0 >> 2) as usize] as char);
-        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
-        if chunk.len() > 1 {
-            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(TABLE[(b2 & 0x3f) as usize] as char);
-        } else {
-            out.push('=');
-        }
-    }
-    out
-}
-
-#[cfg(target_arch = "wasm32")]
-fn b64_decode(input: &str) -> Option<Vec<u8>> {
-    let mut table = [255u8; 256];
-    for (i, &c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".iter().enumerate() {
-        table[c as usize] = i as u8;
-    }
-    let input = input.trim_end_matches('=');
-    let mut out = Vec::with_capacity(input.len() * 3 / 4);
-    let mut buf = 0u32;
-    let mut bits = 0;
-    for &b in input.as_bytes() {
-        if b == b'=' || b.is_ascii_whitespace() { continue; }
-        let val = table[b as usize];
-        if val == 255 { return None; }
-        buf = (buf << 6) | (val as u32);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buf >> bits) as u8);
-        }
-    }
-    Some(out)
+pub fn save_stem(path: &Path) -> String {
+    path.file_stem().and_then(|s| s.to_str()).unwrap_or("carreira").to_owned()
 }

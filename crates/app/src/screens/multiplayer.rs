@@ -110,6 +110,13 @@ impl MultiplayerScreen {
         screen
     }
 
+    fn open_as_host(&self, ctx: &egui::Context, code: &str) -> Result<Connection, String> {
+        if self.auto {
+            println!("BF_ROOM={code}");
+        }
+        Connection::open(ctx, code, &self.identity.key, &self.identity.name, "", true)
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
         if let Some(pending) = &self.rooms
@@ -126,12 +133,7 @@ impl MultiplayerScreen {
         self.step = match step {
             Step::Creating(career, pending) => match net::take(&pending) {
                 None => Step::Creating(career, pending),
-                Some(Ok(code)) => match {
-                    if self.auto {
-                        println!("BF_ROOM={code}");
-                    }
-                    Connection::open(&ctx, &code, &self.identity.key, &self.identity.name, "", true)
-                } {
+                Some(Ok(code)) => match self.open_as_host(&ctx, &code) {
                     Ok(conn) => {
                         let host = crate::online::host_session(&career, &self.identity.key, &self.identity.name, self.title.trim());
                         let mut online = Online::hosting(conn, host, code, self.title.trim().to_owned(), self.listed);

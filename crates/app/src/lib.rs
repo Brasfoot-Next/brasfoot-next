@@ -69,7 +69,7 @@ impl App {
             Ok("patches") => state = State::Patches(PatchesScreen::new()),
             Ok("editor") => state = State::Editor(Box::new(EditorScreen::new(&files))),
             Ok("support") => state = State::Support(SupportScreen::new()),
-            Ok("multiplayer") => state = State::Multiplayer(Box::new(crate::screens::multiplayer::MultiplayerScreen::new())),
+            Ok("multiplayer") => state = State::Multiplayer(Box::default()),
             #[cfg(not(target_arch = "wasm32"))]
             Ok("updates") => state = State::Opening(OpeningScreen::with_updates_open()),
             _ => {}
@@ -367,7 +367,7 @@ impl App {
                 self.state = State::Editor(Box::new(EditorScreen::with_state_league(&self.files, &code)));
             }
             Navigation::Support => self.state = State::Support(SupportScreen::new()),
-            Navigation::Multiplayer => self.state = State::Multiplayer(Box::new(crate::screens::multiplayer::MultiplayerScreen::new())),
+            Navigation::Multiplayer => self.state = State::Multiplayer(Box::default()),
             Navigation::NewOnlineGame => {
                 let mut screen = NewGameScreen::new(&self.files);
                 screen.online = true;

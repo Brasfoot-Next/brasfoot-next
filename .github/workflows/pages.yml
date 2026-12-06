@@ -48,6 +48,9 @@ jobs:
           wget -qO- https://github.com/trunk-rs/trunk/releases/download/v0.22.0/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf- -C /usr/local/bin
 
       - name: Build WebAssembly
+        env:
+          # the online rooms' relay, as in release.yml
+          BF_RELAY_URL: ${{ vars.BF_RELAY_URL }}
         run: trunk build --release --public-url /brasfoot-next/
 
       - name: Stamp the build, so open tabs see a new deploy

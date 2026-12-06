@@ -44,6 +44,10 @@ fn main() {
         host_online.poll(Some(&mut career), &files, &t, now());
         host_online.conn.is_host().then_some(())
     });
+    // as the multiplayer screen does: the career knows its room, so saving numbers a copy
+    if let brasfoot_next::online::Side::Host(h) = &host_online.side {
+        career.online = Some(host_online.meta(&h.career_id.clone()));
+    }
     let mut host = CareerScreen::online(career, host_online);
 
     // the player comes in
@@ -66,8 +70,9 @@ fn main() {
     player.online.as_mut().unwrap().take_club(club, "Técnico Convidado", country);
     wait(|| {
         step(&mut host, &mut player, &ctx, &t, &files);
-        player.career.human_club().map(|_| ())
+        player.online.as_ref().unwrap().me().and_then(|m| m.coach).and_then(|_| player.career.human_club())
     });
+    assert_eq!(player.career.human_club(), Some(club));
     println!("player took {} ({:.1}s)", player.career.world.club(club).name, now());
 
     for stop in 0..stops {
@@ -114,8 +119,17 @@ fn main() {
         if same.is_none() {
             let changes = Snapshot::of(&host.career.world).diff(&player.career.world, None);
             println!("  differences: {} entities, {} part edits", changes.entities.len(), changes.parts.len());
-            for e in changes.entities.iter().take(5) {
+            for e in changes.entities.iter().take(3) {
                 println!("  {:?} {}", e.arena, e.index);
+                if e.arena == brasfoot_online::sync::Arena::Players {
+                    let a = serde_json::to_value(&host.career.world.players[e.index as usize]).unwrap();
+                    let b = serde_json::to_value(&player.career.world.players[e.index as usize]).unwrap();
+                    for (k, v) in a.as_object().unwrap() {
+                        if b.get(k) != Some(v) {
+                            println!("    {k}: host {v} / player {}", b.get(k).unwrap_or(&serde_json::Value::Null));
+                        }
+                    }
+                }
             }
             for p in changes.parts.iter().take(5) {
                 println!("  {:?} {:?}", p.part, p.path);

@@ -1,0 +1,158 @@
+//! An online room end to end, without the screens, through the relay: a host opens a room
+//! with a career, a player comes in and takes a club, both get ready at each stop, and the
+//! days and live rounds go on. At each stop the player's world must be the host's.
+//!
+//! Usage: `BF_RELAY=<relay url> online_smoke <copy of a .bfn> [stops]`. The career is opened
+//! from a copy and never saved over (`XDG_DATA_HOME` should point to a scratch folder).
+
+use std::time::{Duration, Instant};
+
+use brasfoot_i18n::{DEFAULT_LOCALE, Translator};
+use brasfoot_next::career::Career;
+use brasfoot_next::game_files::GameFiles;
+use brasfoot_next::online::net::{self, Connection, RoomRequest};
+use brasfoot_next::online::{Happening, Online};
+use brasfoot_next::screens::career::CareerScreen;
+use brasfoot_online::protocol::Phase;
+use brasfoot_online::session::Player;
+use brasfoot_online::sync::Snapshot;
+use brasfoot_simulation::human::lineup::LineupScreen;
+use eframe::egui;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let stops: usize = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(6);
+    let files = GameFiles::locate();
+    let t = Translator::new(DEFAULT_LOCALE);
+    let ctx = egui::Context::default();
+    let started = Instant::now();
+    let now = || started.elapsed().as_secs_f64();
+
+    // the host's room
+    let career = Career::open(std::path::Path::new(&args[1]), &files).expect("open the career");
+    let key = |name: &str| format!("{name}-{}", brasfoot_next::online::identity::random_hex(16));
+    let (host_key, player_key) = (key("host"), key("player"));
+    let pending = net::create_room(&ctx, &RoomRequest { key: host_key.clone(), title: "Teste".into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() }).expect("relay");
+    let code = wait(|| net::take(&pending)).expect("a room");
+    println!("room {code}");
+    let conn = Connection::open(&ctx, &code, &host_key, "Anfitrião", "", true).expect("host connection");
+    let host_session = brasfoot_next::online::host_session(&career, &host_key, "Anfitrião", "Teste");
+    let mut host_online = Online::hosting(conn, host_session, code.clone(), "Teste".into(), false);
+    let mut career = career;
+    career.me = career.my_coach();
+    wait(|| {
+        host_online.poll(Some(&mut career), &files, &t, now());
+        host_online.conn.is_host().then_some(())
+    });
+    let mut host = CareerScreen::online(career, host_online);
+
+    // the player comes in
+    let conn = Connection::open(&ctx, &code, &player_key, "Convidado", "", false).expect("player connection");
+    let mut player_online = Online::joining(conn, Player::new(player_key.clone(), "Convidado".into()), code.clone());
+    let player_career = wait(|| {
+        brasfoot_next::online::frame(&mut host, &ctx, &t, &files);
+        let (happenings, _) = player_online.poll(None, &files, &t, now());
+        happenings.into_iter().find_map(|h| if let Happening::Career(c) = h { Some(c) } else { None })
+    });
+    let mut player = CareerScreen::online(*player_career, player_online);
+    println!("player has the career ({:.1}s)", now());
+
+    // he takes a club of the host's league that nobody plays
+    let host_club = host.career.human_club().expect("the host plays a club");
+    let world = &player.career.world;
+    let league = world.club(host_club).division;
+    let club = world.game.clubs.iter().copied().find(|&c| !world.club(c).human && world.club(c).division == league && world.club(c).country == world.club(host_club).country).expect("a free club");
+    let country = world.club(club).country;
+    player.online.as_mut().unwrap().take_club(club, "Técnico Convidado", country);
+    wait(|| {
+        step(&mut host, &mut player, &ctx, &t, &files);
+        player.career.human_club().map(|_| ())
+    });
+    println!("player took {} ({:.1}s)", player.career.world.club(club).name, now());
+
+    for stop in 0..stops {
+        // each one picks his line-up when his club plays, and gets ready
+        for screen in [&mut host, &mut player] {
+            if let Some((club, m)) = screen.career.human_waiting() {
+                let mut lineup = LineupScreen::open(&mut screen.career.world, club, m);
+                for formation in std::iter::once(4).chain((2..13).filter(|&f| f != 4)) {
+                    lineup.pick_formation(&screen.career.world, formation);
+                    if lineup.starters() == 11 {
+                        break;
+                    }
+                }
+                let _ = lineup.confirm(&mut screen.career.world);
+            }
+            let online = screen.online.as_mut().unwrap();
+            online.touched(f64::MIN);
+            online.set_ready(true);
+        }
+        let day = host.career.world.game.day;
+        // the room goes on: the days, or the round, until it stops again
+        let mut left_planning = false;
+        wait(|| {
+            step(&mut host, &mut player, &ctx, &t, &files);
+            let phase = host.online.as_ref().unwrap().phase();
+            if phase == Phase::Round {
+                play_round(&mut host, now());
+            }
+            left_planning |= phase != Phase::Planning;
+            (left_planning && phase == Phase::Planning && player.online.as_ref().unwrap().phase() == Phase::Planning).then_some(())
+        });
+        // the player's world catches up with the last changes
+        let same = wait_for(|| {
+            step(&mut host, &mut player, &ctx, &t, &files);
+            (Snapshot::of(&player.career.world).digest() == Snapshot::of(&host.career.world).digest()).then_some(())
+        }, Duration::from_secs(20));
+        println!(
+            "stop {stop}: day {day} -> {}, {} ({:.1}s){}",
+            host.career.world.game.day,
+            if same.is_some() { "same world" } else { "WORLDS DIFFER" },
+            now(),
+            if host.career.world.game.season_over { ", season over" } else { "" }
+        );
+        if same.is_none() {
+            let changes = Snapshot::of(&host.career.world).diff(&player.career.world, None);
+            println!("  differences: {} entities, {} part edits", changes.entities.len(), changes.parts.len());
+            for e in changes.entities.iter().take(5) {
+                println!("  {:?} {}", e.arena, e.index);
+            }
+            for p in changes.parts.iter().take(5) {
+                println!("  {:?} {:?}", p.part, p.path);
+            }
+            std::process::exit(1);
+        }
+    }
+}
+
+fn step(host: &mut CareerScreen, player: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
+    brasfoot_next::online::frame(host, ctx, t, files);
+    brasfoot_next::online::frame(player, ctx, t, files);
+    std::thread::sleep(Duration::from_millis(5));
+}
+
+/// The host's round to its end, a minute at a time, as its screen would play it.
+fn play_round(host: &mut CareerScreen, now: f64) {
+    let Some(mut state) = host.round_state.take() else { return };
+    while state.round.on {
+        let asked = host.career.step_live_round(&mut state.round);
+        brasfoot_next::online::after_tick(host, &state.round, asked, now);
+    }
+    host.round_state = None;
+    host.round_open = false;
+}
+
+fn wait<T>(f: impl FnMut() -> Option<T>) -> T {
+    wait_for(f, Duration::from_secs(120)).expect("timed out")
+}
+
+fn wait_for<T>(mut f: impl FnMut() -> Option<T>, limit: Duration) -> Option<T> {
+    let start = Instant::now();
+    while start.elapsed() < limit {
+        if let Some(x) = f() {
+            return Some(x);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    None
+}

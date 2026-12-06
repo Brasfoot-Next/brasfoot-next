@@ -6,7 +6,7 @@
 
 ## O que é
 
-- **Mesmo jogo, cara nova.** O motor de partida, o calendário, as competições, o mercado e a evolução dos jogadores são portados com fidelidade, inclusive as regras estranhas e os bugs que afetam a jogabilidade.
+- **Mesmo jogo, cara nova.** O motor de partida, o calendário, as competições, o mercado e a evolução dos jogadores são portados com fidelidade a partir do original. O Brasfoot é a base, não o limite: o que era ruim para o jogador pode ser corrigido, e o jogo ganha features que o original nunca teve.
 - **Muito mais gestão.** Táticas, premiações, Hall da Fama, jornal, economia, janelas de transferência, empréstimos, categorias de base, olheiros, diretoria, patrocínio, torcida, investidores, Super Mundial, estádios, comissão técnica e configurações fazem parte do jogo.
 - **Patches pelo GitHub e Editor integrado.** Times, elencos e ligas ficam em pacotes abertos (TOML, CSV e PNG). O jogo baixa o [banco oficial](https://github.com/Brasfoot-Next/database) e qualquer patch pelo link do repositório, empilha um sobre o outro e avisa quando há versão nova. O **Editor** integrado permite criar e editar ligas, times e jogadores no desktop e no navegador (`?editor`), exportar/importar `.zip` e usar na hora no **Novo jogo**.
 - **Importa sua carreira.** Os saves originais (`.s22`) são lidos diretamente e migrados uma vez para o formato próprio do Brasfoot Next (`.bfn`).
@@ -57,14 +57,16 @@ Times, elencos e ligas vêm da tela **Patches**, na abertura do jogo. O [banco o
 
 ## Lançando uma versão
 
-1. Atualize `version` em `crates/app/Cargo.toml` (por exemplo `0.2.0`) e faça o commit.
-2. Crie e envie a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+1. Atualize `version` em `crates/app/Cargo.toml` (por exemplo `0.2.0`), rode `cargo build -p brasfoot-next` e faça o commit. A mensagem desse commit vira as notas da versão (GitHub, janela **Atualizações e versões** e anúncio no Discord), então ela é escrita em português, para o jogador.
+2. Envie a `main` (atualiza o site) e a tag: `git push origin main && git tag v0.2.0 && git push origin v0.2.0`.
 
-A [esteira de release](.github/workflows/release.yml) compila o jogo para cada plataforma e publica a Release com os pacotes; a mensagem do commit da tag vira as notas da versão, que a janela **Atualizações e versões** mostra. Rodada à mão no Actions, ela só compila, sem publicar.
+A [esteira de release](.github/workflows/release.yml) compila o jogo para cada plataforma e publica a Release com os pacotes. Rodada à mão no Actions, ela só compila, sem publicar. O passo a passo completo e as regras do código estão no [`AGENTS.md`](AGENTS.md).
 
 ## Documentação
 
+- [`AGENTS.md`](AGENTS.md): como o projeto é organizado, regras do código e boas práticas, para quem contribui (gente ou IA).
 - [`docs/save.md`](docs/save.md): o formato `.bfn` e o leitor de `.s22`.
+- [`docs/avisos.md`](docs/avisos.md): os avisos (toasts) do jogo e o feed `notices.json`.
 - [`docs/patches.md`](docs/patches.md): o formato dos pacotes de times, elencos e ligas, e como montar um patch.
 - [`docs/motor.md`](docs/motor.md): o motor de partida e como ele é validado contra o original.
 - [`tools/exporter/README.md`](tools/exporter/README.md): o exportador que gera as referências dos testes diferenciais.

@@ -37,6 +37,11 @@ pub struct Career {
     #[cfg(target_arch = "wasm32")]
     pending_save: Option<crate::web_saves::Outcome>,
     autosave: Autosave,
+    /// The coach the player plays as: in an online career each player of the room has his
+    /// own; `None` is the first human coach, as in the original.
+    pub me: Option<brasfoot_model::ids::CoachId>,
+    /// The online room this career belongs to (`docs/online.md`).
+    pub online: Option<brasfoot_persistence::native::OnlineMeta>,
 }
 
 /// The fields of `best.f` the autosave of `f.ap()` keeps, all transient.
@@ -80,6 +85,8 @@ impl Career {
             path: PathBuf::new(),
             pending_save: None,
             autosave: Autosave::default(),
+            me: None,
+            online: None,
         }
     }
 
@@ -91,12 +98,7 @@ impl Career {
         let config = std::fs::read_to_string(files.dir.join("bfmod.config")).unwrap_or_default();
         #[cfg(target_arch = "wasm32")]
         let config = String::new();
-        let mut config = ModConfig::parse(&config);
-        // the app plays with the smart AI unless bfmod.config turns it off
-        config.default_on(brasfoot_systems::config::Switch::SmartAi);
-        config.default_on(brasfoot_systems::config::Switch::SuperMundialBreak);
-        config.default_on(brasfoot_systems::config::Switch::RealChampions);
-        config.default_on(brasfoot_systems::config::Switch::RealisticYouth);
+        let config = room_config(&config);
         Career {
             world,
             runtime,
@@ -104,7 +106,41 @@ impl Career {
             path,
             pending_save: None,
             autosave: Autosave::default(),
+            me: None,
+            online: None,
         }
+    }
+
+    /// The career of an online room, from the save file the host sent. The world is taken
+    /// as it is: the transfers are not linked again (`g.b.Aj`), which would make it differ
+    /// from the host's.
+    pub fn from_room(bytes: &[u8], path: PathBuf, files: &GameFiles, config: &str) -> Result<Self, CareerError> {
+        let (_, world) = brasfoot_persistence::native::decode_save::<World>(bytes).map_err(|e| CareerError::Read(format!("{e:?}")))?;
+        let mut career = Career::new(world, path, files);
+        career.systems = ModSystems::new(room_config(config));
+        Ok(career)
+    }
+
+    /// The save file of the world as it is, for a player who enters the room.
+    pub fn room_bytes(&self) -> Result<Vec<u8>, String> {
+        let meta = SaveMeta { format_version: brasfoot_persistence::native::FORMAT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_owned(), ..Default::default() };
+        brasfoot_persistence::native::encode_save(&meta, &self.world).map_err(|e| format!("{e:?}"))
+    }
+
+    /// The text of the mod systems' switches, as the host's `bfmod.config` and the app's
+    /// defaults leave them.
+    pub fn config_text(&self) -> String {
+        self.systems.config.to_text()
+    }
+
+    /// Whether this is a player's copy of a room's career, which only the room plays.
+    pub fn is_copy(&self) -> bool {
+        self.online.as_ref().is_some_and(|o| o.copy)
+    }
+
+    /// The coach the player plays as.
+    pub fn my_coach(&self) -> Option<brasfoot_model::ids::CoachId> {
+        self.me.or_else(|| self.world.game.human_coaches.first().copied())
     }
 
     /// Migrates an original save (read only) into a new `.bfn` of this app.
@@ -153,8 +189,12 @@ impl Career {
         } else {
             false
         };
-        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut career = Career::new(world, bfn.to_owned(), files);
+        #[cfg(not(target_arch = "wasm32"))]
+        let online = meta.online.clone();
+        #[cfg(target_arch = "wasm32")]
+        let online = _meta.online.clone();
+        career.online = online;
         #[cfg(not(target_arch = "wasm32"))]
         if migrated_mods {
             let imported = meta.imported_from.as_deref().map(Path::new);
@@ -175,7 +215,7 @@ impl Career {
             if let Some(dir) = self.path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            write_save(&self.path, &meta, &self.world).map_err(|e| format!("{e:?}"))
+            write_save(&self.path, &meta, &*self.saved_world()).map_err(|e| format!("{e:?}"))
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -187,7 +227,7 @@ impl Career {
     /// Encodes the save and hands it to IndexedDB; the outcome comes in [`Self::finished_save`].
     #[cfg(target_arch = "wasm32")]
     fn web_save(&mut self, meta: SaveMeta) -> Result<(), String> {
-        let bytes = brasfoot_persistence::native::encode_save(&meta, &self.world).map_err(|e| format!("{e:?}"))?;
+        let bytes = brasfoot_persistence::native::encode_save(&meta, &*self.saved_world()).map_err(|e| format!("{e:?}"))?;
         let outcome = crate::web_saves::Outcome::default();
         crate::web_saves::write(&save_stem(&self.path), bytes, outcome.clone());
         self.pending_save = Some(outcome);
@@ -207,7 +247,7 @@ impl Career {
             if let Some(dir) = self.path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
-            let (path, world) = (self.path.clone(), self.world.clone());
+            let (path, world) = (self.path.clone(), self.saved_world().into_owned());
             let handle = std::thread::Builder::new()
                 .name("save".into())
                 .spawn(move || write_save(&path, &meta, &world).map_err(|e| format!("{e:?}")))
@@ -280,7 +320,7 @@ impl Career {
     /// The save's header, and the numbers the original gives before saving.
     fn save_meta(&mut self, imported_from: Option<&Path>) -> SaveMeta {
         let club = self.human_club().map(|c| self.world.club(c).name.clone()).unwrap_or_default();
-        let coach = self.world.game.human_coaches.first().map(|&c| self.world.coach(c).name.clone()).unwrap_or_default();
+        let coach = self.my_coach().map(|c| self.world.coach(c).name.clone()).unwrap_or_default();
         let f = self.runtime.clock.fields(self.world.today_millis());
         let meta = SaveMeta {
             format_version: brasfoot_persistence::native::FORMAT_VERSION,
@@ -294,22 +334,72 @@ impl Career {
             #[cfg(target_arch = "wasm32")]
             saved_at: web_time::SystemTime::now().duration_since(web_time::SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
             imported_from: imported_from.map(|p| p.display().to_string()),
+            online: self.online.clone(),
         };
         // the original's save numbers the players for the transfer history (g.b.Ai) and the
-        // competitions for the players' records (g.b.Ag)
-        self.world.number_players_for_save();
-        self.world.number_competitions_for_save();
+        // competitions for the players' records (g.b.Ag); online, on the copy that is written
+        // (`saved_world`), so that the room's worlds do not change with each save
+        if self.online.is_none() {
+            self.world.number_players_for_save();
+            self.world.number_competitions_for_save();
+        }
         meta
     }
 
-    /// The player's club (`best.f.B()`).
+    /// The world as the save writes it.
+    fn saved_world(&self) -> std::borrow::Cow<'_, World> {
+        if self.online.is_none() {
+            return std::borrow::Cow::Borrowed(&self.world);
+        }
+        let mut world = self.world.clone();
+        world.number_players_for_save();
+        world.number_competitions_for_save();
+        std::borrow::Cow::Owned(world)
+    }
+
+    /// The player's club (`best.f.B()`); online, the club of the player's own coach.
     pub fn human_club(&self) -> Option<ClubId> {
+        if let Some(me) = self.me {
+            return self.world.coaches.get(me.index()).and_then(|c| c.club_id);
+        }
         self.world.game.human_coaches.iter().find_map(|&c| self.world.coach(c).club_id)
+    }
+
+    /// The player's club when it plays today and its line-up is not confirmed yet: online, a
+    /// player only picks his own; otherwise `best.f.ay()` ([`Self::any_human_waiting`]).
+    pub fn human_waiting(&self) -> Option<(ClubId, MatchId)> {
+        match self.me {
+            Some(_) => {
+                let mine = self.human_club()?;
+                self.waiting_clubs().into_iter().find(|&(c, _)| c == mine)
+            }
+            None => self.any_human_waiting(),
+        }
+    }
+
+    /// Every human club playing today whose line-up is not confirmed yet, with its match.
+    pub fn waiting_clubs(&self) -> Vec<(ClubId, MatchId)> {
+        let mut out = Vec::new();
+        if self.world.game.season_over {
+            return out;
+        }
+        let Some(day) = self.world.game.days.get(self.world.game.day.max(0) as usize) else { return out };
+        for &m in &day.matches {
+            let g = self.world.game_match(m);
+            for club in [g.home, g.away].into_iter().flatten() {
+                let c = self.world.club(club);
+                let played = if g.home == Some(club) { &g.home_played } else { &g.away_played };
+                if c.human && (!c.lineup_set || played.is_empty()) {
+                    out.push((club, m));
+                }
+            }
+        }
+        out
     }
 
     /// `best.f.ay()`: the first human club playing today whose line-up is not confirmed yet,
     /// with its match.
-    pub fn human_waiting(&self) -> Option<(ClubId, MatchId)> {
+    pub fn any_human_waiting(&self) -> Option<(ClubId, MatchId)> {
         if self.world.game.season_over {
             return None;
         }
@@ -406,7 +496,7 @@ impl Career {
         if self.world.mods.pre_season.is_none() {
             self.sim().find_next_day();
         }
-        let coach = self.world.game.human_coaches.first().map(|&c| self.world.coach(c).name.clone()).unwrap_or_default();
+        let coach = self.my_coach().map(|c| self.world.coach(c).name.clone()).unwrap_or_default();
         self.path = free_save_path(&coach);
         self.save(None)
     }
@@ -496,16 +586,8 @@ impl Career {
     pub fn auto_play_human_day(&mut self) -> Result<(), CareerError> {
         let result = catch_unwind(AssertUnwindSafe(|| {
             let mut guard = 0;
-            while let Some((club, m)) = self.human_waiting() {
-                let screen = brasfoot_simulation::human::lineup::LineupScreen::open(&mut self.world, club, m);
-                if screen.confirm(&mut self.world).is_err() {
-                    let side = if self.world.game_match(m).home == Some(club) { 1 } else { 2 };
-                    let smart = self.world.mods.smart_ai;
-                    self.world.mods.smart_ai = true;
-                    brasfoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, false);
-                    self.world.mods.smart_ai = smart;
-                    self.world.club_mut(club).lineup_set = true;
-                }
+            while let Some((club, m)) = self.any_human_waiting() {
+                self.auto_lineup(club, m);
                 guard += 1;
                 if guard > 8 {
                     break;
@@ -518,6 +600,20 @@ impl Career {
         let mut round = self.start_live_round()?;
         self.finish_live_round(&mut round);
         Ok(())
+    }
+
+    /// The club plays with the line-up it left; when that is not eleven any more (an injury,
+    /// a ban), the smart AI picks it.
+    pub fn auto_lineup(&mut self, club: ClubId, m: MatchId) {
+        let screen = brasfoot_simulation::human::lineup::LineupScreen::open(&mut self.world, club, m);
+        if screen.confirm(&mut self.world).is_err() {
+            let side = if self.world.game_match(m).home == Some(club) { 1 } else { 2 };
+            let smart = self.world.mods.smart_ai;
+            self.world.mods.smart_ai = true;
+            brasfoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, false);
+            self.world.mods.smart_ai = smart;
+            self.world.club_mut(club).lineup_set = true;
+        }
     }
 
     pub fn finish_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) {
@@ -541,12 +637,23 @@ impl HumanDecisions for ScreenDecisions {
     }
 }
 
+/// The mod systems' switches from the text of `bfmod.config`, with the app's defaults.
+fn room_config(text: &str) -> ModConfig {
+    let mut config = ModConfig::parse(text);
+    // the app plays with the smart AI unless bfmod.config turns it off
+    config.default_on(brasfoot_systems::config::Switch::SmartAi);
+    config.default_on(brasfoot_systems::config::Switch::SuperMundialBreak);
+    config.default_on(brasfoot_systems::config::Switch::RealChampions);
+    config.default_on(brasfoot_systems::config::Switch::RealisticYouth);
+    config
+}
+
 fn panic_text(panic: Box<dyn std::any::Any + Send>) -> String {
     panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
 }
 
 /// A save file of this app for a new career, named after its coach.
-fn free_save_path(name: &str) -> PathBuf {
+pub fn free_save_path(name: &str) -> PathBuf {
     let base: String = name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect::<String>().trim().to_owned();
     let base = if base.is_empty() { "carreira".to_owned() } else { base };
 

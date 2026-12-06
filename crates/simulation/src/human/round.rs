@@ -20,7 +20,7 @@ const PENALTY: i32 = 3;
 
 /// A row of the round screen (`components.v`): a competition's title or a match, with the
 /// goals the screen has shown.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LiveRow {
     pub game_match: Option<MatchId>,
     pub competition: Option<CompetitionId>,
@@ -30,7 +30,9 @@ pub struct LiveRow {
     pub goals: [i32; 2],
 }
 
-/// The state of `best.s` and `a.dV` while a day's round is on screen.
+/// The state of `best.s` and `a.dV` while a day's round is on screen. An online room's host
+/// sends it to the players after each minute, without the engines.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct LiveRound {
     /// `s.cS`: the groups of competitions shown one after the other, with whether each is still
     /// to be shown (`components.A.uc()`).
@@ -44,6 +46,7 @@ pub struct LiveRound {
     /// `dV.GU`: the group's matches are over.
     over: bool,
     /// The engines `I.V()` left for the human clubs' matches (`I.go`).
+    #[serde(skip)]
     engines: HashMap<MatchId, MatchEngine>,
     /// `best.s.cR` is set: the screen is on.
     pub on: bool,

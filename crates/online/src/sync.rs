@@ -329,6 +329,11 @@ impl Snapshot {
     /// What `world` changed from this snapshot. With `only`, just those entities are looked
     /// at (and every part), for a quick look at a known area.
     pub fn diff(&self, world: &World, only: Option<&[(Arena, u32)]>) -> Changes {
+        self.diff_parts(world, only, &PARTS)
+    }
+
+    /// [`Self::diff`] looking only at the parts in `parts`.
+    pub fn diff_parts(&self, world: &World, only: Option<&[(Arena, u32)]>, parts: &[Part]) -> Changes {
         let mut changes = Changes::default();
         for &arena in &ARENAS {
             let base = self.hashes.get(&arena).map(Vec::as_slice).unwrap_or_default();
@@ -354,7 +359,7 @@ impl Snapshot {
                 changes.truncate.push((arena, len as u32));
             }
         }
-        for &part in &PARTS {
+        for &part in parts {
             let now = part_value(world, part);
             if let Some(base) = self.parts.get(&part) {
                 let mut path = Vec::new();
@@ -616,6 +621,15 @@ pub fn rebase(world: &mut World, changes: &Changes, pending: &Changes, in_flight
         set_part(world, *part, value)?;
     }
     Ok(())
+}
+
+/// Plain CBOR.
+pub fn to_cbor<T: Serialize>(value: &T) -> Vec<u8> {
+    bytes_of(value)
+}
+
+pub fn from_cbor<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
+    ciborium::from_reader(bytes).map_err(|e| e.to_string())
 }
 
 /// Compressed CBOR, what goes over the wire.

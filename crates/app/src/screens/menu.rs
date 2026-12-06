@@ -23,6 +23,8 @@ pub enum Glyph {
     Edit,
     /// Help and support icon.
     Help,
+    /// Two people: the online rooms.
+    Users,
 }
 
 /// Fills the screen with the backdrop and runs `add_contents` in a centered column `width` wide.
@@ -240,6 +242,15 @@ pub fn glyph(p: &Painter, rect: Rect, kind: Glyph, color: Color32) {
             p.add(Shape::line(top_arc, line));
             p.line_segment([c + vec2(0.0, -r * 0.02), c + vec2(0.0, r * 0.18)], line);
             p.circle_filled(c + vec2(0.0, r * 0.50), (r * 0.13).max(1.8), color);
+        }
+        Glyph::Users => {
+            // the one behind, then the one in front: a head and the arc of the shoulders each
+            for (dx, scale) in [(r * 0.38, 0.8), (-r * 0.18, 1.0)] {
+                let head = c + vec2(dx, -r * 0.30 * scale);
+                p.circle_stroke(head, r * 0.26 * scale, line);
+                let shoulders: Vec<Pos2> = (0..=12).map(|i| c + vec2(dx, r * 0.78) + polar(r * 0.52 * scale, -TAU * 0.5 + i as f32 * TAU * 0.5 / 12.0)).collect();
+                p.add(Shape::line(shoulders, line));
+            }
         }
     }
 }

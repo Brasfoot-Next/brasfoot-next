@@ -107,6 +107,9 @@ pub struct CareerScreen {
     pub simulate_to: Option<usize>,
     pub simulate_open: bool,
     simulate_state: simulate::SimulateState,
+    /// The online room this career is played in (`docs/online.md`).
+    pub online: Option<crate::online::Online>,
+    pub room_state: super::room::RoomPanelState,
 }
 
 /// The width of the game's window (`a.eg`).
@@ -198,21 +201,59 @@ impl CareerScreen {
             simulate_to: None,
             simulate_open: false,
             simulate_state: Default::default(),
+            online: None,
+            room_state: Default::default(),
             career,
         }
     }
 
+    /// A career played in an online room.
+    pub fn online(career: Career, online: crate::online::Online) -> Self {
+        let mut screen = CareerScreen::new(career);
+        screen.online = Some(online);
+        screen
+    }
+
+    /// Whether this screen follows a room's host: the days are his to play.
+    pub fn is_room_player(&self) -> bool {
+        self.online.as_ref().is_some_and(|o| !o.is_host())
+    }
+
+    /// Closes the windows that hold a state of the old world (the room sent the career again).
+    pub fn close_windows(&mut self) {
+        let club = self.club;
+        let online = self.online.take();
+        let room_state = std::mem::take(&mut self.room_state);
+        let career = std::mem::replace(&mut self.career, Career::empty());
+        *self = CareerScreen::new(career);
+        self.club = self.career.human_club().unwrap_or(club);
+        self.online = online;
+        self.room_state = room_state;
+    }
+
+    /// The pre-season window goes away (the room's host started the season).
+    pub fn close_pre_season(&mut self) {
+        self.pre_season = None;
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
+        crate::online::frame(self, &ui.ctx().clone(), t, files);
         self.open_awards_at_season_end(t);
-        // f.ap(): the autosave when the days stop for the player's match
-        if self.career.autosave_due() {
-            self.save_toast = Some(super::save_toast::SaveToast::started(ui.ctx(), self.career.save_in_background()));
+        if self.online.is_none() {
+            // f.ap(): the autosave when the days stop for the player's match; online the room
+            // saves when the days stop for everyone
+            if self.career.autosave_due() {
+                self.save_toast = Some(super::save_toast::SaveToast::started(ui.ctx(), self.career.save_in_background()));
+            }
+            self.fast_forward_step(&ui.ctx().clone(), t);
+            self.simulate_step(&ui.ctx().clone(), t);
         }
-        self.mod_tick();
-        self.contract_checks();
-        self.fast_forward_step(&ui.ctx().clone(), t);
-        self.simulate_step(&ui.ctx().clone(), t);
+        // a player of a room does not play the days: the host's game does it for everyone
+        if !self.is_room_player() {
+            self.mod_tick();
+            self.contract_checks();
+        }
         // the game is 1280 wide, centered in a bigger window
         let side = ((ui.available_width() - GAME_WIDTH) / 2.0).max(0.0) as i8;
         let toolbar = egui::Frame::new().fill(theme::HEADER).inner_margin(egui::Margin::symmetric(6, 2)).outer_margin(egui::Margin { left: side, right: side, top: 4, bottom: 0 });
@@ -541,7 +582,7 @@ impl CareerScreen {
             }
         }
         // f.aa(): the pre-season screens before the season's first day
-        if self.career.world.mods.pre_season.is_some() {
+        if self.career.world.mods.pre_season.is_some() && !self.online.as_ref().is_some_and(|o| o.shown_ready()) {
             let mut state = self.pre_season.take().unwrap_or_else(|| friendlies::PreSeasonState::new(&mut self.career, t));
             if !friendlies::pre_season_window(self, &mut state, &ctx, t, files) {
                 self.pre_season = Some(state);
@@ -553,6 +594,7 @@ impl CareerScreen {
         if ctx.input(|i| i.key_pressed(egui::Key::F9)) && !self.round_open {
             self.open_friendlies();
         }
+        super::room::panel(self, &ctx, t, files);
         navigation
     }
 
@@ -855,7 +897,11 @@ impl CareerScreen {
     /// The day's button: `Escalar Time` for the player's club, or a day of the AI's world. With
     /// a club of the player's, "Próximo jogo" passes the days up to his next match and "Simular
     /// até" up to a day he picks (neither in the original).
-    pub fn play_button(&mut self, ui: &mut egui::Ui, t: &Translator, _files: &GameFiles) {
+    pub fn play_button(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
+        if self.online.is_some() {
+            super::room::play_button(self, ui, t, files);
+            return;
+        }
         let human = self.career.human_club().is_some();
         let waiting = self.career.human_waiting().is_some();
         let key = if waiting { "home-pick-team" } else { "toolbar-advance" };
@@ -913,7 +959,7 @@ impl CareerScreen {
 
     /// One day of the world; what is not ported yet goes to the status bar. False when the day
     /// did not pass.
-    fn advance_one_day(&mut self, t: &Translator) -> bool {
+    pub(crate) fn advance_one_day(&mut self, t: &Translator) -> bool {
         // the pre-season window starts the season itself
         if self.career.world.mods.pre_season.is_some() {
             return false;

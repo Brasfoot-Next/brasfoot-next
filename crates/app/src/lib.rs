@@ -7,6 +7,7 @@ pub mod glyphs;
 pub mod kickoff;
 pub mod motion;
 pub mod notices;
+pub mod online;
 pub mod patches;
 pub mod screens;
 pub mod theme;
@@ -55,6 +56,9 @@ impl App {
     /// The start screen, or with `BF_OPEN` a career at once (`BF_TAB` opens a dialog).
     pub fn new(t: Translator, files: GameFiles) -> Self {
         let mut state = State::Opening(OpeningScreen::new());
+        if let Some(code) = crate::screens::multiplayer::url_room() {
+            state = State::Multiplayer(Box::new(crate::screens::multiplayer::MultiplayerScreen::with_code(&code)));
+        }
         if crate::screens::editor::io::url_requests_editor() {
             state = State::Editor(Box::new(EditorScreen::new(&files)));
         }
@@ -65,6 +69,7 @@ impl App {
             Ok("patches") => state = State::Patches(PatchesScreen::new()),
             Ok("editor") => state = State::Editor(Box::new(EditorScreen::new(&files))),
             Ok("support") => state = State::Support(SupportScreen::new()),
+            Ok("multiplayer") => state = State::Multiplayer(Box::new(crate::screens::multiplayer::MultiplayerScreen::new())),
             #[cfg(not(target_arch = "wasm32"))]
             Ok("updates") => state = State::Opening(OpeningScreen::with_updates_open()),
             _ => {}
@@ -243,6 +248,7 @@ pub enum State {
     Patches(PatchesScreen),
     Editor(Box<EditorScreen>),
     Support(SupportScreen),
+    Multiplayer(Box<crate::screens::multiplayer::MultiplayerScreen>),
     Career(Box<CareerScreen>),
 }
 
@@ -257,6 +263,12 @@ pub enum Navigation {
     EditorNationalLeague(String),
     EditorStateLeague(String),
     Support,
+    Multiplayer,
+    /// The new game flow for a career played online.
+    NewOnlineGame,
+    /// A career just made, to open as a room.
+    HostCareer(Career),
+    OpenOnline(Box<Career>, Box<crate::online::Online>),
     OpenCareer(Career),
     CloseCareer,
     Exit,
@@ -291,6 +303,7 @@ impl App {
             State::Patches(screen) => screen.show(ui, &self.t, &self.files),
             State::Editor(screen) => screen.show(ui, &self.t, &self.files),
             State::Support(screen) => screen.show(ui, &self.t),
+            State::Multiplayer(screen) => screen.show(ui, &self.t, &self.files),
             State::Career(screen) => screen.show(ui, &self.t, &self.files),
         };
         notices::show(ui.ctx(), &self.t);
@@ -336,6 +349,14 @@ impl App {
                 self.state = State::Editor(Box::new(EditorScreen::with_state_league(&self.files, &code)));
             }
             Navigation::Support => self.state = State::Support(SupportScreen::new()),
+            Navigation::Multiplayer => self.state = State::Multiplayer(Box::new(crate::screens::multiplayer::MultiplayerScreen::new())),
+            Navigation::NewOnlineGame => {
+                let mut screen = NewGameScreen::new(&self.files);
+                screen.online = true;
+                self.state = State::NewGame(screen);
+            }
+            Navigation::HostCareer(career) => self.state = State::Multiplayer(Box::new(crate::screens::multiplayer::MultiplayerScreen::host(career))),
+            Navigation::OpenOnline(career, online) => self.state = State::Career(Box::new(CareerScreen::online(*career, *online))),
             Navigation::OpenCareer(career) => self.state = State::Career(Box::new(CareerScreen::new(career))),
             Navigation::CloseCareer => self.state = State::Opening(OpeningScreen::new()),
             Navigation::Exit => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),

@@ -20,6 +20,9 @@ ehttp = { version = "0.7", features = ["native-async"] }
 serde.workspace = true
 serde_json.workspace = true
 web-time = "1.1"
+# the online mode's connection to the relay (src/online/net.rs), desktop and web
+ewebsock = "0.8"
+brasfoot-online.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster = "0.4"
@@ -33,7 +36,7 @@ sha2 = "0.11"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "Navigator", "Storage", "StorageManager", "Url", "Window"] }
+web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", "Element", "Event", "EventTarget", "File", "FileList", "FileReader", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "Crypto", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "Navigator", "Storage", "StorageManager", "Url", "Window"] }
 log = "0.4"
 
 [dev-dependencies]

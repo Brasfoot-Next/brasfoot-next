@@ -521,11 +521,15 @@ pub fn pre_season_window(s: &mut CareerScreen, state: &mut PreSeasonState, ctx: 
                         let city = if tour.city.trim().is_empty() { t.text("friendly-tournament-default-city", None) } else { tour.city.trim().to_owned() };
                         s.career.create_friendly_tournament(tour.participants.clone(), tour.formula, &name, &city, tour.draw);
                     }
-                    match s.career.start_season() {
+                    // online, the room's host starts the season once everyone is ready
+                    if let Some(online) = s.online.as_mut() {
+                        online.set_ready(true);
+                        started = true;
+                    } else { match s.career.start_season() {
                         Ok(()) => started = true,
                         Err(CareerError::NotPortedYet(what)) => state.error = Some(t.text("status-not-ported", Some(&args([("what", what)])))),
                         Err(CareerError::Read(e)) => state.error = Some(e),
-                    }
+                    } }
                 }
                 ui.label(RichText::new(t.text("pre-season-start-hint", None)).font(theme::regular(11.0)).color(theme::MUTED));
             });

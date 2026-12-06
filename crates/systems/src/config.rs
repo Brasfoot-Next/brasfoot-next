@@ -116,6 +116,11 @@ impl ModConfig {
         self.values.insert(switch.key().to_owned(), if on { "1" } else { "0" }.to_owned());
     }
 
+    /// The text of a `bfmod.config` with these values, which [`Self::parse`] reads back.
+    pub fn to_text(&self) -> String {
+        self.values.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
+    }
+
     /// `Config.mercado()`
     pub fn market(&self) -> MarketIntensity {
         match self.values.get("MERCADO").map(String::as_str) {

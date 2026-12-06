@@ -80,6 +80,8 @@ struct CoachStep {
 
 pub struct NewGameScreen {
     step: Step,
+    /// "Novo jogo online": the career opens as a room.
+    pub online: bool,
 }
 
 /// A country's name from the catalog.
@@ -126,7 +128,7 @@ impl NewGameScreen {
     /// Waits for the data sources (the Patches screen) to be read, then makes the team files of
     /// their database.
     pub fn new(_files: &GameFiles) -> Self {
-        NewGameScreen { step: Step::Waiting }
+        NewGameScreen { step: Step::Waiting, online: false }
     }
 
     /// `p.dd()` on the database's clubs and league configurations, with the game folder's options.
@@ -224,7 +226,7 @@ impl NewGameScreen {
                 },
                 Step::Coach(coach) => {
                     if let Some(career) = coach.show(ui, t, files) {
-                        navigation = Navigation::OpenCareer(career);
+                        navigation = if self.online { Navigation::HostCareer(career) } else { Navigation::OpenCareer(career) };
                     }
                 }
             }

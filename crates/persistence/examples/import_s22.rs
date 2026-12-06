@@ -41,6 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         season: world.season(),
         saved_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
         imported_from: Some(std::path::Path::new(&args[1]).display().to_string()),
+        online: None,
     };
     world.number_players_for_save();
     world.number_competitions_for_save();

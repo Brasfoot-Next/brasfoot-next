@@ -49,6 +49,8 @@ pub struct RoundState {
     substitutions: Option<SubstitutionsWindow>,
     /// `dV.GV`: the window of the human's match is asked for.
     pub window_asked: bool,
+    /// Online, on a player's screen: the player the host's round waits for, if another.
+    pub remote_wait: Option<String>,
 }
 
 /// `a.cD`: the two sides of a match, the one shown and the human's moves.
@@ -69,9 +71,21 @@ struct SubstitutionsWindow {
 
 impl RoundState {
     pub fn new(round: LiveRound) -> Self {
-        let mut state = RoundState { round, paused: false, last_tick: Instant::now(), featured: None, history: Vec::new(), pitch: None, substitutions: None, window_asked: false };
+        let mut state = RoundState { round, paused: false, last_tick: Instant::now(), featured: None, history: Vec::new(), pitch: None, substitutions: None, window_asked: false, remote_wait: None };
         state.after_step(false);
         state
+    }
+
+    /// Online, on a player's screen: the round as the host's screen has it after a minute.
+    pub fn show_remote(&mut self, round: LiveRound) {
+        let was_on = self.round.on;
+        self.round = round;
+        self.after_step(was_on);
+    }
+
+    /// Online: the host no longer waits for this player's window.
+    pub fn close_substitutions(&mut self) {
+        self.substitutions = None;
     }
 
     /// Keeps the rows on screen in the day's history, with their goals.
@@ -126,14 +140,22 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
             state.substitutions = Some(window);
         } else {
             state.last_tick = Instant::now();
+            crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Done);
         }
     }
 }
 
 fn open_substitutions(s: &CareerScreen, state: &mut RoundState, m: MatchId, half_time: bool) {
-    let world = &s.career.world;
+    open_substitutions_for(&s.career, state, m, half_time);
+}
+
+/// The window `a.cD` of a match on the round's screen; the side the player may change is his
+/// club's.
+pub fn open_substitutions_for(career: &crate::career::Career, state: &mut RoundState, m: MatchId, half_time: bool) {
+    let world = &career.world;
+    let mine = career.human_club();
     let g = world.game_match(m);
-    let editable = [g.home, g.away].iter().position(|c| c.is_some_and(|c| world.club(c).human));
+    let editable = [g.home, g.away].iter().position(|c| *c == mine && mine.is_some()).or_else(|| if career.me.is_some() { None } else { [g.home, g.away].iter().position(|c| c.is_some_and(|c| world.club(c).human)) });
     state.substitutions = Some(SubstitutionsWindow {
         game_match: m,
         grids: [match_grid(world, m, 0), match_grid(world, m, 1)],
@@ -156,16 +178,25 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
     // the timer (`dV.GO`): one tick per interval while nothing else is on screen
     let human = state.round.rows().iter().any(|r| r.human);
     let interval = Duration::from_millis(if human { HUMAN_SPEEDS } else { OTHER_SPEEDS }[speed_index(&s.career.world, state)]);
-    if !state.paused && state.round.on && state.substitutions.is_none() {
+    // online, a player's screen only shows the host's round, and the host's waits while a
+    // player's window holds it
+    let remote = crate::online::round_is_remote(s);
+    let held = crate::online::round_held(s);
+    if !remote && !held && !state.paused && state.round.on && state.substitutions.is_none() {
         if state.last_tick.elapsed() >= interval {
             let asked = s.career.step_live_round(&mut state.round);
             state.last_tick = Instant::now();
             state.after_step(true);
+            let asked = if s.online.is_some() { crate::online::after_tick(s, &state.round, asked, ui.input(|i| i.time)) } else { asked };
             if let Some((m, half_time)) = asked {
                 open_substitutions(s, state, m, half_time);
             }
         }
         ui.ctx().request_repaint_after(interval.saturating_sub(state.last_tick.elapsed()).max(Duration::from_millis(16)));
+    }
+    if held {
+        state.last_tick = Instant::now();
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
     }
 
     header(state, ui, t, files, &s.career.world);
@@ -207,7 +238,17 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
     if let Some(m) = open_window
         && state.substitutions.is_none()
     {
-        open_substitutions(s, state, m, false);
+        if remote {
+            // the window of a player opens when the host holds the round for him
+            if state.round.on && s.career.human_club().is_some_and(|c| {
+                let g = s.career.world.game_match(m);
+                g.home == Some(c) || g.away == Some(c)
+            }) {
+                crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Pause);
+            }
+        } else {
+            open_substitutions(s, state, m, false);
+        }
     }
 }
 
@@ -553,11 +594,13 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
 }
 
 fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, open: &mut bool) {
+    let remote = crate::online::round_is_remote(s);
     ui.horizontal(|ui| {
-        // the speed is a preference (`a.fB`); F1 to F6 still change it, as in the original
+        // the speed is a preference (`a.fB`); F1 to F6 still change it, as in the original.
+        // Online the host's screen sets the pace for everyone.
         let human = state.round.rows().iter().any(|r| r.human);
         for (i, key) in [egui::Key::F1, egui::Key::F2, egui::Key::F3, egui::Key::F4, egui::Key::F5, egui::Key::F6].into_iter().enumerate() {
-            if ui.input(|input| input.key_pressed(key)) {
+            if !remote && ui.input(|input| input.key_pressed(key)) {
                 if human {
                     s.career.world.game.speed = i as i32;
                 } else {
@@ -565,21 +608,28 @@ fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: 
                 }
             }
         }
-        if state.round.on {
+        if state.round.on && !remote {
             let key = if state.paused { "live-round-resume" } else { "live-round-pause" };
             if controls::button(ui, &t.text(key, None), controls::Kind::Secondary, true).clicked() {
                 state.paused = !state.paused;
                 state.last_tick = Instant::now();
             }
         }
+        let waiting = if remote { state.remote_wait.clone() } else { crate::online::held_by(s) };
+        if let Some(name) = waiting.filter(|_| state.round.on) {
+            ui.label(egui::RichText::new(t.text("online-round-waiting", Some(&args([("name", name)])))).font(theme::regular(13.0)).color(theme::WARN));
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if !state.round.on {
                 if controls::button(ui, &t.text("live-round-continue", None), controls::Kind::Primary, true).clicked() {
                     *open = false;
                 }
-            } else if controls::button(ui, &t.text("live-round-speed-instant", None), controls::Kind::Secondary, true).clicked() {
+            } else if !remote && controls::button(ui, &t.text("live-round-speed-instant", None), controls::Kind::Secondary, true).clicked() {
                 s.career.finish_live_round(&mut state.round);
                 state.after_step(true);
+                if s.online.is_some() {
+                    crate::online::after_tick(s, &state.round, None, ui.input(|i| i.time));
+                }
             }
         });
     });
@@ -762,6 +812,8 @@ fn handle(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow,
 fn move_player(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, from: usize, to: usize) {
     let tab = w.tab;
     s.career.move_in_match(&mut w.grids[tab], from, to, state.round.half(), state.round.minute(), w.half_time);
+    // online, the host plays the move too: his world is the round's
+    crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Swap { game_match: w.game_match, side: tab, from, to });
 }
 
 fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ui: &egui::Ui, t: &Translator, targets: &[(usize, Rect)]) {

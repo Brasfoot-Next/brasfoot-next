@@ -197,7 +197,12 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
         match state.lineup.confirm(&mut s.career.world) {
             Ok(()) => {
                 state.error = None;
-                if !today_waiting {
+                if s.online.is_some() && today_waiting {
+                    // online the round starts when everyone is ready
+                    *open = false;
+                    *opt_state = None;
+                    crate::online::lineup_confirmed(s);
+                } else if !today_waiting {
                     *open = false;
                     *opt_state = None;
                 } else if s.career.human_waiting().is_some() {

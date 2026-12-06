@@ -42,6 +42,38 @@ pub struct SaveMeta {
     /// Original save this career was imported from (`career.s22`), if any.
     #[serde(default)]
     pub imported_from: Option<String>,
+    /// The online room this career belongs to (`docs/online.md`), if any.
+    #[serde(default)]
+    pub online: Option<OnlineMeta>,
+}
+
+/// A career played online: the host's own, or a player's copy of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct OnlineMeta {
+    /// The career's id, the same in the host's save and in every copy.
+    pub career_id: String,
+    /// The room's code the last time it was open.
+    pub code: String,
+    /// The room's name.
+    #[serde(default)]
+    pub title: String,
+    /// A player's copy: it opens the room, not a career of his own.
+    pub copy: bool,
+    /// The host: the players of the room and the coach each one plays as.
+    #[serde(default)]
+    pub members: Vec<OnlineMember>,
+    /// The players who may take the room over while the host is away.
+    #[serde(default)]
+    pub cohosts: Vec<String>,
+    #[serde(default)]
+    pub listed: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct OnlineMember {
+    pub key: String,
+    pub name: String,
+    pub coach: Option<u32>,
 }
 
 /// Upgrades a payload written with `from` to `from + 1`.

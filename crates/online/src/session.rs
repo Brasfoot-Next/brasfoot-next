@@ -7,7 +7,7 @@ use brasfoot_model::ids::CoachId;
 use brasfoot_model::world::World;
 
 use crate::protocol::{MAX_COACHES, Member, PROTOCOL, PeerId, Phase, PlayerKey, Refusal, Role, RoomState, RoundMove, ToHost, ToPeer};
-use crate::sync::{self, Changes, Conflict, Snapshot};
+use crate::sync::{self, Arena, Changes, Conflict, Part, Snapshot};
 
 /// Who gets a message of the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +74,17 @@ impl Host {
         self.snapshot.commit(&changes).expect("the host's own changes fit its snapshot");
         self.version += 1;
         Some((Target::All, ToPeer::Changes { version: self.version, changes }))
+    }
+
+    /// A minute of the live round: the round as the host's screen has it and what changed in
+    /// the day's matches, clubs and players (`only`); the rest goes with the next [`Self::flush`].
+    pub fn round_frame(&mut self, world: &World, only: &[(Arena, u32)], round: Vec<u8>, waiting: Option<(PlayerKey, brasfoot_model::ids::MatchId, bool, u32)>, over: bool) -> Out {
+        let changes = self.snapshot.diff_parts(world, Some(only), &[Part::Game]);
+        if !changes.is_empty() {
+            self.snapshot.commit(&changes).expect("the host's own changes fit its snapshot");
+            self.version += 1;
+        }
+        (Target::All, ToPeer::Round(crate::protocol::RoundFrame { round, changes, version: self.version, waiting, over }))
     }
 
     /// The state everyone should have; a player whose world hashes otherwise gets the career
@@ -367,6 +378,23 @@ impl Player {
             ToPeer::Chat { from, text } => Some(PeerEvent::Chat { from, text }),
             ToPeer::Round(frame) => Some(PeerEvent::Round(frame)),
         }
+    }
+
+    /// A minute of the live round: the host's changes, taken as they are (the player changes
+    /// nothing during the round but his substitutions, which the host plays too).
+    pub fn apply_round(&mut self, world: &mut World, frame: &crate::protocol::RoundFrame) -> Result<(), Conflict> {
+        let lost = || Conflict::Malformed("out of step".into());
+        let snapshot = self.snapshot.as_mut().ok_or_else(lost)?;
+        if frame.changes.is_empty() {
+            return if frame.version == self.version { Ok(()) } else { Err(lost()) };
+        }
+        if frame.version != self.version + 1 {
+            return Err(lost());
+        }
+        sync::apply(world, &frame.changes)?;
+        snapshot.commit(&frame.changes)?;
+        self.version = frame.version;
+        Ok(())
     }
 
     /// What the player changed and has not sent, when nothing is waiting for the host's answer.

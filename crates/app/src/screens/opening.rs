@@ -78,6 +78,9 @@ impl OpeningScreen {
             if menu::row(ui, Glyph::Folder, &t.text("opening-saved-game", None), &t.text("opening-saved-game-detail", None), false, true).clicked() {
                 navigation = Navigation::SavedGame;
             }
+            if menu::row(ui, Glyph::Users, &t.text("opening-multiplayer", None), &t.text("opening-multiplayer-detail", None), false, true).clicked() {
+                navigation = Navigation::Multiplayer;
+            }
             if menu::row(ui, Glyph::Edit, &t.text("opening-editor", None), &t.text("opening-editor-detail", None), false, true).clicked() {
                 navigation = Navigation::Editor;
             }

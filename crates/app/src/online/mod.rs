@@ -1,0 +1,943 @@
+//! The online mode in the app (`docs/online.md`): the room's connection and session beside the
+//! career on screen. The host's world is the truth and only the host plays the days; a player's
+//! world follows it, and what he changes on his screens goes to the host as change sets.
+
+pub mod identity;
+pub mod net;
+
+use std::collections::BTreeMap;
+
+use brasfoot_i18n::{Translator, args};
+use brasfoot_model::ids::{ClubId, CoachId, MatchId};
+use brasfoot_online::protocol::{Phase, PlayerKey, Refusal, Role, RoomState, RoundFrame, RoundMove, ToHost, ToPeer};
+use brasfoot_online::session::{Host, HostEvent, Out, PeerEvent, Player, Target};
+use brasfoot_online::sync::Arena;
+use brasfoot_online::wire::Assembler;
+use brasfoot_persistence::native::{OnlineMeta, OnlineMember};
+use eframe::egui;
+
+use brasfoot_simulation::human::round::LiveRound;
+
+use crate::career::Career;
+use crate::game_files::GameFiles;
+use crate::screens::career::CareerScreen;
+use net::{Connection, NetEvent};
+
+/// Seconds a player's substitutions window holds the live round for everyone.
+pub const PAUSE_SECONDS: f64 = 30.0;
+/// Pauses a player may ask for in a match.
+pub const PAUSES_PER_MATCH: u32 = 3;
+/// Seconds after the player's last click before his world is compared with the room's.
+const SETTLE: f64 = 0.4;
+
+pub enum Side {
+    Host(Box<Host>),
+    Player(Box<Player>),
+}
+
+/// A chat line: who wrote it (empty for the room's own notes) and the text.
+#[derive(Clone)]
+pub struct ChatLine {
+    pub from: String,
+    pub text: String,
+}
+
+/// A window of the live round open for a player, which holds the round.
+#[derive(Clone)]
+pub struct Hold {
+    pub key: PlayerKey,
+    pub game_match: MatchId,
+    pub half_time: bool,
+    /// When it stops holding (the app's clock, seconds).
+    pub until: f64,
+}
+
+pub struct Online {
+    pub conn: Connection,
+    pub side: Side,
+    pub code: String,
+    pub title: String,
+    pub listed: bool,
+    assembler: Assembler,
+    pub chat: Vec<ChatLine>,
+    pub chat_input: String,
+    /// Chat lines arrived while the panel was closed.
+    pub unread: usize,
+    pub panel_open: bool,
+    /// The room is closed for this player, and why (a text for the screen).
+    pub closed: Option<String>,
+    /// The host left and nobody took the room over yet.
+    pub host_away: bool,
+    /// The app's clock when the player last clicked or typed, until his world is looked at.
+    touched: Option<f64>,
+    /// Host: what the day's live round sends each minute, worked out when it starts.
+    round_scope: Vec<(Arena, u32)>,
+    /// Host: a player's window that holds the round.
+    pub hold: Option<Hold>,
+    /// Host: the pauses each player asked for, by match.
+    pauses: BTreeMap<(PlayerKey, MatchId), u32>,
+    /// Host: the room was simulating at the last frame and has advanced at least a day.
+    advanced: bool,
+    /// Player: the last minute of the round from the host.
+    pub frame: Option<RoundFrame>,
+    /// Player: the substitutions window of the hold already opened.
+    pub hold_opened: Option<(MatchId, bool)>,
+    /// The phase at the last frame, to notice when the days stop.
+    last_phase: Option<Phase>,
+    /// Host: when the players last heard the day being simulated.
+    progress_at: f64,
+    /// Host: the room's settings last told to the relay.
+    told: Option<(String, bool, usize, Vec<String>)>,
+    /// Player: the ready he asked for, sent once his last changes are in.
+    want_ready: Option<bool>,
+    /// Host: go on without waiting for everyone, once.
+    pub force: bool,
+    /// What the connection was opened with, to open it again.
+    pub password: String,
+    pub identity: identity::Identity,
+}
+
+/// What the screens hear from the room.
+pub enum Happening {
+    /// A player's career arrived (or the copy he has is the room's).
+    Career(Box<Career>),
+    Closed(String),
+}
+
+impl Online {
+    pub fn hosting(conn: Connection, host: Host, code: String, title: String, listed: bool) -> Self {
+        Online::new(conn, Side::Host(Box::new(host)), code, title, listed)
+    }
+
+    pub fn joining(conn: Connection, player: Player, code: String) -> Self {
+        Online::new(conn, Side::Player(Box::new(player)), code, String::new(), false)
+    }
+
+    fn new(conn: Connection, side: Side, code: String, title: String, listed: bool) -> Self {
+        Online {
+            conn,
+            side,
+            code,
+            title,
+            listed,
+            assembler: Assembler::default(),
+            chat: Vec::new(),
+            chat_input: String::new(),
+            unread: 0,
+            panel_open: true,
+            closed: None,
+            host_away: false,
+            touched: None,
+            round_scope: Vec::new(),
+            hold: None,
+            pauses: BTreeMap::new(),
+            advanced: false,
+            frame: None,
+            hold_opened: None,
+            last_phase: None,
+            progress_at: 0.0,
+            told: None,
+            want_ready: None,
+            force: false,
+            password: String::new(),
+            identity: identity::Identity::load(),
+        }
+    }
+
+    /// The connection again, after it dropped. A player says hello again when the relay lets
+    /// him in, and gets the world he missed.
+    pub fn reconnect(&mut self, ctx: &egui::Context) {
+        let host = self.is_host();
+        match Connection::open(ctx, &self.code, &self.identity.key, &self.identity.name, &self.password, host) {
+            Ok(conn) => {
+                self.conn = conn;
+                self.closed = None;
+                self.assembler = Assembler::default();
+                self.told = None;
+            }
+            Err(e) => self.closed = Some(e),
+        }
+    }
+
+    pub fn is_host(&self) -> bool {
+        matches!(self.side, Side::Host(_))
+    }
+
+    pub fn room(&self) -> Option<&RoomState> {
+        match &self.side {
+            Side::Host(h) => Some(&h.room),
+            Side::Player(p) => p.room.as_ref(),
+        }
+    }
+
+    pub fn my_key(&self) -> &str {
+        match &self.side {
+            Side::Host(h) => &h.key,
+            Side::Player(p) => &p.key,
+        }
+    }
+
+    pub fn me(&self) -> Option<&brasfoot_online::protocol::Member> {
+        let key = self.my_key().to_owned();
+        self.room()?.member(&key)
+    }
+
+    pub fn my_role(&self) -> Role {
+        self.me().map_or(Role::Player, |m| m.role)
+    }
+
+    pub fn ready(&self) -> bool {
+        self.me().is_some_and(|m| m.ready)
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.room().map_or(Phase::Planning, |r| r.phase.clone())
+    }
+
+    fn send_outs(&mut self, outs: Vec<Out>) {
+        for (target, message) in outs {
+            let to = match target {
+                Target::All => 0,
+                Target::Peer(p) => p,
+            };
+            self.conn.to_peer(to, &message);
+            // the host hears his own room
+            if let (Target::All, ToPeer::Chat { from, text }) = (target, &message) {
+                self.push_chat(from.clone(), text.clone());
+            }
+        }
+    }
+
+    fn push_chat(&mut self, from: String, text: String) {
+        self.chat.push(ChatLine { from, text });
+        if self.chat.len() > 200 {
+            self.chat.remove(0);
+        }
+        if !self.panel_open {
+            self.unread += 1;
+        }
+    }
+
+    /// A note of the room in the chat (someone came, the days stopped).
+    pub fn note(&mut self, text: String) {
+        self.push_chat(String::new(), text);
+    }
+
+    pub fn set_ready(&mut self, ready: bool) {
+        match &mut self.side {
+            Side::Host(h) => {
+                let outs = h.set_ready(ready);
+                self.send_outs(outs);
+            }
+            Side::Player(_) => {
+                // his last changes go first: the host must have his line-up when he is ready
+                self.want_ready = Some(ready);
+                self.touched = Some(f64::MIN);
+            }
+        }
+    }
+
+    /// The ready the screens show: the one asked for until the host hears it.
+    pub fn shown_ready(&self) -> bool {
+        self.want_ready.unwrap_or_else(|| self.ready())
+    }
+
+    pub fn send_chat(&mut self) {
+        let text = std::mem::take(&mut self.chat_input);
+        if text.trim().is_empty() {
+            return;
+        }
+        match &mut self.side {
+            Side::Host(h) => {
+                let outs = h.chat(&text);
+                self.send_outs(outs);
+            }
+            Side::Player(_) => self.conn.to_host(&ToHost::Chat(text)),
+        }
+    }
+
+    /// The player asks for a club.
+    pub fn take_club(&mut self, club: ClubId, coach_name: &str, nationality: i32) {
+        if let Side::Player(_) = self.side {
+            self.conn.to_host(&ToHost::TakeClub { club, coach_name: coach_name.to_owned(), nationality });
+        }
+    }
+
+    /// The host's word on a player: co-host or not, out of the room.
+    pub fn set_role(&mut self, key: &str, role: Role) {
+        if let Side::Host(h) = &mut self.side {
+            let outs = h.set_role(key, role);
+            self.send_outs(outs);
+        }
+    }
+
+    pub fn kick(&mut self, key: &str, ban: bool) {
+        let Side::Host(h) = &mut self.side else { return };
+        let peer = h.peer_of(key);
+        let outs = h.kick(key, ban);
+        if let Some(peer) = peer {
+            self.conn.control(serde_json::json!({"t": "kick", "peer": peer, "ban": ban}));
+        }
+        self.send_outs(outs);
+    }
+
+    /// A co-host takes the room over while the host is away.
+    pub fn claim(&mut self) {
+        self.conn.control(serde_json::json!({"t": "claim"}));
+    }
+
+    /// The meta block the career's save keeps.
+    pub fn meta(&self, career_id: &str) -> OnlineMeta {
+        let room = self.room();
+        OnlineMeta {
+            career_id: career_id.to_owned(),
+            code: self.code.clone(),
+            title: room.map(|r| r.name.clone()).unwrap_or_else(|| self.title.clone()),
+            copy: !self.is_host(),
+            members: room.map(|r| r.members.iter().map(|m| OnlineMember { key: m.key.clone(), name: m.name.clone(), coach: m.coach.map(|c| c.0) }).collect()).unwrap_or_default(),
+            cohosts: room.map(|r| r.members.iter().filter(|m| m.role == Role::CoHost).map(|m| m.key.clone()).collect()).unwrap_or_default(),
+            listed: self.listed,
+        }
+    }
+
+    /// The relay's copy of the room's settings (the public list, who may take over).
+    fn tell_relay(&mut self) {
+        let Side::Host(h) = &self.side else { return };
+        let cohosts: Vec<String> = h.room.members.iter().filter(|m| m.role == Role::CoHost).map(|m| m.key.clone()).collect();
+        let coaches = h.room.members.iter().filter(|m| m.coach.is_some()).count();
+        let told = (h.room.name.clone(), self.listed, coaches, cohosts.clone());
+        if self.told.as_ref() == Some(&told) {
+            return;
+        }
+        self.conn.control(serde_json::json!({"t": "meta", "title": told.0, "listed": told.1, "coaches": told.2, "cohosts": told.3}));
+        self.told = Some(told);
+    }
+
+    /// Reads the connection. `career` is the player's world once he has one; a career that
+    /// arrives, or the end of the room, comes back for the screen to act on.
+    pub fn poll(&mut self, mut career: Option<&mut Career>, files: &GameFiles, t: &Translator, now: f64) -> (Vec<Happening>, Vec<HostEvent>) {
+        let mut happenings = Vec::new();
+        let mut host_events = Vec::new();
+        for event in self.conn.poll() {
+            match event {
+                NetEvent::Welcome { host, .. } => {
+                    self.host_away = host == 0;
+                    if host != 0 && !self.is_host() {
+                        self.hello(career.as_deref());
+                    }
+                    if self.is_host() {
+                        self.told = None;
+                    }
+                }
+                NetEvent::Host(peer) => {
+                    self.host_away = peer == 0;
+                    if peer == 0 {
+                        self.note(t.text("online-note-host-away", None));
+                    } else if peer == self.conn.peer && !self.is_host() {
+                        // this player took the room over: his world is the room's now
+                        if let Some(c) = career.as_deref_mut() {
+                            self.become_host(c, t);
+                        }
+                    } else if !self.is_host() {
+                        self.note(t.text("online-note-host-back", None));
+                        self.hello(career.as_deref());
+                    }
+                }
+                NetEvent::Join { .. } => {}
+                NetEvent::Leave { peer } => {
+                    self.assembler.forget(peer);
+                    if let Side::Host(h) = &mut self.side {
+                        let name = h.peer_key(peer).and_then(|k| h.room.member(k)).map(|m| m.name.clone());
+                        let outs = h.left(peer);
+                        self.send_outs(outs);
+                        if let Some(name) = name {
+                            self.note(t.text("online-note-left", Some(&args([("name", name)]))));
+                        }
+                    }
+                }
+                NetEvent::Kicked { ban } => {
+                    let key = if ban { "online-closed-banned" } else { "online-closed-kicked" };
+                    self.closed = Some(t.text(key, None));
+                    happenings.push(Happening::Closed(t.text(key, None)));
+                }
+                NetEvent::Closed(why) => {
+                    if self.closed.is_none() {
+                        let text = if why.is_empty() { t.text("online-closed-connection", None) } else { t.text("online-closed-error", Some(&args([("reason", why)]))) };
+                        self.closed = Some(text.clone());
+                        happenings.push(Happening::Closed(text));
+                    }
+                }
+                NetEvent::Data { from, frame } => {
+                    if self.is_host() {
+                        let Some(message) = self.assembler.push::<ToHost>(from, &frame) else { continue };
+                        let Ok(message) = message else { continue };
+                        let Some(c) = career.as_deref_mut() else { continue };
+                        let Side::Host(h) = &mut self.side else { continue };
+                        let joined = matches!(message, ToHost::Hello { .. });
+                        let name = if let ToHost::Hello { name, .. } = &message { name.clone() } else { String::new() };
+                        let config = c.systems.config.to_text();
+                        let (outs, event) = h.receive(&mut c.world, from, message, |w| {
+                            let bytes = brasfoot_persistence::native::encode_save(&Default::default(), w).unwrap_or_default();
+                            (bytes, config)
+                        });
+                        let refused = outs.iter().any(|(_, m)| matches!(m, ToPeer::Refused(_)));
+                        self.send_outs(outs);
+                        if joined && !refused {
+                            self.note(t.text("online-note-joined", Some(&args([("name", name)]))));
+                        }
+                        host_events.extend(event);
+                    } else {
+                        let Some(message) = self.assembler.push::<ToPeer>(from, &frame) else { continue };
+                        let Ok(message) = message else { continue };
+                        let Side::Player(p) = &mut self.side else { continue };
+                        let event = p.receive(career.as_deref_mut().map(|c| &mut c.world), message);
+                        match event {
+                            None => {}
+                            Some(PeerEvent::World { save, config }) => {
+                                let id = p.career_id.clone().unwrap_or_default();
+                                let title = p.room.as_ref().map(|r| r.name.clone()).unwrap_or_default();
+                                match copy_career(&save, &config, &id, &title, files) {
+                                    Ok(mut new) => {
+                                        p.start(&new.world);
+                                        new.me = p.me().and_then(|m| m.coach);
+                                        self.title = title;
+                                        new.online = Some(self.meta(&id));
+                                        let _ = new.save_in_background();
+                                        happenings.push(Happening::Career(Box::new(new)));
+                                    }
+                                    Err(e) => {
+                                        let text = t.text("online-closed-error", Some(&args([("reason", e)])));
+                                        self.closed = Some(text.clone());
+                                        happenings.push(Happening::Closed(text));
+                                    }
+                                }
+                            }
+                            Some(PeerEvent::Same) => {
+                                if let Some(c) = career.as_deref() {
+                                    p.start(&c.world);
+                                }
+                            }
+                            Some(PeerEvent::Conflict) => crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Warning, crate::notices::Text::key("online-conflict-title")).body(crate::notices::Text::key("online-conflict-body"))),
+                            Some(PeerEvent::Refused(r)) => {
+                                let key = match r {
+                                    Refusal::Full => "online-closed-full",
+                                    Refusal::Version => "online-closed-version",
+                                    Refusal::Banned => "online-closed-banned",
+                                };
+                                self.closed = Some(t.text(key, None));
+                                happenings.push(Happening::Closed(t.text(key, None)));
+                            }
+                            Some(PeerEvent::Chat { from, text }) => self.push_chat(from, text),
+                            Some(PeerEvent::Round(frame)) => {
+                                if let Some(c) = career.as_deref_mut()
+                                    && p.apply_round(&mut c.world, &frame).is_err()
+                                {
+                                    self.hello(Some(c));
+                                }
+                                self.frame = Some(frame);
+                            }
+                            Some(PeerEvent::Lost) => self.hello(career.as_deref()),
+                        }
+                    }
+                }
+            }
+        }
+        // the player's own changes, a moment after he stops clicking
+        if let Some(c) = career {
+            self.send_changes(c, now);
+            if let Side::Player(p) = &self.side {
+                let coach = p.me().and_then(|m| m.coach);
+                if coach.is_some() && c.me != coach {
+                    c.me = coach;
+                }
+            }
+        }
+        if self.is_host() {
+            self.tell_relay();
+        }
+        (happenings, host_events)
+    }
+
+    fn hello(&mut self, career: Option<&Career>) {
+        let Side::Player(p) = &mut self.side else { return };
+        let copy = career.and_then(|c| {
+            let id = c.online.as_ref()?.career_id.clone();
+            Some((id, brasfoot_online::sync::Snapshot::of(&c.world).digest()))
+        });
+        let hello = p.hello(env!("CARGO_PKG_VERSION"), copy);
+        self.conn.to_host(&hello);
+    }
+
+    /// The player clicked or typed: his world is looked at a moment later.
+    pub fn touched(&mut self, now: f64) {
+        self.touched = Some(now);
+    }
+
+    fn send_changes(&mut self, career: &mut Career, now: f64) {
+        let Some(at) = self.touched else { return };
+        if now - at < SETTLE {
+            return;
+        }
+        let round = self.phase() == Phase::Round;
+        match &mut self.side {
+            Side::Player(p) => {
+                if !p.started() || p.waiting() {
+                    return;
+                }
+                if !round
+                    && let Some(message) = p.outgoing(&career.world)
+                {
+                    self.conn.to_host(&message);
+                    // the ready waits for the host's answer
+                    return;
+                }
+                self.touched = None;
+                if let Some(ready) = self.want_ready.take() {
+                    self.conn.to_host(&ToHost::Ready(ready));
+                }
+            }
+            Side::Host(h) => {
+                self.touched = None;
+                if let Some(out) = h.flush(&career.world) {
+                    self.send_outs(vec![out]);
+                }
+            }
+        }
+    }
+
+    /// The host's world goes to everyone now (after the days, a club taken).
+    pub fn flush(&mut self, career: &Career) {
+        if let Side::Host(h) = &mut self.side
+            && let Some(out) = h.flush(&career.world)
+        {
+            self.send_outs(vec![out]);
+        }
+    }
+
+    fn become_host(&mut self, career: &mut Career, t: &Translator) {
+        let Side::Player(p) = &self.side else { return };
+        let room = p.room.clone();
+        let key = p.key.clone();
+        let name = p.name.clone();
+        let id = p.career_id.clone().unwrap_or_default();
+        let mut host = Host::new(&career.world, id.clone(), room.as_ref().map(|r| r.name.clone()).unwrap_or_default(), key.clone(), name, career.me, env!("CARGO_PKG_VERSION").to_owned());
+        if let Some(room) = room {
+            for m in room.members {
+                if m.key == key {
+                    continue;
+                }
+                host.room.members.push(brasfoot_online::protocol::Member { online: false, ready: false, role: if m.role == Role::Host { Role::CoHost } else { m.role }, ..m });
+            }
+        }
+        self.side = Side::Host(Box::new(host));
+        self.told = None;
+        // from now on this career is the room's: the save is a host's
+        career.online = Some(self.meta(&id));
+        self.note(t.text("online-note-took-over", None));
+    }
+}
+
+/// A player's copy of the room's career, saved where his earlier copy of it was, if any.
+fn copy_career(save: &[u8], config: &str, career_id: &str, title: &str, files: &GameFiles) -> Result<Career, String> {
+    let path = crate::career::own_saves()
+        .into_iter()
+        .find(|(_, m)| m.online.as_ref().is_some_and(|o| o.copy && o.career_id == career_id))
+        .map(|(p, _)| p)
+        .unwrap_or_else(|| crate::career::free_save_path(&if title.is_empty() { "online".to_owned() } else { format!("{title} (online)") }));
+    Career::from_room(save, path, files, config).map_err(|e| format!("{e:?}"))
+}
+
+/// The room's members as the host's save remembers them, for the room it opens again.
+pub fn host_session(career: &Career, key: &str, name: &str, title: &str) -> Host {
+    let id = career.online.as_ref().map(|o| o.career_id.clone()).filter(|id| !id.is_empty()).unwrap_or_else(|| identity::random_hex(12));
+    let me = career.my_coach();
+    let mut host = Host::new(&career.world, id, title.to_owned(), key.to_owned(), name.to_owned(), me, env!("CARGO_PKG_VERSION").to_owned());
+    if let Some(meta) = &career.online {
+        for m in &meta.members {
+            if m.key == key {
+                continue;
+            }
+            let role = if meta.cohosts.contains(&m.key) { Role::CoHost } else { Role::Player };
+            host.room.members.push(brasfoot_online::protocol::Member { key: m.key.clone(), name: m.name.clone(), role, coach: m.coach.map(CoachId), online: false, ready: false });
+        }
+    }
+    host
+}
+
+/// One frame of the room beside a career: messages in and out, and the host's days.
+pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
+    let Some(mut online) = s.online.take() else { return };
+    let now = ctx.input(|i| i.time);
+    if ctx.input(|i| i.pointer.any_released() || !i.events.iter().all(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))) {
+        online.touched(now);
+    }
+    let (happenings, events) = online.poll(Some(&mut s.career), files, t, now);
+    for happening in happenings {
+        match happening {
+            Happening::Career(career) => {
+                s.career = *career;
+                s.club = s.career.human_club().unwrap_or(s.club);
+                s.close_windows();
+            }
+            Happening::Closed(text) => s.status = Some((text, crate::theme::WARN)),
+        }
+    }
+    for event in events {
+        host_event(s, &mut online, event, t, now);
+    }
+    if let Some(id) = s.career.online.as_ref().map(|o| o.career_id.clone()) {
+        let meta = online.meta(&id);
+        if s.career.online.as_ref() != Some(&meta) {
+            s.career.online = Some(meta);
+        }
+    }
+    if online.is_host() {
+        host_days(s, &mut online, ctx, t);
+        round_hold(s, &mut online, now);
+    } else {
+        player_round(s, &mut online);
+    }
+    let phase = online.phase();
+    if online.last_phase.as_ref() != Some(&phase) {
+        if phase == Phase::Planning && online.last_phase.is_some() {
+            // the days stopped: the copy (or the host's save) is written
+            if !s.career.saving() {
+                let _ = s.career.save_in_background();
+            }
+        }
+        online.last_phase = Some(phase);
+    }
+    if !online.conn.open || online.host_away {
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+    }
+    s.online = Some(online);
+}
+
+fn host_event(s: &mut CareerScreen, online: &mut Online, event: HostEvent, t: &Translator, now: f64) {
+    match event {
+        HostEvent::TakeClub { key, club, coach_name, nationality } => {
+            s.career.add_human_coach(club, &coach_name, nationality);
+            let Some(&coach) = s.career.world.game.human_coaches.last() else { return };
+            let Side::Host(h) = &mut online.side else { return };
+            let name = h.room.member(&key).map(|m| m.name.clone()).unwrap_or_default();
+            let outs = h.assign(&s.career.world, &key, coach);
+            online.send_outs(outs);
+            let club_name = s.career.world.club(club).name.clone();
+            online.note(t.text("online-note-took-club", Some(&args([("name", name), ("club", club_name)]))));
+        }
+        HostEvent::Round { key, action } => round_move(s, online, &key, action, now),
+        HostEvent::Chat { .. } => {}
+    }
+}
+
+/// The host: with everyone ready, the room goes on, the days pass until something asks for
+/// a player, and the room stops for them again.
+fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: &Translator) {
+    let phase = online.phase();
+    match phase {
+        Phase::Planning => {
+            if !(online.force || online.room().is_some_and(RoomState::all_ready)) || s.round_open {
+                return;
+            }
+            online.force = false;
+            online.flush(&s.career);
+            if s.career.world.mods.pre_season.is_some() {
+                // everyone left the pre-season window: the season starts (`f.az()`)
+                if let Err(e) = s.career.start_season() {
+                    s.status = Some((format!("{e:?}"), crate::theme::WARN));
+                }
+                s.close_pre_season();
+                stop_days(s, online);
+                return;
+            }
+            if !s.career.waiting_clubs().is_empty() {
+                start_round(s, online, t);
+                return;
+            }
+            online.advanced = false;
+            set_phase(online, Phase::Simulating { day: s.career.world.game.day });
+            ctx.request_repaint();
+        }
+        Phase::Simulating { .. } => {
+            if online.advanced && stops_for_room(s) {
+                stop_days(s, online);
+                return;
+            }
+            if !s.advance_one_day(t) {
+                stop_days(s, online);
+                return;
+            }
+            online.advanced = true;
+            host_chores(s, online);
+            let now = ctx.input(|i| i.time);
+            if now - online.progress_at > 1.0 {
+                online.progress_at = now;
+                set_phase(online, Phase::Simulating { day: s.career.world.game.day });
+            }
+            ctx.request_repaint();
+        }
+        Phase::Round => {
+            if !s.round_open {
+                // the host closed the round: the day is over
+                online.flush(&s.career);
+                stop_days(s, online);
+            }
+        }
+    }
+}
+
+fn set_phase(online: &mut Online, phase: Phase) {
+    if let Side::Host(h) = &mut online.side {
+        let outs = h.set_phase(phase);
+        online.send_outs(outs);
+    }
+}
+
+fn stop_days(s: &mut CareerScreen, online: &mut Online) {
+    online.flush(&s.career);
+    set_phase(online, Phase::Planning);
+}
+
+/// What stops the days for the room: a match of a human club, the season's end, the
+/// pre-season, an offer or a window of the game that asks for the host.
+fn stops_for_room(s: &CareerScreen) -> bool {
+    let world = &s.career.world;
+    world.game.season_over
+        || !s.career.waiting_clubs().is_empty()
+        || world.mods.pre_season.is_some()
+        || !s.career.systems.squad_offers.is_empty()
+        || !world.mods.master_sponsor.offers.is_empty()
+        || world.mods.investor.shown.is_some()
+        || s.awards.is_some()
+        || s.summary.is_some()
+}
+
+/// What the host's screen does once a day for its own club, done for the players' clubs: the
+/// contracts' checks (`eg.qr()`). The offers of the mod's windows for a player's squad, which
+/// only the host's game keeps, are turned down (not in the original, where the human answers
+/// on his screen).
+fn host_chores(s: &mut CareerScreen, online: &Online) {
+    let mine = s.career.human_club();
+    let theirs: Vec<ClubId> = online.room().map(|r| r.members.iter().filter_map(|m| m.coach).filter_map(|c| s.career.world.coaches.get(c.index()).and_then(|c| c.club_id)).collect()).unwrap_or_default();
+    for club in theirs {
+        if Some(club) != mine {
+            s.career.contract_checks(club);
+        }
+    }
+    let offers: Vec<_> = s.career.systems.squad_offers.iter().filter(|o| s.career.world.player(o.player).club != mine).cloned().collect();
+    for offer in offers {
+        s.career.answer_squad_offer(offer, false);
+    }
+}
+
+/// The day's live round: the clubs of players who are away or did not pick play with the
+/// line-up they left (or the AI's), and the round starts on the host's screen.
+fn start_round(s: &mut CareerScreen, online: &mut Online, _t: &Translator) {
+    for (club, m) in s.career.waiting_clubs() {
+        s.career.auto_lineup(club, m);
+    }
+    match s.career.start_live_round() {
+        Ok(round) => {
+            online.round_scope = round_scope(&s.career);
+            online.pauses.clear();
+            online.hold = None;
+            online.flush(&s.career);
+            set_phase(online, Phase::Round);
+            send_round_frame(&s.career, online, &round);
+            s.round_state = Some(crate::screens::round::RoundState::new(round));
+            s.round_open = true;
+        }
+        Err(e) => {
+            s.status = Some((format!("{e:?}"), crate::theme::WARN));
+            stop_days(s, online);
+        }
+    }
+}
+
+/// The entities a minute of the round can change: today's matches, their clubs and players.
+fn round_scope(career: &Career) -> Vec<(Arena, u32)> {
+    let world = &career.world;
+    let mut scope = Vec::new();
+    let Some(day) = world.game.days.get(world.game.day.max(0) as usize) else { return scope };
+    for &m in &day.matches {
+        scope.push((Arena::Matches, m.0));
+        let g = world.game_match(m);
+        for club in [g.home, g.away].into_iter().flatten() {
+            scope.push((Arena::Clubs, club.0));
+            for &p in &world.club(club).squad {
+                scope.push((Arena::Players, p.0));
+            }
+        }
+    }
+    for &c in &day.competitions {
+        scope.push((Arena::Competitions, c.0));
+    }
+    scope
+}
+
+/// The host after each minute of the round (and when a window opens or closes).
+fn send_round_frame(career: &Career, online: &mut Online, live: &LiveRound) {
+    let Side::Host(h) = &mut online.side else { return };
+    let round = brasfoot_online::sync::to_cbor(live);
+    let hold = online.hold.as_ref().map(|hold| (hold.key.clone(), hold.game_match, hold.half_time, 0u32));
+    let out = h.round_frame(&career.world, &online.round_scope, round, hold, !live.on);
+    online.send_outs(vec![out]);
+}
+
+/// The host's round again, as it is now (a window opened or closed).
+fn resend_round(s: &CareerScreen, online: &mut Online) {
+    if let Some(state) = s.round_state.as_ref() {
+        send_round_frame(&s.career, online, &state.round);
+    }
+}
+
+/// The name of the player whose window holds the host's round.
+pub fn held_by(s: &CareerScreen) -> Option<String> {
+    let online = s.online.as_ref()?;
+    let key = &online.hold.as_ref()?.key;
+    online.room()?.member(key).map(|m| m.name.clone())
+}
+
+/// Called by the round's screen after each minute on the host's screen; `asked` is the window
+/// the game opened (a match and whether it is half time). The players of that match whose
+/// clubs are theirs get it on their screens, and the round waits for them.
+pub fn after_tick(s: &mut CareerScreen, live: &LiveRound, asked: Option<(MatchId, bool)>, now: f64) -> Option<(MatchId, bool)> {
+    let mut online = s.online.take()?;
+    let mut mine = asked;
+    if let Some((m, half_time)) = asked {
+        let g = s.career.world.game_match(m);
+        let clubs: Vec<ClubId> = [g.home, g.away].into_iter().flatten().collect();
+        let host_club = s.career.human_club();
+        if !clubs.iter().any(|c| Some(*c) == host_club) {
+            mine = None;
+        }
+        if online.hold.is_none()
+            && let Some(key) = owner_online(&s.career, &online, &clubs)
+        {
+            online.hold = Some(Hold { key, game_match: m, half_time, until: now + PAUSE_SECONDS });
+        }
+    }
+    send_round_frame(&s.career, &mut online, live);
+    s.online = Some(online);
+    mine
+}
+
+/// The key of the player online whose club is one of `clubs` (not the host).
+fn owner_online(career: &Career, online: &Online, clubs: &[ClubId]) -> Option<PlayerKey> {
+    let room = online.room()?;
+    let host_key = online.my_key();
+    room.members
+        .iter()
+        .filter(|m| m.online && m.key != host_key)
+        .find(|m| m.coach.and_then(|c| career.world.coaches.get(c.index()).and_then(|c| c.club_id)).is_some_and(|c| clubs.contains(&c)))
+        .map(|m| m.key.clone())
+}
+
+/// Whether the round waits for a player's window.
+pub fn round_held(s: &CareerScreen) -> bool {
+    s.online.as_ref().is_some_and(|o| o.hold.is_some())
+}
+
+/// Whether this screen only shows the round the host plays.
+pub fn round_is_remote(s: &CareerScreen) -> bool {
+    s.online.as_ref().is_some_and(|o| !o.is_host())
+}
+
+fn round_hold(s: &mut CareerScreen, online: &mut Online, now: f64) {
+    if online.hold.as_ref().is_some_and(|h| now > h.until) {
+        online.hold = None;
+        resend_round(s, online);
+    }
+}
+
+fn round_move(s: &mut CareerScreen, online: &mut Online, key: &str, action: RoundMove, now: f64) {
+    let Some(state) = s.round_state.as_ref() else { return };
+    let (half, minute) = (state.round.half(), state.round.minute());
+    let club_of = |career: &Career| {
+        online.room().and_then(|r| r.member(key)).and_then(|m| m.coach).and_then(|c| career.world.coaches.get(c.index()).and_then(|c| c.club_id))
+    };
+    let Some(club) = club_of(&s.career) else { return };
+    match action {
+        RoundMove::Swap { game_match, side, from, to } => {
+            let g = s.career.world.game_match(game_match);
+            let theirs = if side == 0 { g.home } else { g.away };
+            if theirs != Some(club) || online.hold.as_ref().is_none_or(|h| h.key != key) {
+                return;
+            }
+            let half_time = online.hold.as_ref().is_some_and(|h| h.half_time);
+            let mut grid = brasfoot_simulation::human::substitutions::match_grid(&s.career.world, game_match, side);
+            s.career.move_in_match(&mut grid, from, to, half, minute, half_time);
+            resend_round(s, online);
+        }
+        RoundMove::Done => {
+            if online.hold.as_ref().is_some_and(|h| h.key == key) {
+                online.hold = None;
+                resend_round(s, online);
+            }
+        }
+        RoundMove::Pause => {
+            if online.hold.is_some() || !state.round.on {
+                return;
+            }
+            let Some(m) = state.round.rows().iter().filter_map(|r| r.game_match).find(|&m| {
+                let g = s.career.world.game_match(m);
+                g.home == Some(club) || g.away == Some(club)
+            }) else {
+                return;
+            };
+            let count = online.pauses.entry((key.to_owned(), m)).or_insert(0);
+            if *count >= PAUSES_PER_MATCH {
+                return;
+            }
+            *count += 1;
+            online.hold = Some(Hold { key: key.to_owned(), game_match: m, half_time: false, until: now + PAUSE_SECONDS });
+            resend_round(s, online);
+        }
+    }
+}
+
+/// A player: the host's round on his screen, and his window when it is held for him.
+fn player_round(s: &mut CareerScreen, online: &mut Online) {
+    let Some(frame) = online.frame.take() else { return };
+    let Ok(round) = brasfoot_online::sync::from_cbor::<LiveRound>(&frame.round) else { return };
+    match s.round_state.as_mut() {
+        Some(state) => state.show_remote(round),
+        None => {
+            s.round_state = Some(crate::screens::round::RoundState::new(round));
+            s.round_open = true;
+        }
+    }
+    let my_key = online.my_key().to_owned();
+    let held = frame.waiting.as_ref().filter(|w| w.0 == my_key).map(|w| (w.1, w.2));
+    if held != online.hold_opened {
+        online.hold_opened = held;
+        if let Some(state) = s.round_state.as_mut() {
+            match held {
+                Some((m, half_time)) => crate::screens::round::open_substitutions_for(&s.career, state, m, half_time),
+                None => state.close_substitutions(),
+            }
+        }
+    }
+    if let Some(state) = s.round_state.as_mut() {
+        state.remote_wait = frame.waiting.as_ref().filter(|w| w.0 != my_key).map(|w| online.room().and_then(|r| r.member(&w.0)).map(|m| m.name.clone()).unwrap_or_default());
+    }
+}
+
+/// A move in the player's substitutions window: to the host, which plays it.
+pub fn send_round_move(s: &mut CareerScreen, action: RoundMove) {
+    if let Some(online) = s.online.as_mut()
+        && !online.is_host()
+    {
+        if matches!(action, RoundMove::Done) {
+            online.hold_opened = None;
+        }
+        online.conn.to_host(&ToHost::Round(action));
+    }
+}
+
+/// The player confirmed his line-up: he is ready for the round.
+pub fn lineup_confirmed(s: &mut CareerScreen) {
+    if let Some(online) = s.online.as_mut() {
+        online.set_ready(true);
+    }
+}

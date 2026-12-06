@@ -38,6 +38,7 @@ CREDITO=0\nSATELITES=0\nMERCADO=DESLIGADO\n";
         season: world.season(),
         saved_at: 0,
         imported_from: None,
+        online: None,
     };
     write_save(std::path::Path::new(out), &meta, &world).unwrap();
     println!("{out}: season {}, {} awards", world.season(), world.mods.awards.awards.len());

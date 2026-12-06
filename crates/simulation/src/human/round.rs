@@ -649,8 +649,12 @@ impl Sim<'_> {
             g.events[index].kind = event_kind::MISSED_PENALTY;
             if how == 0 || how == 3 || how == 5 {
                 g.events[index].other_player = keeper;
-                let k = keeper.expect("the original saves only with a keeper on the pitch");
-                self.runtime.stats(k).count_pl += 1;
+                // Not in the original: it saves only with a keeper on the pitch and stops on a
+                // side without one (a human who left his keeper off after a red card, or an
+                // online player away when the window opened). Here the save counts for nobody.
+                if let Some(k) = keeper {
+                    self.runtime.stats(k).count_pl += 1;
+                }
             }
         }
     }

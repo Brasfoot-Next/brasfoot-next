@@ -67,6 +67,8 @@ pub struct Online {
     pub panel_open: bool,
     /// The room is closed for this player, and why (a text for the screen).
     pub closed: Option<String>,
+    /// He asked to leave the room (the host: to close it); the career screen closes.
+    pub leave: bool,
     /// The host left and nobody took the room over yet.
     pub host_away: bool,
     /// The app's clock when the player last clicked or typed, until his world is looked at.
@@ -143,6 +145,7 @@ impl Online {
             told: None,
             want_ready: None,
             force: false,
+            leave: false,
             offers: Vec::new(),
             next_offer: 0,
             password: String::new(),

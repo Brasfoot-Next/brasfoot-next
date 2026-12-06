@@ -601,6 +601,15 @@ impl CareerScreen {
             self.open_friendlies();
         }
         super::room::panel(self, &ctx, t, files);
+        if self.online.as_ref().is_some_and(|o| o.leave) {
+            // the host's save is the room's: written before the room closes
+            if self.online.as_ref().is_some_and(|o| o.is_host())
+                && let Err(e) = self.career.save_in_background()
+            {
+                crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Error, crate::notices::Text::Plain(e)));
+            }
+            navigation = Navigation::CloseCareer;
+        }
         navigation
     }
 

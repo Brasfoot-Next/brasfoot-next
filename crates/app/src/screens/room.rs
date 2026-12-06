@@ -160,6 +160,10 @@ fn status(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
             online.claim();
         }
     }
+    let (key, tip) = if online.is_host() { ("online-close-room", "online-close-room-tip") } else { ("online-leave", "online-leave-tip") };
+    if controls::compact_button(ui, &t.text(key, None), Kind::Secondary, true).on_hover_text(t.text(tip, None)).clicked() {
+        online.leave = true;
+    }
 }
 
 fn members(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _files: &GameFiles) {

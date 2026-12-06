@@ -318,12 +318,15 @@ impl MultiplayerScreen {
         });
         // the rooms he has a copy of: their copy opens the room again
         let copies: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| m.online.as_ref().is_some_and(|o| o.copy)).take(4).cloned().collect();
+        // the width comes from the page's column, once: rows sized by what is left would grow
+        let row_width = ui.available_width() - 140.0;
         for (path, meta) in copies {
             let Some(o) = meta.online.clone() else { continue };
-            let detail = t.text("online-back-detail", Some(&args([("club", meta.club.clone()), ("code", o.code.clone())])));
+            let club = if meta.club.is_empty() { t.text("online-no-club", None) } else { meta.club.clone() };
+            let detail = t.text("online-back-detail", Some(&args([("club", club), ("code", o.code.clone())])));
             ui.horizontal(|ui| {
-                let width = ui.available_width() - 130.0;
-                ui.allocate_ui(egui::vec2(width, 60.0), |ui| {
+                ui.allocate_ui(egui::vec2(row_width, 60.0), |ui| {
+                    ui.set_width(row_width);
                     if menu::row(ui, menu::Glyph::Play, &t.text("online-back", Some(&args([("name", o.title.clone())]))), &detail, false, self.named()).clicked() {
                         let career = Career::open(&path, files).ok().map(Box::new);
                         let password = self.password.clone();
@@ -358,16 +361,18 @@ impl MultiplayerScreen {
     }
 
     fn public(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context, _files: &GameFiles) {
+        menu::section(ui, &t.text("online-public", None));
+        let empty = self.rooms.is_none() && self.listings.is_empty();
         ui.horizontal(|ui| {
-            menu::section(ui, &t.text("online-public", None));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if controls::compact_button(ui, &t.text("online-refresh", None), Kind::Secondary, self.rooms.is_none()).clicked() {
-                    self.rooms = net::list_rooms(ctx);
-                }
-            });
+            if controls::compact_button(ui, &t.text("online-refresh", None), Kind::Secondary, self.rooms.is_none()).clicked() {
+                self.rooms = net::list_rooms(ctx);
+            }
+            if empty {
+                ui.label(RichText::new(t.text("online-public-empty", None)).font(theme::regular(12.0)).color(theme::MUTED));
+            }
         });
-        if self.rooms.is_none() && self.listings.is_empty() {
-            ui.label(RichText::new(t.text("online-public-empty", None)).font(theme::regular(12.0)).color(theme::MUTED));
+        ui.add_space(6.0);
+        if empty {
             return;
         }
         let version = env!("CARGO_PKG_VERSION");

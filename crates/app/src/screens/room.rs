@@ -23,6 +23,7 @@ pub struct RoomPanelState {
     /// The club list, worked out once (sorted by country and division).
     clubs: Option<Vec<ClubId>>,
     /// Development: what `dev_actions` did already.
+    #[cfg(not(target_arch = "wasm32"))]
     dev_done: [bool; 3],
 }
 

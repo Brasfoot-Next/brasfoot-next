@@ -66,10 +66,12 @@ fn main() {
         let w = &host.career.world;
         println!("season over {}, day {}, pre-season {:?}, humans {:?}, me {:?}", w.game.season_over, w.game.day, w.mods.pre_season, w.game.human_coaches.iter().map(|&c| (w.coach(c).name.clone(), w.coach(c).club_id)).collect::<Vec<_>>(), host.career.me);
     }
-    let host_club = host.career.human_club().expect("the host plays a club");
+    // a club of the host's league that nobody plays (any league club when the host has none)
     let world = &player.career.world;
-    let league = world.club(host_club).division;
-    let club = world.game.clubs.iter().copied().find(|&c| !world.club(c).human && world.club(c).division == league && world.club(c).country == world.club(host_club).country).expect("a free club");
+    let near = host.career.human_club().or_else(|| world.game.clubs.iter().copied().find(|&c| world.club(c).division >= 0));
+    let near = near.expect("a club");
+    let league = world.club(near).division;
+    let club = world.game.clubs.iter().copied().find(|&c| !world.club(c).human && world.club(c).division == league && world.club(c).country == world.club(near).country).expect("a free club");
     let country = world.club(club).country;
     player.online.as_mut().unwrap().take_club(club, "Técnico Convidado", country);
     wait(|| {
@@ -99,13 +101,15 @@ fn main() {
         let day = host.career.world.game.day;
         // the room goes on: the days, or the round, until it stops again
         let mut left_planning = false;
+        // the pre-season's end starts the season and stops again at once, with no other phase
+        let pre_season = host.career.world.mods.pre_season.is_some();
         wait(|| {
             step(&mut host, &mut player, &ctx, &t, &files);
             let phase = host.online.as_ref().unwrap().phase();
             if phase == Phase::Round {
                 play_round(&mut host, now());
             }
-            left_planning |= phase != Phase::Planning;
+            left_planning |= phase != Phase::Planning || (pre_season && host.career.world.mods.pre_season.is_none());
             (left_planning && phase == Phase::Planning && player.online.as_ref().unwrap().phase() == Phase::Planning).then_some(())
         });
         // the player's world catches up with the last changes

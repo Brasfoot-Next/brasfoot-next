@@ -5,6 +5,7 @@ use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::world::World;
 use brasfoot_simulation::Sim;
+use brasfoot_simulation::human::purchase::{BORROWED_MAX, LENT_MAX};
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -12,10 +13,6 @@ use crate::glyphs;
 use crate::screens::career::CareerScreen;
 use crate::screens::widgets;
 use crate::{format, motion, theme};
-
-/// `bs.An`, `bs.Ao`: the fixed limits.
-const BORROWED_MAX: usize = 4;
-const LENT_MAX: usize = 10;
 
 /// A loan as the lists show it: the player, the other club, the end.
 struct Row {
@@ -117,8 +114,14 @@ pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Trans
         }
     });
     if let Some(p) = cancel {
+        // cancel_loan also fails without a loan record or an owner: only a full human squad
+        // at the origin gets the "no room" message
+        let world = &s.career.world;
+        let no_room = world.game.loans.iter().find(|l| l.player == Some(p)).and_then(|l| l.owner).is_some_and(|o| world.club(o).human && world.club(o).squad.len() >= 35);
         let mut sim = Sim { world: &mut s.career.world, runtime: &mut s.career.runtime, hooks: &mut s.career.systems, human: None };
-        sim.cancel_loan(p);
+        if !sim.cancel_loan(p) && no_room {
+            s.status = Some((t.text("loans-panel-no-room", None), theme::WARN));
+        }
     }
     if info.is_some() {
         s.open_player = info;

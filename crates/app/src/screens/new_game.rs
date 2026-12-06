@@ -24,8 +24,11 @@ use crate::screens::controls;
 
 /// The first seasons a career can start in. The original offers 2022 and 2023; the same
 /// choice four years later (`tournament_cycles`), so the national teams' tournaments fall in
-/// the years they are really played.
+/// the years they are really played. Other years would put a tournament in the first season
+/// without its qualifiers (a Euro in season 1 has no entrants), which the original never does.
 const START_YEARS: [i32; 2] = [2026, 2027];
+/// 2027 is selected at first, matching the 2027 squads.
+const DEFAULT_START_YEAR: usize = 1;
 
 /// What the screen is doing.
 enum Step {
@@ -168,7 +171,7 @@ impl NewGameScreen {
             Step::Loading(rx) => match rx.try_recv() {
                 Ok((new_game, options)) => {
                     let row = new_game.leagues.iter().position(|l| l.selected);
-                    Step::Settings(Settings { new_game, options, year: 0, row, prefs_open: false, error: None })
+                    Step::Settings(Settings { new_game, options, year: DEFAULT_START_YEAR, row, prefs_open: false, error: None })
                 }
                 Err(mpsc::TryRecvError::Empty) => {
                     ui.ctx().request_repaint();

@@ -410,6 +410,8 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
 
     let Some(list) = &state.results else { return };
     let mut opened = None;
+    let mut buy_target = None;
+    let mut loan_target = None;
     let mut offer_target = None;
     let mut history_target = None;
     let human_club = s.career.human_club();
@@ -428,6 +430,14 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             }
             let can_offer = pl.club != human_club;
             response.context_menu(|ui| {
+                if pl.listed_for_sale && ui.add_enabled(can_offer, egui::Button::new(t.text("teams-button-buy", None))).clicked() {
+                    buy_target = Some(p);
+                    ui.close();
+                }
+                if pl.listed_for_loan && ui.add_enabled(can_offer, egui::Button::new(t.text("teams-button-loan", None))).clicked() {
+                    loan_target = Some(p);
+                    ui.close();
+                }
                 if ui.add_enabled(can_offer, egui::Button::new(t.text("teams-button-offer", None))).clicked() {
                     offer_target = Some(p);
                     ui.close();
@@ -497,7 +507,14 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             }
         }
     });
-    // gx.rQ(): the player's club in Teams
+    if let Some(p) = buy_target {
+        s.offer_state = Some(super::offer::OfferState::new_buy_listed(&s.career.world, p));
+        s.offer_open = true;
+    }
+    if let Some(p) = loan_target {
+        s.offer_state = Some(super::offer::OfferState::new_loan(&s.career.world, p));
+        s.offer_open = true;
+    }
     if let Some(p) = offer_target {
         s.offer_state = Some(super::offer::OfferState::new(&s.career.world, p));
         s.offer_open = true;
@@ -505,6 +522,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     if let Some(p) = history_target {
         s.open_player = Some(p);
     }
+    // gx.rQ(): the player's club in Teams
     if let Some(p) = opened
         && let Some(club) = world.player(p).club
     {

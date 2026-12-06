@@ -83,23 +83,25 @@ impl NewGame {
     }
 }
 
-/// `f.rU()` for a world starting in 2023: the seasons of the national teams' tournaments. The
-/// original offers 2022 and 2023, the field initialisers being 2022's. Every tournament comes
-/// back every 2 or 4 years, so a start four years later is the same: 2026 starts as 2022 (World
-/// Cup in the first season) and 2027 as 2023.
+/// `f.rU()`: the seasons of the national teams' tournaments for a career starting in `year`.
+/// The original offers 2022 and 2023 (the field initialisers being 2022's). Every tournament
+/// recurs every 2 or 4 years on its real-world calendar (World Cup in 2022/2026/2030, Euro and
+/// Copa América in 2024/2028, Africa and Asian Cups in 2023/2027, Oceania Cup and Finalissima
+/// in 2025/2029, Gold Cup and Nations League M in odd years). Only years with the shape of
+/// 2022 or 2023 (`year % 4` of 2 or 3) are offered: in the others the Euro or the Copa
+/// América falls in the first season, before its qualifiers ever run.
 pub fn tournament_cycles(game: &mut Game, year: i32) {
-    if year.rem_euclid(4) == 3 {
-        game.world_cup_season = 4;
-        game.euro_season = 2;
-        game.copa_america_season = 2;
-        game.finalissima_season = 3;
-        game.africa_cup_season = 1;
-        game.asian_cup_season = 1;
-        game.oceania_cup_season = 3;
-        game.gold_cup_season = 1;
-        game.nations_league_m_season = 1;
-        game.nations_league_n_season = 1;
-    }
+    let offset = |target: i32, period: i32| 1 + (target - year).rem_euclid(period);
+    game.world_cup_season = offset(2022, 4);
+    game.euro_season = offset(2024, 4);
+    game.copa_america_season = offset(2024, 4);
+    game.finalissima_season = offset(2025, 4);
+    game.africa_cup_season = offset(2023, 4);
+    game.asian_cup_season = offset(2023, 4);
+    game.oceania_cup_season = offset(2025, 4);
+    game.gold_cup_season = offset(2023, 2);
+    game.nations_league_m_season = offset(2023, 2);
+    game.nations_league_n_season = 1;
 }
 
 /// `est.LoadLigaOptions` as `Z.Ar()` fills it.
@@ -701,12 +703,37 @@ mod format_tests {
         let cycles = |year| {
             let mut game = Game::default();
             tournament_cycles(&mut game, year);
-            (game.world_cup_season, game.euro_season, game.copa_america_season, game.africa_cup_season, game.gold_cup_season, game.nations_league_m_season)
+            (
+                game.world_cup_season,
+                game.euro_season,
+                game.copa_america_season,
+                game.africa_cup_season,
+                game.asian_cup_season,
+                game.oceania_cup_season,
+                game.finalissima_season,
+                game.gold_cup_season,
+                game.nations_league_m_season,
+                game.nations_league_n_season,
+            )
         };
+        // 2022 is the field initialisers of best.f
+        let d = Game::default();
+        let initial = (
+            d.world_cup_season,
+            d.euro_season,
+            d.copa_america_season,
+            d.africa_cup_season,
+            d.asian_cup_season,
+            d.oceania_cup_season,
+            d.finalissima_season,
+            d.gold_cup_season,
+            d.nations_league_m_season,
+            d.nations_league_n_season,
+        );
+        assert_eq!(cycles(2022), initial);
+        // 2023: the branch of f.rU()
+        assert_eq!(cycles(2023), (4, 2, 2, 1, 1, 3, 3, 1, 1, 1));
         assert_eq!(cycles(2026), cycles(2022));
         assert_eq!(cycles(2027), cycles(2023));
-        // 2022: the World Cup in the first season; 2023: in the fourth (2026)
-        assert_eq!(cycles(2022).0, 1);
-        assert_eq!(cycles(2027).0, 4);
     }
 }

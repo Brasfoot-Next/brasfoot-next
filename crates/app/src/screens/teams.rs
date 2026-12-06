@@ -513,12 +513,14 @@ fn right_column(
         // the squad table above takes the spacing away; the buttons get it back
         ui.spacing_mut().item_spacing.x = 10.0;
         let is_own_club = human_club_id == Some(viewed);
-        let selected_player = s.teams_selected_player.map(|p| s.career.world.player(p));
+        let squad = listed_squad(&s.career.world, viewed);
+        let selected_player_id = s.teams_selected_player.filter(|p| squad.contains(p)).or_else(|| squad.first().copied());
+        let selected_player = selected_player_id.map(|p| s.career.world.player(p));
 
         if is_own_club {
-            let renew_enabled = s.teams_selected_player.is_some();
+            let renew_enabled = selected_player_id.is_some();
             if controls::button(ui, &t.text("contract-title", None), controls::Kind::Secondary, renew_enabled).clicked() {
-                if let Some(p) = s.teams_selected_player {
+                if let Some(p) = selected_player_id {
                     s.contract_state = Some(contract::ContractState::new(&s.career.world, p));
                     s.contract_open = true;
                 }
@@ -526,21 +528,24 @@ fn right_column(
         } else {
             let loan_enabled = selected_player.map(|p| p.listed_for_loan).unwrap_or(false);
             let buy_enabled = selected_player.map(|p| p.listed_for_sale).unwrap_or(false);
-            let offer_enabled = selected_player.is_some();
+            let offer_enabled = selected_player_id.is_some();
 
             if controls::button(ui, &t.text("teams-button-loan", None), controls::Kind::Secondary, loan_enabled).on_hover_text(t.text("teams-action-loan-tooltip", None)).clicked() {
-                s.status = Some((t.text("teams-action-loan-tooltip", None), theme::ACCENT));
+                if let Some(p) = selected_player_id {
+                    s.offer_state = Some(offer::OfferState::new_loan(&s.career.world, p));
+                    s.offer_open = true;
+                }
             }
 
             if controls::button(ui, &t.text("teams-button-buy", None), controls::Kind::Secondary, buy_enabled).on_hover_text(t.text("teams-action-buy-tooltip", None)).clicked() {
-                if let Some(p) = s.teams_selected_player {
-                    s.offer_state = Some(offer::OfferState::new(&s.career.world, p));
+                if let Some(p) = selected_player_id {
+                    s.offer_state = Some(offer::OfferState::new_buy_listed(&s.career.world, p));
                     s.offer_open = true;
                 }
             }
 
             if controls::button(ui, &t.text("teams-button-offer", None), controls::Kind::Primary, offer_enabled).on_hover_text(t.text("teams-action-offer-tooltip", None)).clicked() {
-                if let Some(p) = s.teams_selected_player {
+                if let Some(p) = selected_player_id {
                     s.offer_state = Some(offer::OfferState::new(&s.career.world, p));
                     s.offer_open = true;
                 }

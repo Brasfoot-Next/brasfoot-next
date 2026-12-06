@@ -1192,6 +1192,24 @@ transfer-offer-window-closed = Janela de transferências fechada. Abre { $when }
 transfer-offer-window-july = em 01/07
 transfer-offer-window-preseason = na pré-temporada de { $year }
 transfer-offer-transfer-ban = Transfer ban ativo: o clube está punido por inadimplência bancária e não pode contratar jogadores.
+transfer-buy-title = Comprar jogador
+transfer-buy-listed-price = Preço de venda: { $amount }
+transfer-buy-cash = Dinheiro em caixa: { $amount }
+transfer-buy-button = Comprar
+transfer-offer-buy-direct = Comprar pelo preço pedido ({ $amount })
+transfer-loan-title = Pegar jogador por empréstimo
+transfer-loan-salary = Salário: { $salary }
+transfer-loan-until = Duração: 1 ano (até { $date })
+transfer-loan-slots = Vagas de empréstimo: { $used }/{ $max }
+transfer-loan-button = Pegar emprestado
+# The answers of l.a(F, ah) as a.iA.sz shows them
+transfer-loan-result-title = Empréstimo
+transfer-loan-result-done = Empréstimo realizado
+transfer-loan-result-own-player = Jogador do seu time
+transfer-loan-result-borrowed-limit = Seu time já pegou o limite de quatro emprestados
+transfer-loan-result-unwilling = Não deseja jogar no seu time
+transfer-loan-result-not-for-loan = Não está disponível para empréstimo
+transfer-loan-result-squad-limit = Limite de 30 jogadores alcançado
 
 # New contract (a.fy)
 contract-renewal-title = Novo contrato

@@ -62,6 +62,10 @@ fn main() {
     println!("player has the career ({:.1}s)", now());
 
     // he takes a club of the host's league that nobody plays
+    {
+        let w = &host.career.world;
+        println!("season over {}, day {}, pre-season {:?}, humans {:?}, me {:?}", w.game.season_over, w.game.day, w.mods.pre_season, w.game.human_coaches.iter().map(|&c| (w.coach(c).name.clone(), w.coach(c).club_id)).collect::<Vec<_>>(), host.career.me);
+    }
     let host_club = host.career.human_club().expect("the host plays a club");
     let world = &player.career.world;
     let league = world.club(host_club).division;
@@ -116,6 +120,16 @@ fn main() {
             now(),
             if host.career.world.game.season_over { ", season over" } else { "" }
         );
+        if let Some((text, _)) = &host.status {
+            println!("  host status: {text}");
+        }
+        if host.career.world.mods.pre_season.is_some() {
+            println!("  pre-season");
+        }
+        if host.career.world.game.day > 280 || host.career.world.game.season_over {
+            let w = &host.career.world;
+            println!("  humans {:?}", w.game.human_coaches.iter().map(|&c| (w.coach(c).name.clone(), w.coach(c).club_id)).collect::<Vec<_>>());
+        }
         if same.is_none() {
             let changes = Snapshot::of(&host.career.world).diff(&player.career.world, None);
             println!("  differences: {} entities, {} part edits", changes.entities.len(), changes.parts.len());

@@ -571,7 +571,12 @@ impl CareerScreen {
                     self.summary = Some(state);
                 }
                 season_summary::SummaryAction::NewSeason => {
-                    self.advance_one_day(t);
+                    // online the room's host starts the new season, once everyone is ready
+                    if let Some(online) = self.online.as_mut() {
+                        online.set_ready(true);
+                    } else {
+                        self.advance_one_day(t);
+                    }
                 }
             }
         }

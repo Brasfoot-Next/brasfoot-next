@@ -44,6 +44,9 @@ pub struct MultiplayerScreen {
     error: Option<String>,
     /// The careers of his own and the copies of rooms, read once.
     saves: Vec<(PathBuf, SaveMeta)>,
+    /// Development (`BF_HOST_ROOM`, `BF_ROOM` with `BF_NAME`): the room opens or is entered
+    /// without a click, for screenshots of two games in one room.
+    auto: bool,
 }
 
 impl Default for MultiplayerScreen {
@@ -67,7 +70,29 @@ impl MultiplayerScreen {
             error: if net::relay_url().is_none() { Some(String::new()) } else { None },
             saves: own_saves(),
             identity,
+            auto: false,
         }
+    }
+
+    /// Development: `BF_HOST_ROOM=<room name>` with `BF_OPEN` opens the career as a room; with
+    /// `BF_ROOM` and `BF_NAME` the room is entered. The code goes to the standard output.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn automatic(career: Option<Career>) -> Option<Self> {
+        let name = std::env::var("BF_NAME").ok();
+        let mut screen = match (career, std::env::var("BF_HOST_ROOM").ok(), std::env::var("BF_ROOM").ok()) {
+            (Some(career), Some(title), _) => {
+                let mut screen = MultiplayerScreen::host(career);
+                screen.title = title;
+                screen
+            }
+            (_, None, Some(code)) if name.is_some() => MultiplayerScreen::with_code(&code),
+            _ => return None,
+        };
+        if let Some(name) = name {
+            screen.identity.name = name;
+        }
+        screen.auto = true;
+        Some(screen)
     }
 
     /// Straight to a room's door (the invite link's `?sala=CODE`).
@@ -101,7 +126,12 @@ impl MultiplayerScreen {
         self.step = match step {
             Step::Creating(career, pending) => match net::take(&pending) {
                 None => Step::Creating(career, pending),
-                Some(Ok(code)) => match Connection::open(&ctx, &code, &self.identity.key, &self.identity.name, "", true) {
+                Some(Ok(code)) => match {
+                    if self.auto {
+                        println!("BF_ROOM={code}");
+                    }
+                    Connection::open(&ctx, &code, &self.identity.key, &self.identity.name, "", true)
+                } {
                     Ok(conn) => {
                         let host = crate::online::host_session(&career, &self.identity.key, &self.identity.name, self.title.trim());
                         let mut online = Online::hosting(conn, host, code, self.title.trim().to_owned(), self.listed);
@@ -181,17 +211,34 @@ impl MultiplayerScreen {
                 menu::error(ui, e);
             }
             match &mut self.step {
-                Step::Menu => {}
+                Step::Menu => {
+                    if self.auto && self.code.len() == 6 && self.named() && self.error.is_none() {
+                        self.auto = false;
+                        let code = self.code.clone();
+                        self.enter(&ctx, &code, "", None, t);
+                        return;
+                    }
+                }
                 Step::Settings(_) => {
                     self.settings(ui, t, &ctx);
                     return;
                 }
                 Step::Creating(..) | Step::Hosting(..) | Step::Joining(..) => {
+                    // the career comes in pieces of half a megabyte
+                    let progress = if let Step::Joining(_, online) = &self.step { online.assembler.progress() } else { None };
+                    let text = match progress {
+                        Some((have, total)) => t.text("online-receiving", Some(&args([("have", have.div_ceil(2).to_string()), ("total", total.div_ceil(2).to_string())]))),
+                        None => t.text("online-connecting", None),
+                    };
                     ui.add_space(20.0);
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(t.text("online-connecting", None));
+                        ui.label(text);
                     });
+                    if let Some((have, total)) = progress {
+                        ui.add_space(6.0);
+                        ui.add(egui::ProgressBar::new(have as f32 / total.max(1) as f32).desired_width(320.0));
+                    }
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
                     return;
                 }
@@ -264,7 +311,7 @@ impl MultiplayerScreen {
             ui.label(RichText::new(t.text("online-room-password-detail", None)).font(theme::regular(11.0)).color(theme::MUTED));
             ui.add_space(12.0);
             let ready = !self.title.trim().is_empty() && self.named();
-            if controls::button(ui, &t.text("online-open-room", None), Kind::Primary, ready).clicked()
+            if (controls::button(ui, &t.text("online-open-room", None), Kind::Primary, ready).clicked() || (self.auto && ready))
                 && let Step::Settings(career) = std::mem::replace(&mut self.step, Step::Menu)
             {
                 let request = net::RoomRequest {

@@ -103,3 +103,4 @@ online-close-room = Salvar e encerrar a sala
 online-close-room-tip = Salva a carreira e fecha a sala. Os outros ficam com a cópia deles e voltam quando você abrir a sala de novo.
 online-leave = Sair da sala
 online-leave-tip = Sua cópia fica salva e você pode voltar pela tela Multijogador.
+online-receiving = Recebendo a carreira: { $have } de { $total } MB

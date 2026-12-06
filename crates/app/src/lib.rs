@@ -76,7 +76,19 @@ impl App {
         }
         if let Some(path) = std::env::var_os("BF_OPEN").map(std::path::PathBuf::from) {
             let career = if path.extension().is_some_and(|x| x == "bfn") { Career::open(&path, &files) } else { Career::import(&path, &files) };
-            if let Ok(career) = career {
+            #[cfg(not(target_arch = "wasm32"))]
+            let career = match career {
+                Ok(career) if std::env::var_os("BF_HOST_ROOM").is_some() => {
+                    if let Some(screen) = crate::screens::multiplayer::MultiplayerScreen::automatic(Some(career)) {
+                        state = State::Multiplayer(Box::new(screen));
+                    }
+                    None
+                }
+                other => other.ok(),
+            };
+            #[cfg(target_arch = "wasm32")]
+            let career = career.ok();
+            if let Some(career) = career {
                 let mut screen = CareerScreen::new(career);
                 match std::env::var("BF_TAB").as_deref() {
                     Ok("tables") => screen.tables_open = true,
@@ -216,6 +228,12 @@ impl App {
                 }
                 state = State::Career(Box::new(screen));
             }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::env::var_os("BF_HOST_ROOM").is_none()
+            && let Some(screen) = crate::screens::multiplayer::MultiplayerScreen::automatic(None)
+        {
+            state = State::Multiplayer(Box::new(screen));
         }
         App { t, files, state, frames: 0, fps: (0.0, 0, 0.0) }
     }

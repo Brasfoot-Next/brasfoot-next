@@ -140,7 +140,16 @@ impl Career {
 
     /// The coach the player plays as.
     pub fn my_coach(&self) -> Option<brasfoot_model::ids::CoachId> {
+        if self.room_player_without_coach() {
+            return None;
+        }
         self.me.or_else(|| self.world.game.human_coaches.first().copied())
+    }
+
+    /// A room's copy whose player has no coach yet: he watches, the other humans' clubs are not
+    /// his.
+    fn room_player_without_coach(&self) -> bool {
+        self.me.is_none() && self.online.as_ref().is_some_and(|o| o.copy)
     }
 
     /// Migrates an original save (read only) into a new `.bfn` of this app.
@@ -361,6 +370,9 @@ impl Career {
     pub fn human_club(&self) -> Option<ClubId> {
         if let Some(me) = self.me {
             return self.world.coaches.get(me.index()).and_then(|c| c.club_id);
+        }
+        if self.room_player_without_coach() {
+            return None;
         }
         self.world.game.human_coaches.iter().find_map(|&c| self.world.coach(c).club_id)
     }

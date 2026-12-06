@@ -67,6 +67,12 @@ impl Assembler {
         }
     }
 
+    /// The pieces in and the pieces in all of the biggest message on its way, if any: what a
+    /// player waits for while the career comes.
+    pub fn progress(&self) -> Option<(usize, usize)> {
+        self.partial.values().map(|slots| (slots.iter().filter(|s| s.is_some()).count(), slots.len())).max_by_key(|&(_, total)| total)
+    }
+
     /// Forgets what a peer who left had half sent.
     pub fn forget(&mut self, from: u32) {
         self.partial.retain(|(f, _), _| *f != from);
@@ -76,6 +82,21 @@ impl Assembler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_in_pieces_shows_how_much_came() {
+        let big: Vec<u64> = (0..400_000u64).map(|i| i.wrapping_mul(0x9E37_79B9_7F4A_7C15)).collect();
+        let frames = frames(&big, 1);
+        assert!(frames.len() > 2);
+        let mut assembler = Assembler::default();
+        assert_eq!(assembler.progress(), None);
+        assert!(assembler.push::<Vec<u64>>(5, &frames[0]).is_none());
+        assert_eq!(assembler.progress(), Some((1, frames.len())));
+        for f in &frames[1..] {
+            let _ = assembler.push::<Vec<u64>>(5, f);
+        }
+        assert_eq!(assembler.progress(), None);
+    }
 
     #[test]
     fn a_big_message_comes_back_whole_from_its_pieces() {

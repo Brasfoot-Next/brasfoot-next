@@ -22,6 +22,8 @@ pub struct RoomPanelState {
     pub dismissed: bool,
     /// The club list, worked out once (sorted by country and division).
     clubs: Option<Vec<ClubId>>,
+    /// Development: what `dev_actions` did already.
+    dev_done: [bool; 3],
 }
 
 /// The day's button of an online career.
@@ -83,6 +85,8 @@ pub fn play_button(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _fil
 
 /// The room's panel, in a corner over the career; folded, a small bar.
 pub fn panel(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
+    #[cfg(not(target_arch = "wasm32"))]
+    dev_actions(s);
     let Some(online) = s.online.as_ref() else { return };
     let open = online.panel_open;
     let screen = ctx.content_rect();
@@ -340,13 +344,13 @@ fn offers(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
             ("name", offer.from_name.clone()),
             ("club", world.club(offer.buyer).name.clone()),
             ("player", player.name.clone()),
-            ("fee", crate::format::money(t, offer.fee as i64)),
+            ("fee", crate::format::money(t, offer.fee as i64).trim().to_owned()),
         ])),
     );
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
     let mut open = true;
     let mut answer = None;
-    motion::dialog(ctx, "online-offer", &mut open, vec2(420.0, 190.0), frame, |ui, _| {
+    motion::dialog(ctx, "online-offer", &mut open, vec2(420.0, 150.0), frame, |ui, _| {
         ui.horizontal(|ui| {
             widgets::crest(ui, files, world, offer.buyer, 28.0);
             ui.label(RichText::new(t.text("online-offer-title", None)).font(theme::bold(17.0)));
@@ -368,5 +372,42 @@ fn offers(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
     }
     if let (Some(accepted), Some(online)) = (answer, s.online.as_mut()) {
         online.answer_offer(&mut s.career, 0, accepted);
+    }
+}
+
+/// Development, for screenshots of a room: `BF_ONLINE_TAKE` takes the first free club of the
+/// league of the host's, `BF_ONLINE_CHAT=<text>` says it once, `BF_ONLINE_OFFER=<amount>`
+/// offers it for the best player of the host's club.
+#[cfg(not(target_arch = "wasm32"))]
+fn dev_actions(s: &mut CareerScreen) {
+    let Some(online) = s.online.as_mut() else { return };
+    let Some(room) = online.room().cloned() else { return };
+    let world = &s.career.world;
+    let host_club = room.members.iter().find(|m| m.role == Role::Host).and_then(|m| m.coach).and_then(|c| world.coaches.get(c.index())).and_then(|c| c.club_id);
+    let done = &mut s.room_state.dev_done;
+    if !done[0] && std::env::var_os("BF_ONLINE_TAKE").is_some() && online.me().is_some_and(|m| m.coach.is_none()) && !online.is_host() {
+        done[0] = true;
+        let near = host_club.map(|c| world.club(c));
+        let free = world.game.clubs.iter().copied().find(|&c| !world.club(c).human && near.is_none_or(|n| world.club(c).division == n.division && world.club(c).country == n.country));
+        if let Some(c) = free {
+            online.take_club(c, &online.identity.name.clone(), world.club(c).country);
+        }
+    }
+    if !done[1] && let Ok(text) = std::env::var("BF_ONLINE_CHAT") {
+        done[1] = true;
+        online.chat_input = text;
+        online.send_chat();
+    }
+    if !done[2]
+        && let Ok(amount) = std::env::var("BF_ONLINE_OFFER")
+        && online.me().is_some_and(|m| m.coach.is_some())
+        && let Some(mine) = s.career.human_club()
+        && let Some(theirs) = host_club
+    {
+        done[2] = true;
+        let best = world.club(theirs).squad.iter().copied().max_by_key(|&p| world.player(p).strength);
+        if let Some(p) = best {
+            online.send_offer(world, p, mine, amount.parse().unwrap_or(1_000_000));
+        }
     }
 }

@@ -60,6 +60,10 @@ Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_d
 | `BF_ZOOM=<fator>` | Zoom fixo. |
 | `BF_NO_FEED=1` | Não lê o feed de avisos. |
 | `BF_VERSION=<x.y.z>` | Finge outra versão (para testar o atualizador). |
+| `BF_RELAY=<url>` | Servidor das salas online (no build, `BF_RELAY_URL`). |
+| `BF_HOST_ROOM=<nome>` | Com `BF_OPEN`, abre a carreira como sala sem cliques e escreve `BF_ROOM=<código>` na saída. |
+| `BF_ROOM=<código>` + `BF_NAME=<nome>` | Entra na sala sem cliques. Use outro `XDG_DATA_HOME` por jogo (é ele que guarda a identidade). |
+| `BF_ONLINE_TAKE=1`, `BF_ONLINE_CHAT=<texto>`, `BF_ONLINE_OFFER=<valor>` | Na sala: assume um clube livre, manda uma mensagem, faz uma proposta pelo melhor jogador do anfitrião. |
 
 ## Regras do código
 

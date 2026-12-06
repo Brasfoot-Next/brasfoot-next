@@ -63,7 +63,7 @@ pub struct Online {
     pub code: String,
     pub title: String,
     pub listed: bool,
-    assembler: Assembler,
+    pub assembler: Assembler,
     pub chat: Vec<ChatLine>,
     pub chat_input: String,
     /// Chat lines arrived while the panel was closed.
@@ -637,7 +637,14 @@ pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
     if ctx.input(|i| i.pointer.any_released() || !i.events.iter().all(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))) {
         online.touched(now);
     }
+    let before = s.career.human_club();
     let (happenings, events) = online.poll(Some(&mut s.career), files, t, now);
+    // he took a club (or got his back): the screen shows it
+    if let Some(club) = s.career.human_club()
+        && before != Some(club)
+    {
+        s.club = club;
+    }
     for happening in happenings {
         match happening {
             Happening::Career(career) => {

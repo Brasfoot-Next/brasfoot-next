@@ -144,3 +144,42 @@ jobs:
           files: packages/*
           body_path: notes.md
           generate_release_notes: true
+
+  # Announces the release in the Discord server's announcements channel, mentioning the role
+  # members pick to be told about new versions. The webhook URL is the DISCORD_ANNOUNCE_WEBHOOK
+  # secret; without it the job does nothing. It runs here, not on a `release` event, because a
+  # release published with the Actions token does not start other workflows.
+  announce:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
+          UPDATES_ROLE: "1579019356128419912"
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "DISCORD_ANNOUNCE_WEBHOOK is not set, nothing to announce"; exit 0; fi
+          notes=$(git log -1 --format=%B "$GITHUB_SHA" | head -c 3500)
+          jq -n --arg role "$UPDATES_ROLE" --arg tag "$TAG" --arg notes "$notes" \
+            --arg url "https://github.com/$REPOSITORY/releases/tag/$TAG" \
+            --arg web "https://brasfoot-next.github.io/brasfoot-next/" '{
+              content: "<@&\($role)> Saiu o Brasfoot Next \($tag)!",
+              allowed_mentions: {roles: [$role]},
+              embeds: [{
+                title: "Brasfoot Next \($tag)",
+                url: $url,
+                description: $notes,
+                color: 756292,
+                fields: [
+                  {name: "Download", value: "[Linux, Windows e macOS](\($url))", inline: true},
+                  {name: "Navegador", value: "[Jogar agora](\($web))", inline: true}
+                ],
+                footer: {text: "No desktop o jogo se atualiza sozinho ao abrir."}
+              }]
+            }' > payload.json
+          curl -fsS -H "Content-Type: application/json" -d @payload.json "$WEBHOOK"

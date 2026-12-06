@@ -2,7 +2,7 @@
 
 Carreira com vários técnicos humanos, cada um no seu computador ou navegador, jogando ao mesmo tempo. Inspiração: o Haxball, em que a sala mora no jogo de quem a criou e o servidor só junta as pessoas.
 
-Estado: desenho fechado, implementação na branch `feat/online`.
+Estado: implementado na branch `feat/online`, testado de ponta a ponta com dois jogos pelo relay.
 
 ## Decisões
 
@@ -23,40 +23,28 @@ Estado: desenho fechado, implementação na branch `feat/online`.
 | Mercado entre humanos | O A pode fazer proposta por um jogador do B; o B aceita, recusa ou contrapõe. Com o B ausente, a proposta espera até o fim do dia e então é recusada. Trocas e empréstimos entre humanos ficam para depois. |
 | Plataformas | Desktop e navegador na mesma sala. |
 | Extras da primeira versão | Chat de texto (também durante o jogo ao vivo), código da sala e link de convite, lista pública de salas, senha opcional. |
-| Entrega | Por etapas. No online, as telas que ainda não usam comandos abrem só para consulta, com aviso. O solo passa a usar os mesmos comandos. |
+| Entrega | Por etapas. Todas as telas funcionam no online: o que o participante muda é detectado e enviado. |
 
-## Arquitetura: lockstep com o anfitrião ordenando
+## Arquitetura: o anfitrião simula, os outros acompanham
 
-A simulação é determinística (o `JavaRandom` replicado). Então todos rodam o mesmo mundo e só trafegam **decisões**, nunca o estado:
+Só o jogo do anfitrião simula. Os participantes recebem o mundo dele e, depois, só **o que mudou** (`crates/online/src/sync.rs`):
 
-1. Cada ação de jogador vira um `Command` (escalação, substituição, proposta, renovação, Pronto, ...).
-2. O participante manda o comando ao anfitrião. O anfitrião valida (o comando é do clube de quem mandou? a tela permite?), dá um número de sequência e transmite a todos, inclusive a si mesmo.
-3. Todos aplicam os comandos na ordem do anfitrião, com a mesma função `apply(world, command)`. O avanço do dia e os minutos do jogo ao vivo também são comandos do anfitrião (`AdvanceDay`, `Tick(n)`).
-4. Ninguém mexe no `World` fora do `apply`. No solo, o comando é aplicado na hora, sem rede: é o mesmo código.
+- O `World` é visto como arenas (jogadores, clubes, técnicos, estádios, partidas, competições, fases, países, ligas estaduais) e partes (`game`, `job_market`, `mods`). Cada entidade tem um hash (FNV-1a do seu CBOR); a mudança de uma entidade vai inteira. Nas partes, a mudança vai por valor (`Set`, `Extend`, `Insert`, `Remove` num caminho dentro do valor), para um dia não reenviar o mercado todo.
+- O anfitrião guarda um `Snapshot` (hashes e valores do que todos já têm). `flush` compara o mundo com ele, manda a diferença numerada (`version`) e atualiza o snapshot.
+- O participante mexe no próprio mundo pelas telas de sempre: nenhuma tela precisou virar "comando". Um instante depois do último clique (`SETTLE`, 0,4 s), o app compara o mundo com o snapshot e manda a diferença ao anfitrião, com a base (hash ou valor antigo) de cada coisa.
+- **Concorrência otimista:** o anfitrião aplica a mudança só se a base ainda for a dele. Se alguém mexeu antes, recusa o conjunto inteiro e devolve os valores atuais (`Conflict { restore }`); o participante vê "Ação desfeita".
+- Mudanças do anfitrião que chegam enquanto o participante tem edições pendentes são aplicadas por baixo delas (`rebase`), sem perder o que ele fez.
+- Um participante fora de passo (versão pulada, aplicação que falha) diz olá de novo e recebe o mundo inteiro, ou só "está igual" se o hash da cópia dele bate.
 
-O tráfego é minúsculo (dezenas de bytes por ação). O estado inteiro só passa pela rede na entrada de alguém ou numa ressincronização.
+Por isso não importa se a matemática do wasm difere da do desktop no último bit, nem o `Runtime`: quem não simula não precisa chegar ao mesmo resultado, só recebe o resultado.
 
-### Época: o ponto em que todos têm o mesmo estado
+### Pronto e os dias
 
-O `World` salvo não é tudo: o `Runtime` (RNG, relógio, estatísticas da partida, caches) e o estado em memória do `ModSystems` não vão no save, e no app o `RandomSource` hoje se semeia pelo relógio. Para todos terem o mesmo estado, a sala trabalha em **épocas**:
-
-- Uma época começa num fim de dia, com um **instantâneo** do anfitrião: o `.bfn` em bytes, uma semente (`RandomSource::deterministic(seed)`) e o "agora" do relógio do jogo (`Clock` fixo).
-- Todos, **inclusive o anfitrião**, reabrem a carreira a partir desses bytes, com essa semente e esse relógio. Daí em diante só comandos.
-- Abre época nova: quando alguém entra, quando uma verificação falha, quando outro assume a sala, e ao salvar (o save é o instantâneo).
-
-Não há necessidade de serializar o `Runtime`: reabrir do save é exatamente o que acontece no solo ao carregar uma carreira.
-
-### Verificação
-
-No fim de cada dia, cada participante manda ao anfitrião um hash do mundo (o CBOR do `World`). Se algum divergir, o anfitrião abre uma época nova e registra o comando e o dia, para achar a causa. A ressincronização é automática e o jogador só vê um aviso rápido.
-
-### Decisões no meio da simulação
-
-O `HumanDecisions` pergunta ao humano no meio do dia (cobrador de pênalti, ordem da disputa, oferta de emprego, seleção). No online a simulação para nesse ponto em todos, o anfitrião pede a decisão ao dono e transmite a resposta como comando. Ausente ou sem resposta no tempo limite, vale o padrão da IA (o mesmo do `NoDecisions`).
+No Planejamento cada um escala, negocia e clica Pronto (`Ready` só vai depois que as últimas mudanças dele foram aceitas). Com todos prontos, ou com o "Avançar sem esperar" do anfitrião, o anfitrião passa os dias (`Simulating`) até algo pedir um humano: jogo de clube humano, fim de temporada, pré-temporada, proposta, janela do jogo. Clubes de quem não escalou jogam com a escalação deixada ou a da IA. A cada dia o anfitrião faz pelos clubes dos participantes o que a tela faria (checagem de contratos) e recusa as propostas dos mods pelos elencos deles (essas só o jogo do anfitrião guarda).
 
 ### Jogo ao vivo
 
-O anfitrião manda `Tick(n)` no ritmo da velocidade escolhida. Os participantes rodam o `round_tick_step` ao receber, nunca pelo próprio relógio. Pausa, intervalo e substituições são comandos carimbados com o tick em que valem.
+O anfitrião roda a rodada na tela dele e manda um `RoundFrame` por minuto: a `LiveRound` (CBOR) e a diferença das partidas, clubes e jogadores do dia. O participante mostra a rodada a partir disso, sem simular. Uma substituição de um participante pausa a rodada para todos (`RoundMove::Pause`), por até 30 s e 3 vezes por time por jogo; as trocas vão como `RoundMove::Swap` e o fim como `Done`. No intervalo todos mexem.
 
 ## Rede
 
@@ -71,30 +59,33 @@ TypeScript, Worker com dois Durable Objects. Não entende o jogo: lê só o enve
 
 Vai para o ar no workflow de release, com um token da Cloudflare nos segredos do GitHub. Na fase de testes, `wrangler deploy` à mão.
 
-### Cliente (`crates/net` + `app`)
+### Mensagens
 
-- `crates/net`: o protocolo (mensagens com serde, CBOR), a sessão (fila de comandos, épocas, hashes, quem está pronto) sem egui e sem rede, testável com uma rede de mentira.
-- Transporte: `ewebsock` (desktop e wasm).
+Binárias, CBOR comprimido com zstd, em pedaços de 512 KB (`wire.rs`). O relay prefixa o número de quem mandou nas mensagens que vão ao anfitrião, e o anfitrião prefixa o destino (0 é todos). Mensagens de controle do relay (`welcome`, `host`, `join`, `leave`, `kicked`) são JSON.
+
+### Cliente (`crates/online` + `app`)
+
+- `crates/online`: sincronização, protocolo e sessões (`Host`, `Player`), sem egui e sem rede, com testes de anfitrião e participantes convergindo.
+- `app/src/online`: conexão (`ewebsock`, com TLS no desktop), identidade, e a cola com a tela da carreira (`frame`, chamado todo quadro).
+- Endereço do relay: `BF_RELAY` ao rodar (desktop) ou `BF_RELAY_URL` na compilação.
+- Teste de ponta a ponta sem telas: `BF_RELAY=<url> cargo run --release -p brasfoot-next --example online_smoke <cópia de um .bfn> [paradas]`.
 - Versão: a sala só aceita a mesma versão do app que o anfitrião. O site está sempre na última; o desktop se atualiza pelo atualizador.
 
 ## Save
 
 - O `.bfn` ganha um bloco `online` (com `#[serde(default)]`): id da carreira (UUID), código da sala, chave do anfitrião, co-anfitriões, e o mapa chave do jogador para técnico (com o apelido).
-- O anfitrião salva a cada dia (autosave) e ao encerrar. Cada participante grava o instantâneo de cada época como sua cópia, marcada como online.
+- O anfitrião salva quando os dias param. Cada participante salva a cópia dele no mesmo momento, marcada como online. Ao salvar uma carreira online, a numeração do save é feita numa cópia do mundo, para não virar mudança a sincronizar.
 - "Duplicar como carreira solo" copia o save sem o bloco `online` e com um id novo.
 
 ## Riscos conhecidos
 
-- **Matemática entre plataformas.** `f64::exp`, `ln` e `powf` vêm da libm do sistema no desktop e da libm do Rust no wasm, e podem diferir no último bit. Hoje aparecem em `engine/src/tactics.rs`, `systems/src/performance.rs`, `systems/src/credit.rs` e `systems/src/market.rs`. Todos passam a usar uma implementação só (fdlibm ou o crate `libm` nas duas plataformas), conferindo que os testes diferenciais continuam verdes.
-- **Ordem de `HashMap`.** A regra do projeto já proíbe que decida resultado; a verificação por hash pega o que tiver escapado.
-- **Telas que mexem no mundo.** Cerca de 360 mutações diretas em 43 telas. Uma tela só fica liberada no online depois de passar a usar comandos.
-- **O app supõe um humano só** (`human_coaches.first()` em várias telas). Cada participante passa a ter "o meu técnico" vindo da sessão.
+- **Tamanho das mudanças.** Uma semana de simulação muda milhares de jogadores; a diferença vai comprimida e em pedaços, mas uma conexão lenta sente.
+- **O app supõe um humano só** em alguns lugares (`human_coaches.first()`): premiações e resumo da temporada ainda usam o primeiro técnico humano.
+- **Coisas que só o jogo do anfitrião guarda** (estado em memória dos mods): por isso as propostas dos mods pelos elencos dos participantes são recusadas.
 
 ## Etapas
 
-1. **Base determinística**: semente e relógio vindos de fora no `Career`, matemática igual nas duas plataformas, hash do mundo, teste que roda o mesmo dia no desktop e no wasm e compara.
-2. **Comandos**: `Command` e `apply` no `simulation`, avanço do dia, escalação, jogo ao vivo e substituições, mensagens, decisões do `HumanDecisions`. O solo passa a usar.
-3. **Sessão** (`crates/net`): épocas, ordenação, Pronto até o próximo jogo, ausentes, hashes, com testes de vários participantes numa rede de mentira.
-4. **Relay** (`server/relay`) e transporte no app.
-5. **Telas**: Multijogador na tela inicial, criar sala a partir de uma carreira, entrar por código, link ou lista pública, sala (participantes, chat, Pronto, papéis), pausa e chat no jogo ao vivo, "Duplicar como carreira solo".
-6. **Mercado entre humanos** e o resto das telas, uma por vez.
+1. Sincronização por diferença, protocolo e sessões (`crates/online`). Feito.
+2. Relay (`server/relay`) no ar. Feito; falta o deploy pelo workflow de release.
+3. Telas: Multijogador, sala, Pronto, chat, jogo ao vivo, "Jogar sozinho". Feito.
+4. Mercado entre humanos (proposta por jogador de outro participante, que o dono responde).

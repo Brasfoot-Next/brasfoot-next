@@ -1,0 +1,17 @@
+# The online mode's relay: rooms and the public list of rooms (docs/online.md). It does not
+# know the game and keeps no career: it passes the messages between a room's host and players.
+name = "brasfoot-next-relay"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Lobby"]

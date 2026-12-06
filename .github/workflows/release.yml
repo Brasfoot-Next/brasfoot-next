@@ -17,6 +17,10 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # the online rooms' relay (server/relay), built into the game; a repository variable, so the
+  # address is not in the code. Without it the game builds with the multiplayer screen saying
+  # the rooms are not configured.
+  BF_RELAY_URL: ${{ vars.BF_RELAY_URL }}
 
 jobs:
   version:
@@ -144,6 +148,31 @@ jobs:
           files: packages/*
           body_path: notes.md
           generate_release_notes: true
+
+  # Puts the online rooms' relay (server/relay) on Cloudflare with the release, so the game and
+  # the relay speak the same protocol. Needs the CLOUDFLARE_API_TOKEN secret (and
+  # CLOUDFLARE_ACCOUNT_ID); without it the job does nothing.
+  relay:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: server/relay
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "no CLOUDFLARE_API_TOKEN: the relay stays as it is"
+            exit 0
+          fi
+          npm ci
+          npx wrangler deploy
 
   # Announces the release in the Discord server's announcements channel, mentioning the role
   # members pick to be told about new versions. The webhook URL is the DISCORD_ANNOUNCE_WEBHOOK

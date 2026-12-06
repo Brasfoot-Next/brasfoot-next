@@ -112,7 +112,7 @@ Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_d
 
 ## Git e releases
 
-- `main` é a branch publicada: cada push nela faz deploy do site (GitHub Pages).
+- `main` é a branch de desenvolvimento. O site (GitHub Pages) só muda num release: o workflow `pages.yml` roda depois que o `release.yml` de uma tag termina com sucesso e publica o commit da tag. Push na `main` não muda o que o jogador vê, a não ser o `notices.json` (o feed de avisos é lido direto da `main`).
 - Mensagens de commit curtas e diretas. Não adicione linhas `Co-Authored-By` nem "Generated with" de ferramentas de IA.
 - Nunca commite saves de jogadores, segredos ou arquivos de `dados/`.
 
@@ -122,9 +122,9 @@ Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_d
 2. Faça o commit do release. **A mensagem desse commit vira a nota da versão**: aparece no GitHub, na janela "Atualizações e versões" do jogo e no anúncio do Discord. Por isso ela é **em português**, escrita para o jogador:
    - título: `vX.Y.Z: resumo do que mudou`;
    - itens curtos dizendo o que o jogador vai notar (o que mudou, onde fica, o que foi corrigido), sem jargão de código e sem nomes de classes do Java.
-3. `git push origin main` (atualiza o site).
-4. `git tag vX.Y.Z && git push origin vX.Y.Z` (o workflow `release.yml` compila tudo e publica; a tag tem que bater com a versão do `Cargo.toml`).
-5. Acompanhe com `gh run list` até os dois workflows terminarem.
+3. `git push origin main`.
+4. `git tag vX.Y.Z && git push origin vX.Y.Z`. O `release.yml` compila tudo e publica a Release (a tag tem que bater com a versão do `Cargo.toml`); quando ele termina, o `pages.yml` publica a mesma versão no site.
+5. Acompanhe com `gh run list` até os dois workflows terminarem (o do site começa só depois do release).
 
 Exemplo de nota:
 

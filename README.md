@@ -58,9 +58,9 @@ Times, elencos e ligas vêm da tela **Patches**, na abertura do jogo. O [banco o
 ## Lançando uma versão
 
 1. Atualize `version` em `crates/app/Cargo.toml` (por exemplo `0.2.0`), rode `cargo build -p brasfoot-next` e faça o commit. A mensagem desse commit vira as notas da versão (GitHub, janela **Atualizações e versões** e anúncio no Discord), então ela é escrita em português, para o jogador.
-2. Envie a `main` (atualiza o site) e a tag: `git push origin main && git tag v0.2.0 && git push origin v0.2.0`.
+2. Envie a `main` e a tag: `git push origin main && git tag v0.2.0 && git push origin v0.2.0`.
 
-A [esteira de release](.github/workflows/release.yml) compila o jogo para cada plataforma e publica a Release com os pacotes. Rodada à mão no Actions, ela só compila, sem publicar. O passo a passo completo e as regras do código estão no [`AGENTS.md`](AGENTS.md).
+A [esteira de release](.github/workflows/release.yml) compila o jogo para cada plataforma e publica a Release com os pacotes. Quando ela termina, o [site](.github/workflows/pages.yml) é publicado com a mesma versão: push na `main` sem tag não muda o site. Rodada à mão no Actions, ela só compila, sem publicar. O passo a passo completo e as regras do código estão no [`AGENTS.md`](AGENTS.md).
 
 ## Documentação
 

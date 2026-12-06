@@ -1,8 +1,14 @@
+# Publishes the web version on GitHub Pages when a release is published: after the Release
+# workflow of a version tag (v*) succeeds, from the tagged commit, so the site always runs the
+# latest release and never an unreleased main. Run by hand (Actions > Deploy to GitHub Pages >
+# Run workflow) it deploys the head of main, as an escape hatch (the github-pages environment only
+# takes main).
 name: Deploy to GitHub Pages
 
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +22,21 @@ concurrency:
 
 jobs:
   build:
+    # a release published from a tag push, not a by-hand build of the Release workflow
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
+    env:
+      # the released commit (workflow_run runs on the default branch's head otherwise)
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -36,8 +53,8 @@ jobs:
       - name: Stamp the build, so open tabs see a new deploy
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/app/Cargo.toml | head -1)
-          sed -i "s/__BUILD_ID__/${GITHUB_SHA}/" dist/index.html
-          printf '{"build":"%s","version":"%s"}\n' "$GITHUB_SHA" "$version" > dist/version.json
+          sed -i "s/__BUILD_ID__/${COMMIT}/" dist/index.html
+          printf '{"build":"%s","version":"%s"}\n' "$COMMIT" "$version" > dist/version.json
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

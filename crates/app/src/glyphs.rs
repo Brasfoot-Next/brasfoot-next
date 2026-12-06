@@ -83,3 +83,27 @@ pub const ALERT: &str = "\u{E4E2}";
 pub const DOWNLOAD: &str = "\u{E20C}";
 /// Phosphor `arrows-clockwise`
 pub const REFRESH: &str = "\u{E094}";
+/// Phosphor `info`
+pub const INFO: &str = "\u{E2CE}";
+/// Phosphor `megaphone`
+pub const MEGAPHONE: &str = "\u{E324}";
+/// Phosphor `discord-logo`
+pub const DISCORD: &str = "\u{E61A}";
+/// Phosphor `github-logo`
+pub const GITHUB: &str = "\u{E576}";
+/// Phosphor `bug`
+pub const BUG: &str = "\u{E5F4}";
+/// Phosphor `lightbulb`
+pub const LIGHTBULB: &str = "\u{E2DC}";
+/// Phosphor `database`
+pub const DATABASE: &str = "\u{E1DE}";
+/// Phosphor `chats-circle`
+pub const CHATS: &str = "\u{E17E}";
+/// Phosphor `copy`
+pub const COPY: &str = "\u{E1CA}";
+/// Phosphor `arrow-square-out`
+pub const EXTERNAL: &str = "\u{E5DE}";
+/// Phosphor `hourglass-medium`
+pub const HOURGLASS: &str = "\u{E2B8}";
+/// Phosphor `heart`
+pub const HEART: &str = "\u{E2A8}";

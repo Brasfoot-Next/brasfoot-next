@@ -308,7 +308,16 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         if is_injured {
             small(ui, t.text("player-injured-until", Some(&args([("date", format::date_medium(t, &s.career.runtime.clock, injured_until))]))));
         } else {
-            small(ui, t.text("player-contract-until", Some(&args([("date", format::date_medium(t, &s.career.runtime.clock, contract_until))]))));
+            let line = t.text("player-contract-until", Some(&args([("date", format::date_medium(t, &s.career.runtime.clock, contract_until))])));
+            // not in the game: a contract ending within a month (eg.qr()'s warning) stands out
+            if s.career.world.player(p).contract_days_left(s.career.world.today_millis()) < 31 {
+                ui.horizontal(|ui| {
+                    widgets::icon_glyph(ui, glyphs::HOURGLASS, 12.0, theme::WARN);
+                    ui.label(egui::RichText::new(line).font(theme::bold(11.0)).color(theme::WARN));
+                });
+            } else {
+                small(ui, line);
+            }
         }
         ui.add_space(6.0);
         // value and salary wrap on a narrow card

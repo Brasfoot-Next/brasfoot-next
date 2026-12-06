@@ -437,6 +437,12 @@ impl Career {
         })
     }
 
+    /// `eg.qr()` when the main screen opens on the human's club: the automatic renewal and the
+    /// warnings about contracts ending (messages 66 and 67).
+    pub fn contract_checks(&mut self, club: ClubId) -> brasfoot_simulation::human::contract::ContractNotes {
+        brasfoot_simulation::human::contract::main_screen_checks(&mut self.world, &mut self.runtime.contract_warned, club)
+    }
+
     /// The human's answer on the offer screen (`a.jm`) to an offer of the mod's windows; a sale
     /// or a loan brings the main screen back, and with it the mod's clock (`best.S.aY(2)`).
     pub fn answer_squad_offer(&mut self, offer: brasfoot_systems::windows::SquadOffer, accept: bool) {

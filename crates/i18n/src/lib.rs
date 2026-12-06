@@ -15,11 +15,12 @@ pub const DEFAULT_LOCALE: &str = "pt-BR";
 /// Catalogs are compiled into the binary; one entry per locale, each a list of .ftl sources.
 const CATALOGS: &[(&str, &[&str])] = &[(
     "pt-BR",
-    &[include_str!("../../../locales/pt-BR/main.ftl"), include_str!("../../../locales/pt-BR/countries.ftl"), include_str!("../../../locales/pt-BR/new-game.ftl"), include_str!("../../../locales/pt-BR/messages.ftl"), include_str!("../../../locales/pt-BR/awards.ftl"), include_str!("../../../locales/pt-BR/economy.ftl"), include_str!("../../../locales/pt-BR/staff.ftl"), include_str!("../../../locales/pt-BR/fans.ftl"), include_str!("../../../locales/pt-BR/sponsors.ftl"), include_str!("../../../locales/pt-BR/assets.ftl"), include_str!("../../../locales/pt-BR/satellites.ftl"), include_str!("../../../locales/pt-BR/super-mundial.ftl"), include_str!("../../../locales/pt-BR/youth-league.ftl"), include_str!("../../../locales/pt-BR/club.ftl"), include_str!("../../../locales/pt-BR/management.ftl"), include_str!("../../../locales/pt-BR/patches.ftl"), include_str!("../../../locales/pt-BR/editor.ftl"), include_str!("../../../locales/pt-BR/season.ftl"), include_str!("../../../locales/pt-BR/updates.ftl")],
+    &[include_str!("../../../locales/pt-BR/main.ftl"), include_str!("../../../locales/pt-BR/countries.ftl"), include_str!("../../../locales/pt-BR/new-game.ftl"), include_str!("../../../locales/pt-BR/messages.ftl"), include_str!("../../../locales/pt-BR/awards.ftl"), include_str!("../../../locales/pt-BR/economy.ftl"), include_str!("../../../locales/pt-BR/staff.ftl"), include_str!("../../../locales/pt-BR/fans.ftl"), include_str!("../../../locales/pt-BR/sponsors.ftl"), include_str!("../../../locales/pt-BR/assets.ftl"), include_str!("../../../locales/pt-BR/satellites.ftl"), include_str!("../../../locales/pt-BR/super-mundial.ftl"), include_str!("../../../locales/pt-BR/youth-league.ftl"), include_str!("../../../locales/pt-BR/club.ftl"), include_str!("../../../locales/pt-BR/management.ftl"), include_str!("../../../locales/pt-BR/patches.ftl"), include_str!("../../../locales/pt-BR/editor.ftl"), include_str!("../../../locales/pt-BR/season.ftl"), include_str!("../../../locales/pt-BR/updates.ftl"), include_str!("../../../locales/pt-BR/notices.ftl")],
 )];
 
 pub struct Translator {
     bundle: FluentBundle<FluentResource>,
+    locale: &'static str,
 }
 
 impl Translator {
@@ -39,7 +40,12 @@ impl Translator {
                 .add_resource(resource)
                 .unwrap_or_else(|errors| panic!("duplicate keys in {id}: {errors:?}"));
         }
-        Self { bundle }
+        Self { bundle, locale: id }
+    }
+
+    /// The catalog's locale id (`pt-BR`).
+    pub fn locale(&self) -> &'static str {
+        self.locale
     }
 
     /// Looks up `key`; a missing key shows the key itself so it is easy to spot on screen.

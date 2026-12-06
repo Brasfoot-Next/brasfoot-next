@@ -6,6 +6,7 @@ pub mod game_files;
 pub mod glyphs;
 pub mod kickoff;
 pub mod motion;
+pub mod notices;
 pub mod patches;
 pub mod screens;
 pub mod theme;
@@ -63,6 +64,7 @@ impl App {
             Ok("new") => state = State::NewGame(NewGameScreen::new(&files)),
             Ok("patches") => state = State::Patches(PatchesScreen::new()),
             Ok("editor") => state = State::Editor(Box::new(EditorScreen::new(&files))),
+            Ok("support") => state = State::Support(SupportScreen::new()),
             #[cfg(not(target_arch = "wasm32"))]
             Ok("updates") => state = State::Opening(OpeningScreen::with_updates_open()),
             _ => {}
@@ -291,6 +293,13 @@ impl App {
             State::Support(screen) => screen.show(ui, &self.t),
             State::Career(screen) => screen.show(ui, &self.t, &self.files),
         };
+        notices::show(ui.ctx(), &self.t);
+        for request in notices::take_requests() {
+            match (request, &mut self.state) {
+                (notices::Request::OpenMessages, State::Career(screen)) => screen.messages_open = true,
+                _ => {}
+            }
+        }
         self.frames += 1;
         // a click changes state after its frame is drawn: draw once more so it shows at once
         if ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released() || !i.keys_down.is_empty()) {

@@ -97,6 +97,8 @@ pub struct CareerScreen {
     /// The season and day the mod's tick last ran for.
     ticked_at: Option<(i32, i32)>,
     tick_warned: bool,
+    /// The day `eg.qr()` last ran (season, day).
+    contracts_checked_at: Option<(i32, i32)>,
     /// "Próximo jogo": the days pass one per frame until the player's next match, a season's
     /// end or a window that asks for the player.
     fast_forward: bool,
@@ -191,6 +193,7 @@ impl CareerScreen {
             season_over_seen: career.world.game.season_over,
             ticked_at: None,
             tick_warned: false,
+            contracts_checked_at: None,
             fast_forward: false,
             simulate_to: None,
             simulate_open: false,
@@ -207,6 +210,7 @@ impl CareerScreen {
             self.save_toast = Some(super::save_toast::SaveToast::started(ui.ctx(), self.career.save_in_background()));
         }
         self.mod_tick();
+        self.contract_checks();
         self.fast_forward_step(&ui.ctx().clone(), t);
         self.simulate_step(&ui.ctx().clone(), t);
         // the game is 1280 wide, centered in a bigger window
@@ -587,6 +591,39 @@ impl CareerScreen {
         {
             self.tick_warned = true;
             eprintln!("mod tick not ported yet: {what}");
+        }
+    }
+
+    /// `eg.qr()` once per day shown on the human's own club, the warnings also as a toast.
+    fn contract_checks(&mut self) {
+        let world = &self.career.world;
+        let today = (world.season(), world.game.day);
+        let Some(club) = self.career.human_club() else { return };
+        if self.club != club || self.contracts_checked_at == Some(today) || self.fast_forward {
+            return;
+        }
+        self.contracts_checked_at = Some(today);
+        let notes = self.career.contract_checks(club);
+        for (players, title, body) in [
+            (&notes.ending, "notice-contracts-ending-title", "notice-contracts-ending-body"),
+            (&notes.ended, "notice-contracts-ended-title", "notice-contracts-ended-body"),
+        ] {
+            if players.is_empty() {
+                continue;
+            }
+            let world = &self.career.world;
+            let mut names: Vec<String> = players.iter().take(3).map(|&p| world.player(p).name.clone()).collect();
+            if players.len() > 3 {
+                names.push("…".to_owned());
+            }
+            let count = players.len().to_string();
+            let args = [("count", count), ("names", names.join(", "))];
+            crate::notices::push(
+                crate::notices::Notice::new(crate::notices::Kind::Warning, crate::notices::Text::key_with(title, &args[..1]))
+                    .body(crate::notices::Text::key_with(body, &args))
+                    .action(crate::notices::Text::key("notice-contracts-action"), crate::notices::Action::App(crate::notices::Request::OpenMessages))
+                    .sticky(),
+            );
         }
     }
 

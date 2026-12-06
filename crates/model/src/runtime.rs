@@ -95,6 +95,9 @@ pub struct Runtime {
     pub match_cards: HashMap<PlayerId, i32>,
     /// `F.fp` (`gC()`, `ay(int)`)
     pub call_ups: HashMap<PlayerId, i32>,
+    /// `F.fr` (`gQ()`, `r(boolean)`): the main screen already said his contract ends within 30
+    /// days (`eg.qr()`).
+    pub contract_warned: std::collections::HashSet<PlayerId>,
     pub minute_pools: MinutePools,
     /// `I.go`: the engine of each match in play, kept between ticks (human matches).
     pub engines_in_play: Vec<MatchId>,

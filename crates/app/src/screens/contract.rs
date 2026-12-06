@@ -55,7 +55,7 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<ContractState>, ctx: &egu
         *open = false;
         return;
     };
-    motion::dialog(ctx, "contract", open, egui::vec2(form::WIDTH, 410.0), form::frame(), |ui, open| {
+    motion::dialog(ctx, "contract", open, egui::vec2(form::WIDTH, 432.0), form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::CONTRACT), &t.text("contract-renewal-title", None)) {
             *open = false;
         }
@@ -71,7 +71,13 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<ContractState>, ctx: &egu
                     }
                     st.question = None;
                 }
-                Some(_) => st.question = None,
+                Some(_) => {
+                    // not in the game: the field keeps the salary he asked for, to offer it
+                    if let Pending::Refused(asked) = pending {
+                        st.salary = asked.to_string();
+                    }
+                    st.question = None;
+                }
                 None => {}
             }
             return;
@@ -80,6 +86,9 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<ContractState>, ctx: &egu
         let until = format::date(t, &s.career.runtime.clock, x.contract_until);
         form::line(ui, &t.text("contract-renewal-contract-until", Some(&args([("date", until)]))));
         form::line(ui, &t.text("contract-renewal-current-salary", Some(&args([("amount", format::money(t, x.salary as i64))]))));
+        // not in the game, which says the limit only after an offer over it
+        let limit = contract::salary_limit(world, st.player);
+        form::line(ui, &t.text("contract-renewal-limit-line", Some(&args([("amount", format::money(t, limit as i64))]))));
         ui.add_space(12.0);
         menu::field_label(ui, &t.text("contract-renewal-label-new-salary", None));
         form::money_field(ui, "contract-salary", &mut st.salary, Some(SALARY_STEP), SALARY_BOUNDS);

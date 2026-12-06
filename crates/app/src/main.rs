@@ -36,6 +36,8 @@ fn main() -> eframe::Result {
             }
             // the GitHub releases: a newer one is installed for the next start
             brasfoot_next::updater::start(&cc.egui_ctx);
+            // the toasts: the app's announcements and the project's notice feed
+            brasfoot_next::notices::start(&cc.egui_ctx);
             Ok(Box::new(App::new(translator, GameFiles::locate().with_patches(Library::open()))))
         }),
     )
@@ -74,6 +76,7 @@ fn main() {
                 Box::new(|cc| {
                     egui_extras::install_image_loaders(&cc.egui_ctx);
                     theme::apply(&cc.egui_ctx);
+                    brasfoot_next::notices::start(&cc.egui_ctx);
                     let translator = Translator::new(DEFAULT_LOCALE);
                     Ok(Box::new(App::new(translator, GameFiles::empty().with_patches(Library::open()))))
                 }),

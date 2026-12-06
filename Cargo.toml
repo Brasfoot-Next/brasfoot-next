@@ -14,6 +14,7 @@ brasfoot-engine = { path = "crates/engine" }
 brasfoot-simulation = { path = "crates/simulation" }
 brasfoot-systems = { path = "crates/systems" }
 brasfoot-persistence = { path = "crates/persistence" }
+brasfoot-online = { path = "crates/online" }
 brasfoot-i18n = { path = "crates/i18n" }
 brasfoot-datapack = { path = "crates/datapack" }
 

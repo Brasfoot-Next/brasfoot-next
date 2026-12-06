@@ -580,6 +580,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "brasfoot-online"
+version = "0.1.0"
+dependencies = [
+ "brasfoot-model",
+ "brasfoot-persistence",
+ "ciborium",
+ "serde",
+ "zstd",
+]
+
+[[package]]
 name = "brasfoot-persistence"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,13 @@
+[package]
+name = "brasfoot-online"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+brasfoot-model.workspace = true
+ciborium = "0.2"
+serde.workspace = true
+zstd = "0.13"
+
+[dev-dependencies]
+brasfoot-persistence.workspace = true

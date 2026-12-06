@@ -301,6 +301,15 @@ fn send_offer(s: &mut CareerScreen, st: &mut OfferState, buyer: ClubId, t: &Tran
     let x = world.player(st.player);
     let seller = x.club.expect("an offer is for a player with a club");
     let buy_title = t.text("transfer-offer-buy-title", None);
+    if world.club(seller).human
+        && let Some(online) = s.online.as_mut()
+    {
+        // online the seller's coach is on his own screen: the offer goes to him
+        let coach = world.club(seller).coach.map(|c| world.coach(c).name.clone()).unwrap_or_default();
+        online.send_offer(&s.career.world, st.player, buyer, amount);
+        st.feedback = Some(t.text("online-offer-sent", Some(&args([("coach", coach)]))));
+        return;
+    }
     if world.club(seller).human {
         let coach = world.club(seller).coach.map(|c| world.coach(c).name.clone()).unwrap_or_default();
         let text = t.text("transfer-offer-accept-body", Some(&args([("coach", coach)])));

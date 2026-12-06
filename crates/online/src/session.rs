@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use brasfoot_model::ids::CoachId;
 use brasfoot_model::world::World;
 
-use crate::protocol::{MAX_COACHES, Member, PROTOCOL, PeerId, Phase, PlayerKey, Refusal, Role, RoomState, RoundMove, ToHost, ToPeer};
+use crate::protocol::{MAX_COACHES, Member, Offer, PROTOCOL, PeerId, Phase, PlayerKey, Refusal, Role, RoomState, RoundMove, ToHost, ToPeer};
 use crate::sync::{self, Arena, Changes, Conflict, Part, Snapshot};
 
 /// Who gets a message of the host.
@@ -27,6 +27,10 @@ pub enum HostEvent {
     Round { key: PlayerKey, action: RoundMove },
     /// A chat line, to show on the host's screen too.
     Chat { from: String, text: String },
+    /// An offer for a player of the host's club.
+    Offer(Offer),
+    /// The answer to an offer the host made.
+    OfferAnswer { offer: Offer, accepted: bool },
 }
 
 pub struct Host {
@@ -177,6 +181,45 @@ impl Host {
                 (out, Some(HostEvent::Chat { from, text }))
             }
             ToHost::Round(action) => (out, Some(HostEvent::Round { key, action })),
+            ToHost::Offer(mut offer) => {
+                offer.from = key.clone();
+                offer.from_name = self.room.member(&key).map(|m| m.name.clone()).unwrap_or_default();
+                self.route_offer(world, offer)
+            }
+            ToHost::OfferAnswer { offer, accepted } => self.route_answer(offer, accepted),
+        }
+    }
+
+    /// The host's own offer for a player of a human of the room.
+    pub fn offer(&mut self, world: &World, mut offer: Offer) -> (Vec<Out>, Option<HostEvent>) {
+        offer.from = self.key.clone();
+        offer.from_name = self.room.member(&self.key).map(|m| m.name.clone()).unwrap_or_default();
+        self.route_offer(world, offer)
+    }
+
+    /// The host's answer to an offer he got.
+    pub fn answer(&mut self, offer: Offer, accepted: bool) -> (Vec<Out>, Option<HostEvent>) {
+        self.route_answer(offer, accepted)
+    }
+
+    /// An offer to the coach of the player's club; refused at once when he is away.
+    fn route_offer(&mut self, world: &World, offer: Offer) -> (Vec<Out>, Option<HostEvent>) {
+        let club = world.players.get(offer.player.index()).and_then(|p| p.club);
+        let owner = self.room.members.iter().find(|m| m.coach.and_then(|c| world.coaches.get(c.index())).and_then(|c| c.club_id).is_some_and(|c| Some(c) == club)).map(|m| m.key.clone());
+        match owner {
+            Some(owner) if owner == self.key => (Vec::new(), Some(HostEvent::Offer(offer))),
+            Some(owner) if let Some(peer) = self.peer_of(&owner) => (vec![(Target::Peer(peer), ToPeer::Offer(offer))], None),
+            _ => self.route_answer(offer, false),
+        }
+    }
+
+    fn route_answer(&mut self, offer: Offer, accepted: bool) -> (Vec<Out>, Option<HostEvent>) {
+        if offer.from == self.key {
+            return (Vec::new(), Some(HostEvent::OfferAnswer { offer, accepted }));
+        }
+        match self.peer_of(&offer.from) {
+            Some(peer) => (vec![(Target::Peer(peer), ToPeer::OfferAnswer { offer, accepted })], None),
+            None => (Vec::new(), None),
         }
     }
 
@@ -285,6 +328,8 @@ pub enum PeerEvent {
     Refused(Refusal),
     Chat { from: String, text: String },
     Round(crate::protocol::RoundFrame),
+    Offer(Offer),
+    OfferAnswer { offer: Offer, accepted: bool },
     /// The world went out of step (a message lost on a reconnection): ask for it again.
     Lost,
 }
@@ -377,6 +422,8 @@ impl Player {
             }
             ToPeer::Chat { from, text } => Some(PeerEvent::Chat { from, text }),
             ToPeer::Round(frame) => Some(PeerEvent::Round(frame)),
+            ToPeer::Offer(offer) => Some(PeerEvent::Offer(offer)),
+            ToPeer::OfferAnswer { offer, accepted } => Some(PeerEvent::OfferAnswer { offer, accepted }),
         }
     }
 
@@ -454,6 +501,38 @@ mod tests {
         }
         player.start(&world);
         world
+    }
+
+    #[test]
+    fn an_offer_goes_to_the_club_s_coach_and_the_answer_back_to_the_buyer() {
+        use brasfoot_model::ids::{ClubId, PlayerId};
+        use brasfoot_model::saved::{Coach, Player as Footballer};
+        let mut hw = world();
+        hw.coaches.push(Coach { name: "Técnico A".into(), club_id: Some(ClubId(0)), ..Default::default() });
+        hw.coaches.push(Coach { name: "Técnico B".into(), club_id: Some(ClubId(1)), ..Default::default() });
+        hw.players.push(Footballer { name: "Zé Ninguém".into(), club: Some(ClubId(1)), ..Default::default() });
+        let mut host = Host::new(&hw, "c1".into(), "Sala".into(), "h".into(), "Anfitrião".into(), None, "1.0".into());
+        let mut a = Player::new("a".into(), "Ana".into());
+        let mut b = Player::new("b".into(), "Bia".into());
+        join(&mut host, &mut hw, &mut a, 1);
+        join(&mut host, &mut hw, &mut b, 2);
+        host.assign(&hw, "a", CoachId(0));
+        host.assign(&hw, "b", CoachId(1));
+
+        let offer = Offer { id: 7, from: "forged".into(), from_name: String::new(), player: PlayerId(0), buyer: ClubId(0), fee: 500 };
+        let (out, event) = host.receive(&mut hw, 1, ToHost::Offer(offer), |_| unreachable!());
+        assert!(event.is_none());
+        let [(Target::Peer(2), ToPeer::Offer(got))] = &out[..] else { panic!("to Bia: {out:?}") };
+        assert_eq!((got.from.as_str(), got.from_name.as_str(), got.fee), ("a", "Ana", 500));
+
+        let (out, _) = host.receive(&mut hw, 2, ToHost::OfferAnswer { offer: got.clone(), accepted: true }, |_| unreachable!());
+        assert!(matches!(&out[..], [(Target::Peer(1), ToPeer::OfferAnswer { accepted: true, .. })]));
+
+        // with Bia away, the offer is turned down at once
+        host.left(2);
+        let offer = Offer { id: 8, from: String::new(), from_name: String::new(), player: PlayerId(0), buyer: ClubId(0), fee: 500 };
+        let (out, _) = host.receive(&mut hw, 1, ToHost::Offer(offer), |_| unreachable!());
+        assert!(matches!(&out[..], [(Target::Peer(1), ToPeer::OfferAnswer { accepted: false, .. })]));
     }
 
     #[test]

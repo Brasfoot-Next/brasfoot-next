@@ -290,3 +290,24 @@ pub fn shown_place(world: &World, stage: Option<StageId>, club: ClubId) -> Optio
     }
     stage_place(world, stage, club)
 }
+
+thread_local! {
+    /// The coach of whoever plays on this screen (online, each one has his own), set by the
+    /// career screen every frame; screens that only get the world read it through
+    /// [`my_coach`]. Not in the world: it is not the room's state.
+    static ME: std::cell::Cell<Option<brasfoot_model::ids::CoachId>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn set_me(me: Option<brasfoot_model::ids::CoachId>) {
+    ME.with(|m| m.set(me));
+}
+
+/// The coach of whoever plays: his own online, else the first human coach.
+pub fn my_coach(world: &World) -> Option<brasfoot_model::ids::CoachId> {
+    ME.with(|m| m.get()).filter(|c| c.index() < world.coaches.len()).or_else(|| world.game.human_coaches.first().copied())
+}
+
+/// The club of [`my_coach`].
+pub fn my_club(world: &World) -> Option<ClubId> {
+    my_coach(world).and_then(|c| world.coach(c).club_id)
+}

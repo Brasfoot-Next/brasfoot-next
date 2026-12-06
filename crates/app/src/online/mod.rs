@@ -8,7 +8,8 @@ pub mod net;
 use std::collections::BTreeMap;
 
 use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CoachId, MatchId};
+use brasfoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
+use brasfoot_model::world::World;
 use brasfoot_online::protocol::{Phase, PlayerKey, Refusal, Role, RoomState, RoundFrame, RoundMove, ToHost, ToPeer};
 use brasfoot_online::session::{Host, HostEvent, Out, PeerEvent, Player, Target};
 use brasfoot_online::sync::Arena;
@@ -92,6 +93,9 @@ pub struct Online {
     want_ready: Option<bool>,
     /// Host: go on without waiting for everyone, once.
     pub force: bool,
+    /// Offers of other humans for his players, waiting for his answer.
+    pub offers: Vec<brasfoot_online::protocol::Offer>,
+    next_offer: u32,
     /// What the connection was opened with, to open it again.
     pub password: String,
     pub identity: identity::Identity,
@@ -139,6 +143,8 @@ impl Online {
             told: None,
             want_ready: None,
             force: false,
+            offers: Vec::new(),
+            next_offer: 0,
             password: String::new(),
             identity: identity::Identity::load(),
         }
@@ -221,6 +227,53 @@ impl Online {
     /// A note of the room in the chat (someone came, the days stopped).
     pub fn note(&mut self, text: String) {
         self.push_chat(String::new(), text);
+    }
+
+    /// An offer for a player of another human of the room: it goes to his coach, who answers
+    /// on his own screen.
+    pub fn send_offer(&mut self, world: &World, player: PlayerId, buyer: ClubId, fee: i32) {
+        self.next_offer += 1;
+        let offer = brasfoot_online::protocol::Offer { id: self.next_offer, from: String::new(), from_name: String::new(), player, buyer, fee };
+        match &mut self.side {
+            Side::Host(h) => {
+                let (outs, event) = h.offer(world, offer);
+                self.send_outs(outs);
+                if let Some(HostEvent::OfferAnswer { offer, accepted }) = event {
+                    offer_answered(world, &offer, accepted);
+                }
+            }
+            Side::Player(_) => self.conn.to_host(&ToHost::Offer(offer)),
+        }
+    }
+
+    /// His answer to an offer for one of his players. Accepted, his game makes the sale (`l.a`
+    /// with the selling coach's yes) and the sale goes to the room with his next changes; an
+    /// offer that no longer fits (the player left, the buyer has no money) is turned down.
+    pub fn answer_offer(&mut self, career: &mut Career, index: usize, accepted: bool) {
+        if index >= self.offers.len() {
+            return;
+        }
+        let offer = self.offers.remove(index);
+        let mine = career.human_club();
+        let world = &career.world;
+        let fits = world.players.get(offer.player.index()).is_some_and(|p| p.club.is_some() && p.club == mine) && world.clubs.get(offer.buyer.index()).is_some_and(|c| c.cash >= offer.fee as i64);
+        let accepted = accepted && fits;
+        if accepted {
+            let mut sim = brasfoot_simulation::Sim { world: &mut career.world, runtime: &mut career.runtime, hooks: &mut career.systems, human: None };
+            sim.complete_sale_between_humans(offer.player, offer.buyer, offer.fee);
+            // the sale goes with the next changes, now
+            self.touched = Some(f64::MIN);
+        }
+        match &mut self.side {
+            Side::Host(h) => {
+                let (outs, event) = h.answer(offer, accepted);
+                self.send_outs(outs);
+                if let Some(HostEvent::OfferAnswer { offer, accepted }) = event {
+                    offer_answered(&career.world, &offer, accepted);
+                }
+            }
+            Side::Player(_) => self.conn.to_host(&ToHost::OfferAnswer { offer, accepted }),
+        }
     }
 
     pub fn set_ready(&mut self, ready: bool) {
@@ -428,6 +481,12 @@ impl Online {
                                 happenings.push(Happening::Closed(t.text(key, None)));
                             }
                             Some(PeerEvent::Chat { from, text }) => self.push_chat(from, text),
+                            Some(PeerEvent::Offer(offer)) => self.offers.push(offer),
+                            Some(PeerEvent::OfferAnswer { offer, accepted }) => {
+                                if let Some(c) = career.as_deref() {
+                                    offer_answered(&c.world, &offer, accepted);
+                                }
+                            }
                             Some(PeerEvent::Round(frame)) => {
                                 if let Some(c) = career.as_deref_mut()
                                     && p.apply_round(&mut c.world, &frame).is_err()
@@ -627,6 +686,8 @@ fn host_event(s: &mut CareerScreen, online: &mut Online, event: HostEvent, t: &T
         }
         HostEvent::Round { key, action } => round_move(s, online, &key, action, now),
         HostEvent::Chat { .. } => {}
+        HostEvent::Offer(offer) => online.offers.push(offer),
+        HostEvent::OfferAnswer { offer, accepted } => offer_answered(&s.career.world, &offer, accepted),
     }
 }
 
@@ -940,4 +1001,11 @@ pub fn lineup_confirmed(s: &mut CareerScreen) {
     if let Some(online) = s.online.as_mut() {
         online.set_ready(true);
     }
+}
+
+/// The buyer hears how his offer went.
+fn offer_answered(world: &World, offer: &brasfoot_online::protocol::Offer, accepted: bool) {
+    let name = world.players.get(offer.player.index()).map(|p| p.name.clone()).unwrap_or_default();
+    let (kind, key) = if accepted { (crate::notices::Kind::Info, "online-offer-accepted") } else { (crate::notices::Kind::Warning, "online-offer-declined") };
+    crate::notices::push(crate::notices::Notice::new(kind, crate::notices::Text::key_with(key, &[("player", name)])));
 }

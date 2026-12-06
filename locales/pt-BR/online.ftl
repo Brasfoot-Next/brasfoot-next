@@ -91,3 +91,11 @@ online-closed-full = A sala está cheia.
 online-closed-version = A sala é de outra versão do jogo. Atualize o jogo para entrar.
 online-closed-banned = O anfitrião não deixa você entrar nesta sala.
 online-closed-kicked = O anfitrião tirou você da sala.
+
+online-offer-sent = Proposta enviada a { $coach }. A resposta chega quando ele decidir.
+online-offer-title = Proposta de outro técnico
+online-offer-body = { $name } ({ $club }) oferece { $fee } por { $player }.
+online-offer-accept = Aceitar
+online-offer-decline = Recusar
+online-offer-accepted = Proposta aceita: { $player } é seu.
+online-offer-declined = Proposta por { $player } recusada.

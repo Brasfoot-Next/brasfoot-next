@@ -1,7 +1,7 @@
 //! The messages of a room. They travel through the relay (`server/relay`) as binary frames,
 //! compressed CBOR (`sync::encode`), split in pieces when big (`wire`).
 
-use brasfoot_model::ids::{ClubId, CoachId, MatchId};
+use brasfoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
 use serde::{Deserialize, Serialize};
 
 use crate::sync::Changes;
@@ -86,6 +86,24 @@ pub enum ToHost {
     Chat(String),
     /// A move in the live round (`round`).
     Round(RoundMove),
+    /// An offer for a player of another human's club, for its owner to answer.
+    Offer(Offer),
+    /// The owner's answer to an offer he got.
+    OfferAnswer { offer: Offer, accepted: bool },
+}
+
+/// An offer between two humans of the room (`l.a` asked the selling coach on the same screen;
+/// online he is on his own). The seller's game makes the sale when he accepts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Offer {
+    /// The buyer's number for it, to match the answer.
+    pub id: u32,
+    /// The buyer, as the host knows him (what the buyer sends here is ignored).
+    pub from: PlayerKey,
+    pub from_name: String,
+    pub player: PlayerId,
+    pub buyer: ClubId,
+    pub fee: i32,
 }
 
 /// The host to one peer or to all.
@@ -108,6 +126,10 @@ pub enum ToPeer {
     Chat { from: String, text: String },
     /// The live round's state after a minute.
     Round(RoundFrame),
+    /// An offer for one of his players.
+    Offer(Offer),
+    /// The answer to an offer he made.
+    OfferAnswer { offer: Offer, accepted: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

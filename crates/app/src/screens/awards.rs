@@ -651,7 +651,7 @@ pub(crate) fn paint_team(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect,
 fn clubs_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &mut AwardsState) {
     let mut list = clubs::league_clubs(world);
     list.sort_by_key(|&c| world.club(c).name.to_lowercase());
-    let me = world.game.human_coaches.first().map(|&c| world.coach(c));
+    let me = crate::view::my_coach(world).map(|c| world.coach(c));
     let choice = *state.clubs.get_or_insert_with(|| match me.and_then(|c| c.club_id) {
         Some(club) if list.contains(&club) => ClubsChoice::Club(club),
         _ if me.is_some() => ClubsChoice::Career,
@@ -920,7 +920,7 @@ fn build_hall_rows(t: &Translator, world: &World, config: &ModConfig, hall_tab: 
         }
         _ => {
             // tabelaElencos
-            let human = world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id);
+            let human = crate::view::my_club(world);
             let list = hall_of_fame::strongest_squads(world);
             list.into_iter()
                 .enumerate()
@@ -964,7 +964,7 @@ fn greatest_columns(t: &Translator) -> Vec<(String, f32)> {
 
 /// The human coach's club, by game id.
 fn human_club_id(world: &World) -> Option<i32> {
-    world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id).map(|c| world.club(c).id)
+    crate::view::my_club(world).map(|c| world.club(c).id)
 }
 
 /// The club's name, marked when it is the human coach's.
@@ -1149,7 +1149,7 @@ fn sm_edition(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &Worl
     if !drawn {
         slots.sort_by(|a, b| a.confederation.cmp(&b.confederation).then_with(|| b.coefficient.total_cmp(&a.coefficient)));
     }
-    let human_id = world.game.human_coaches.first().and_then(|&c| world.coach(c).club_id).map(|c| world.club(c).id);
+    let human_id = crate::view::my_club(world).map(|c| world.club(c).id);
     let mut rows: Vec<Vec<Cell>> = slots
         .iter()
         .enumerate()

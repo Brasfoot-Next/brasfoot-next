@@ -103,6 +103,7 @@ pub fn panel(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
             }
         });
     });
+    offers(s, ctx, t, files);
     if s.online.as_ref().is_some_and(|o| !o.is_host() && o.closed.is_none() && o.room().is_some()) && s.career.human_club().is_none() && !s.room_state.dismissed {
         club_picker(s, ctx, t, files);
     }
@@ -321,5 +322,47 @@ fn club_picker(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files:
     if !open {
         // he watches without a club; the button of the main screen opens the list again
         s.room_state.dismissed = true;
+    }
+}
+
+/// The first offer of another human for one of his players: accept or turn it down.
+fn offers(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
+    let Some(offer) = s.online.as_ref().and_then(|o| o.offers.first().cloned()) else { return };
+    let world = &s.career.world;
+    let Some(player) = world.players.get(offer.player.index()) else { return };
+    let text = t.text(
+        "online-offer-body",
+        Some(&args([
+            ("name", offer.from_name.clone()),
+            ("club", world.club(offer.buyer).name.clone()),
+            ("player", player.name.clone()),
+            ("fee", crate::format::money(t, offer.fee as i64)),
+        ])),
+    );
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let mut open = true;
+    let mut answer = None;
+    motion::dialog(ctx, "online-offer", &mut open, vec2(420.0, 190.0), frame, |ui, _| {
+        ui.horizontal(|ui| {
+            widgets::crest(ui, files, world, offer.buyer, 28.0);
+            ui.label(RichText::new(t.text("online-offer-title", None)).font(theme::bold(17.0)));
+        });
+        ui.add_space(8.0);
+        ui.label(RichText::new(text).font(theme::regular(13.0)));
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if controls::button(ui, &t.text("online-offer-accept", None), Kind::Primary, true).clicked() {
+                answer = Some(true);
+            }
+            if controls::button(ui, &t.text("online-offer-decline", None), Kind::Secondary, true).clicked() {
+                answer = Some(false);
+            }
+        });
+    });
+    if !open {
+        answer = Some(false);
+    }
+    if let (Some(accepted), Some(online)) = (answer, s.online.as_mut()) {
+        online.answer_offer(&mut s.career, 0, accepted);
     }
 }

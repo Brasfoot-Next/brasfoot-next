@@ -345,7 +345,7 @@ fn coach_card(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &Worl
             return;
         };
         winner_row(ui, files, world, &world.coach(first.coach).name, world.club(first.club).country, &world.club(first.club).name, &labels::season_titles(t, &first.titles), GOLD);
-        let me = world.game.human_coaches.first().copied();
+        let me = crate::view::my_coach(world);
         if let Some(i) = me.and_then(|me| state.coaches.iter().position(|c| c.coach == me)) {
             ui.add_space(6.0);
             line(ui, &t.text("season-summary-your-rank", None), &t.text("awards-ceremony-ordinal", Some(&args([("n", (i + 1).to_string())]))));

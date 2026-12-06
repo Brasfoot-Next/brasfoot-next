@@ -239,6 +239,7 @@ impl CareerScreen {
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
         crate::online::frame(self, &ui.ctx().clone(), t, files);
+        crate::view::set_me(self.career.me);
         self.open_awards_at_season_end(t);
         if self.online.is_none() {
             // f.ap(): the autosave when the days stop for the player's match; online the room

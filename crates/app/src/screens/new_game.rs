@@ -22,10 +22,9 @@ use crate::screens::menu;
 use crate::theme;
 use crate::screens::controls;
 
-/// The first seasons a career can start in. The original offers 2022 and 2023; the same
-/// choice four years later (`tournament_cycles`), so the national teams' tournaments fall in
-/// the years they are really played.
-const START_YEARS: [i32; 2] = [2026, 2027];
+/// The first seasons a career can start in: 2027 (matching the 2027 squads) and 2028.
+/// `tournament_cycles` aligns all national-team tournaments to their real-world years.
+const START_YEARS: [i32; 2] = [2027, 2028];
 
 /// What the screen is doing.
 enum Step {

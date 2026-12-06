@@ -46,23 +46,21 @@ pub enum ListedAnswer {
     NoMoney,
 }
 
-/// Answer for borrowing a player listed for loan (`listed_for_loan`).
+/// The answer of `l.a(F, ah)`, the loan of a player listed for loan, in the order it checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoanAnswer {
-    /// Player is not available for loan or is already on loan.
+    /// 5: not listed for loan (`F.fz()`).
     NotForLoan,
-    /// Loan completed (`F.q(ah)`).
-    Borrowed,
-    /// Player already belongs to the requesting club.
+    /// 2: the player is already at the borrowing club.
     OwnPlayer,
-    /// Borrowing club reached the squad cap (35).
+    /// 6: the borrowing club has 35 players or more.
     SquadLimit,
-    /// Borrowing club already has `BORROWED_MAX` players on loan.
+    /// 3: the borrowing club already has `BORROWED_MAX` players on loan.
     BorrowedLimit,
-    /// Owning club already has `LENT_MAX` players out on loan.
-    LentLimit,
-    /// Player is unwilling to join the borrowing club.
+    /// 4: `l.d(F, ah)`, the player does not want to come.
     Unwilling,
+    /// 1: lent for a year (`F.q(ah)`).
+    Borrowed,
 }
 
 /// The buying club's squad cap (`ah.kc().size() >= 35`).
@@ -72,14 +70,9 @@ pub const BORROWED_MAX: usize = 4;
 /// `bs.Ao`: maximum players of a club out on loan simultaneously.
 pub const LENT_MAX: usize = 10;
 
-/// Number of active loaned-in players currently playing at `club`.
+/// The loans whose player is now at `club` (the count in `l.a(F, ah)`, over `SR.bt()`).
 pub fn borrowed_count(world: &World, club: ClubId) -> usize {
     world.game.loans.iter().filter(|l| l.player.is_some_and(|p| world.player(p).club == Some(club))).count()
-}
-
-/// Number of active loaned-out players owned by `owner` and playing elsewhere.
-pub fn lent_count(world: &World, owner: ClubId) -> usize {
-    world.game.loans.iter().filter(|l| l.owner == Some(owner) && l.player.is_some_and(|p| world.player(p).club != Some(owner))).count()
 }
 
 /// `l.c(F, ah)` and `l.d(F, ah)`: 0 the player comes, 2 he comes for twice his salary (`cu`),
@@ -194,16 +187,14 @@ impl Sim<'_> {
         ListedAnswer::Bought
     }
 
-    /// Borrows a player listed for loan (`listed_for_loan`) for one year (`F.q(ah)`).
+    /// `l.a(F, ah)`: the loan of a player listed for loan, for a year (`F.q(ah)`). The owner's
+    /// own limit of players out on loan (`bs.Ao`) is not checked here, as in the original.
     pub fn borrow_listed(&mut self, p: PlayerId, borrower: ClubId) -> LoanAnswer {
         let player = self.world.player(p);
-        if !player.listed_for_loan || player.on_loan {
+        if !player.listed_for_loan {
             return LoanAnswer::NotForLoan;
         }
-        let Some(owner) = player.club else {
-            return LoanAnswer::NotForLoan;
-        };
-        if owner == borrower {
+        if player.club == Some(borrower) {
             return LoanAnswer::OwnPlayer;
         }
         if self.world.club(borrower).squad.len() >= SQUAD_CAP {
@@ -211,9 +202,6 @@ impl Sim<'_> {
         }
         if borrowed_count(self.world, borrower) >= BORROWED_MAX {
             return LoanAnswer::BorrowedLimit;
-        }
-        if lent_count(self.world, owner) >= LENT_MAX {
-            return LoanAnswer::LentLimit;
         }
         if willingness(self.world, p, borrower).0 == 1 {
             return LoanAnswer::Unwilling;
@@ -323,14 +311,14 @@ mod tests {
         assert!(!world.player(p).listed_for_sale);
         assert_eq!(world.club(buyer).cash, 5_000_000);
         assert_eq!(borrowed_count(&world, buyer), 1);
-        assert_eq!(lent_count(&world, seller), 1);
+        assert!(world.game.loans.iter().any(|l| l.player == Some(p) && l.owner == Some(seller)));
 
-        // Already on loan -> NotForLoan
+        // lend() clears the listing, so he is no longer for loan
         assert_eq!(Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.borrow_listed(p, buyer), LoanAnswer::NotForLoan);
     }
 
     #[test]
-    fn borrow_listed_checks_not_for_loan_own_player_and_loan_caps() {
+    fn borrow_listed_checks_in_the_order_of_l_a() {
         let (mut world, mut runtime, buyer, seller, p) = test_world();
         let mut hooks = NoSystems::default();
 
@@ -351,7 +339,7 @@ mod tests {
         }
         assert_eq!(Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.borrow_listed(p, buyer), LoanAnswer::BorrowedLimit);
 
-        // Lent cap (10) on another borrower
+        // The owner's lent cap (`bs.Ao`) is not part of l.a(F, ah)
         world.game.loans.clear();
         let other = ClubId(2);
         world.clubs.push(Club { id: 2, name: "Other FC".into(), country: 29, reputation: 4, ..Default::default() });
@@ -360,6 +348,6 @@ mod tests {
             world.players.push(Player { name: format!("Out {i}"), club: Some(other), on_loan: true, ..Default::default() });
             world.game.loans.push(Loan { until: 0, owner: Some(seller), flag_po: false, player: Some(pid) });
         }
-        assert_eq!(Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.borrow_listed(p, buyer), LoanAnswer::LentLimit);
+        assert_eq!(Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.borrow_listed(p, buyer), LoanAnswer::Borrowed);
     }
 }

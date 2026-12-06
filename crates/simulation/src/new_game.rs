@@ -87,7 +87,9 @@ impl NewGame {
 /// The original offers 2022 and 2023 (the field initialisers being 2022's). Every tournament
 /// recurs every 2 or 4 years on its real-world calendar (World Cup in 2022/2026/2030, Euro and
 /// Copa América in 2024/2028, Africa and Asian Cups in 2023/2027, Oceania Cup and Finalissima
-/// in 2025/2029, Gold Cup and Nations League M in odd years).
+/// in 2025/2029, Gold Cup and Nations League M in odd years). Only years with the shape of
+/// 2022 or 2023 (`year % 4` of 2 or 3) are offered: in the others the Euro or the Copa
+/// América falls in the first season, before its qualifiers ever run.
 pub fn tournament_cycles(game: &mut Game, year: i32) {
     let offset = |target: i32, period: i32| 1 + (target - year).rem_euclid(period);
     game.world_cup_season = offset(2022, 4);
@@ -714,19 +716,24 @@ mod format_tests {
                 game.nations_league_n_season,
             )
         };
+        // 2022 is the field initialisers of best.f
+        let d = Game::default();
+        let initial = (
+            d.world_cup_season,
+            d.euro_season,
+            d.copa_america_season,
+            d.africa_cup_season,
+            d.asian_cup_season,
+            d.oceania_cup_season,
+            d.finalissima_season,
+            d.gold_cup_season,
+            d.nations_league_m_season,
+            d.nations_league_n_season,
+        );
+        assert_eq!(cycles(2022), initial);
+        // 2023: the branch of f.rU()
+        assert_eq!(cycles(2023), (4, 2, 2, 1, 1, 3, 3, 1, 1, 1));
         assert_eq!(cycles(2026), cycles(2022));
         assert_eq!(cycles(2027), cycles(2023));
-        assert_eq!(cycles(2028), cycles(2024));
-        assert_eq!(cycles(2029), cycles(2025));
-        // 2022/2026: World Cup in season 1; 2027: in season 4 (2030); 2028: in season 3 (2030)
-        assert_eq!(cycles(2022).0, 1);
-        assert_eq!(cycles(2027).0, 4);
-        assert_eq!(cycles(2028).0, 3);
-        // Euro & Copa América in 2028 -> season 2 for 2027, season 1 for 2028
-        assert_eq!((cycles(2027).1, cycles(2027).2), (2, 2));
-        assert_eq!((cycles(2028).1, cycles(2028).2), (1, 1));
-        // Africa & Asian Cups in 2027 -> season 1 for 2027, season 4 for 2028 (2031)
-        assert_eq!((cycles(2027).3, cycles(2027).4), (1, 1));
-        assert_eq!((cycles(2028).3, cycles(2028).4), (4, 4));
     }
 }

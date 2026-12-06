@@ -114,8 +114,12 @@ pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Trans
         }
     });
     if let Some(p) = cancel {
+        // cancel_loan also fails without a loan record or an owner: only a full human squad
+        // at the origin gets the "no room" message
+        let world = &s.career.world;
+        let no_room = world.game.loans.iter().find(|l| l.player == Some(p)).and_then(|l| l.owner).is_some_and(|o| world.club(o).human && world.club(o).squad.len() >= 35);
         let mut sim = Sim { world: &mut s.career.world, runtime: &mut s.career.runtime, hooks: &mut s.career.systems, human: None };
-        if !sim.cancel_loan(p) {
+        if !sim.cancel_loan(p) && no_room {
             s.status = Some((t.text("loans-panel-no-room", None), theme::WARN));
         }
     }

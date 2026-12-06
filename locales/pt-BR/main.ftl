@@ -1202,14 +1202,14 @@ transfer-loan-salary = Salário: { $salary }
 transfer-loan-until = Duração: 1 ano (até { $date })
 transfer-loan-slots = Vagas de empréstimo: { $used }/{ $max }
 transfer-loan-button = Pegar emprestado
-transfer-loan-accept-title = Proposta de empréstimo
-transfer-loan-accept-body =
-    { $coach } pediu o empréstimo do seu jogador
-    Deseja aceitar?
+# The answers of l.a(F, ah) as a.iA.sz shows them
+transfer-loan-result-title = Empréstimo
 transfer-loan-result-done = Empréstimo realizado
-transfer-loan-result-not-for-loan = Jogador não disponível para empréstimo
-transfer-loan-result-borrowed-limit = Limite de 4 jogadores emprestados alcançado
-transfer-loan-result-lent-limit = O clube de origem atingiu o limite de empréstimos
+transfer-loan-result-own-player = Jogador do seu time
+transfer-loan-result-borrowed-limit = Seu time já pegou o limite de quatro emprestados
+transfer-loan-result-unwilling = Não deseja jogar no seu time
+transfer-loan-result-not-for-loan = Não está disponível para empréstimo
+transfer-loan-result-squad-limit = Limite de 30 jogadores alcançado
 
 # New contract (a.fy)
 contract-renewal-title = Novo contrato

@@ -1,11 +1,15 @@
-//! The offer for a player of another club (`a.cz`, "Proposta pelo jogador"), direct purchase of
-//! a listed player (`best.l.b`), and direct loan of a player listed for loan (`F.q(ah)`).
+//! The offer for a player of another club (`a.cz`, "Proposta pelo jogador"): the amount in
+//! thousands, written out as it is typed (`cz.oK()`), then `cz.oL()`: the mod's window check
+//! (`Janelas.bloqueioCompra`), the cash, another human's player (he is asked), a listed player
+//! at his price (`l.b`), or the negotiation (`l.a(F, ah, int)`, with the player's salary and
+//! the club's counter offer asked as the original asks them). Also the Teams buttons "Comprar"
+//! (`iA.oM`, `l.b(F, ah)`) and "Empréstimo" (`iA.sz`, `l.a(F, ah)`).
 
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::world::World;
 use brasfoot_simulation::Sim;
-use brasfoot_simulation::human::purchase::{self, BORROWED_MAX, LENT_MAX, ListedAnswer, LoanAnswer, OfferAnswer};
+use brasfoot_simulation::human::purchase::{self, BORROWED_MAX, ListedAnswer, LoanAnswer, OfferAnswer};
 use brasfoot_systems::windows::{self, NextWindow, PurchaseBlock};
 use eframe::egui;
 
@@ -35,8 +39,6 @@ enum Mode {
 enum Pending {
     /// "Proposta de compra": the other human sells on "Sim".
     SaleBetweenHumans(i32),
-    /// "Proposta de empréstimo": the other human lends on "Sim".
-    LoanBetweenHumans,
     /// The answer of `l.b`; the dialog closes after it when he was bought.
     Listed(bool),
     /// The answer of `borrow_listed`; the dialog closes after it when he was borrowed.
@@ -226,113 +228,59 @@ fn purchase_block_text(s: &CareerScreen, t: &Translator) -> Option<String> {
     Some(text)
 }
 
-fn listed_answer_key(answer: ListedAnswer) -> &'static str {
+/// The messages of `l.b(F, ah)`. The offer window (`cz.oM`) says "32" for the squad cap, the
+/// Teams "Comprar" (`iA.oM`) says "30".
+fn listed_answer_key(answer: ListedAnswer, from_teams: bool) -> &'static str {
     match answer {
         ListedAnswer::NotForSale => "transfer-offer-result-not-for-sale",
         ListedAnswer::Bought => "transfer-offer-result-done",
         ListedAnswer::OwnPlayer => "transfer-offer-result-own-player",
+        ListedAnswer::SquadLimit if from_teams => "transfer-offer-result-squad-limit-30",
         ListedAnswer::SquadLimit => "transfer-offer-result-squad-limit-32",
         ListedAnswer::Unwilling => "transfer-offer-result-unwilling",
         ListedAnswer::NoMoney => "transfer-offer-result-no-cash",
     }
 }
 
+/// The messages of `iA.sz` for `l.a(F, ah)`.
 fn loan_answer_key(answer: LoanAnswer) -> &'static str {
     match answer {
         LoanAnswer::NotForLoan => "transfer-loan-result-not-for-loan",
         LoanAnswer::Borrowed => "transfer-loan-result-done",
-        LoanAnswer::OwnPlayer => "transfer-offer-result-own-player",
-        LoanAnswer::SquadLimit => "transfer-offer-result-squad-limit-32",
+        LoanAnswer::OwnPlayer => "transfer-loan-result-own-player",
+        LoanAnswer::SquadLimit => "transfer-loan-result-squad-limit",
         LoanAnswer::BorrowedLimit => "transfer-loan-result-borrowed-limit",
-        LoanAnswer::LentLimit => "transfer-loan-result-lent-limit",
-        LoanAnswer::Unwilling => "transfer-offer-result-unwilling",
+        LoanAnswer::Unwilling => "transfer-loan-result-unwilling",
     }
 }
 
-/// Direct purchase of a player listed for sale (`best.l.b(F, ah)`).
+/// `iA.oM()`: the Teams "Comprar", `l.b(F, ah)` for any seller, a human one too (he is not
+/// asked: he listed the player at that price).
 fn buy_listed_now(s: &mut CareerScreen, st: &mut OfferState, buyer: ClubId, t: &Translator) {
     if let Some(text) = purchase_block_text(s, t) {
         st.feedback = Some(text);
-        return;
-    }
-    let world = &s.career.world;
-    let x = world.player(st.player);
-    let buy_title = t.text("transfer-offer-buy-title", None);
-    if !x.listed_for_sale {
-        st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(ListedAnswer::NotForSale), None), yes_no: false }, Pending::Listed(false)));
-        return;
-    }
-    let Some(seller) = x.club else {
-        st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(ListedAnswer::NotForSale), None), yes_no: false }, Pending::Listed(false)));
-        return;
-    };
-    if seller == buyer {
-        st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(ListedAnswer::OwnPlayer), None), yes_no: false }, Pending::Listed(false)));
-        return;
-    }
-    let price = x.price;
-    if world.club(buyer).cash < price as i64 {
-        st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(ListedAnswer::NoMoney), None), yes_no: false }, Pending::Listed(false)));
-        return;
-    }
-    if world.club(seller).human {
-        let coach = world.club(seller).coach.map(|c| world.coach(c).name.clone()).unwrap_or_default();
-        let text = t.text("transfer-offer-accept-body", Some(&args([("coach", coach)])));
-        st.question = Some((Question { title: t.text("transfer-offer-accept-title", None), text, yes_no: true }, Pending::SaleBetweenHumans(price)));
         return;
     }
     let answer = sim(s).buy_listed(st.player, buyer);
     if answer == ListedAnswer::Bought && s.teams_selected_player == Some(st.player) {
         s.teams_selected_player = None;
     }
-    st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(answer), None), yes_no: false }, Pending::Listed(answer == ListedAnswer::Bought)));
+    let title = t.text("transfer-offer-buy-title", None);
+    st.question = Some((Question { title, text: t.text(listed_answer_key(answer, st.mode == Mode::BuyListed), None), yes_no: false }, Pending::Listed(answer == ListedAnswer::Bought)));
 }
 
-/// Direct loan of a player listed for loan (`F.q(ah)`).
+/// `iA.sz()`: the Teams "Empréstimo", `l.a(F, ah)` for any owner, a human one too.
 fn borrow_listed_now(s: &mut CareerScreen, st: &mut OfferState, buyer: ClubId, t: &Translator) {
     if let Some(text) = purchase_block_text(s, t) {
         st.feedback = Some(text);
-        return;
-    }
-    let world = &s.career.world;
-    let x = world.player(st.player);
-    let loan_title = t.text("transfer-loan-title", None);
-    let Some(owner) = x.club else {
-        st.question = Some((Question { title: loan_title, text: t.text(loan_answer_key(LoanAnswer::NotForLoan), None), yes_no: false }, Pending::Loaned(false)));
-        return;
-    };
-    if !x.listed_for_loan || x.on_loan {
-        st.question = Some((Question { title: loan_title, text: t.text(loan_answer_key(LoanAnswer::NotForLoan), None), yes_no: false }, Pending::Loaned(false)));
-        return;
-    }
-    if owner == buyer {
-        st.question = Some((Question { title: loan_title, text: t.text(loan_answer_key(LoanAnswer::OwnPlayer), None), yes_no: false }, Pending::Loaned(false)));
-        return;
-    }
-    if world.club(owner).human {
-        let early = if world.club(buyer).squad.len() >= 35 {
-            Some(LoanAnswer::SquadLimit)
-        } else if purchase::borrowed_count(world, buyer) >= BORROWED_MAX {
-            Some(LoanAnswer::BorrowedLimit)
-        } else if purchase::lent_count(world, owner) >= LENT_MAX {
-            Some(LoanAnswer::LentLimit)
-        } else {
-            None
-        };
-        if let Some(reason) = early {
-            st.question = Some((Question { title: loan_title, text: t.text(loan_answer_key(reason), None), yes_no: false }, Pending::Loaned(false)));
-            return;
-        }
-        let coach = world.club(owner).coach.map(|c| world.coach(c).name.clone()).unwrap_or_default();
-        let text = t.text("transfer-loan-accept-body", Some(&args([("coach", coach)])));
-        st.question = Some((Question { title: t.text("transfer-loan-accept-title", None), text, yes_no: true }, Pending::LoanBetweenHumans));
         return;
     }
     let answer = sim(s).borrow_listed(st.player, buyer);
     if answer == LoanAnswer::Borrowed && s.teams_selected_player == Some(st.player) {
         s.teams_selected_player = None;
     }
-    st.question = Some((Question { title: loan_title, text: t.text(loan_answer_key(answer), None), yes_no: false }, Pending::Loaned(answer == LoanAnswer::Borrowed)));
+    let title = t.text("transfer-loan-result-title", None);
+    st.question = Some((Question { title, text: t.text(loan_answer_key(answer), None), yes_no: false }, Pending::Loaned(answer == LoanAnswer::Borrowed)));
 }
 
 /// `cz.oL()`
@@ -365,7 +313,7 @@ fn send_offer(s: &mut CareerScreen, st: &mut OfferState, buyer: ClubId, t: &Tran
         if answer == ListedAnswer::Bought && s.teams_selected_player == Some(st.player) {
             s.teams_selected_player = None;
         }
-        st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(answer), None), yes_no: false }, Pending::Listed(answer == ListedAnswer::Bought)));
+        st.question = Some((Question { title: buy_title, text: t.text(listed_answer_key(answer, false), None), yes_no: false }, Pending::Listed(answer == ListedAnswer::Bought)));
         return;
     }
     let answer = purchase::offer(&s.career.world, st.player, buyer, amount);
@@ -418,7 +366,6 @@ fn answered(s: &mut CareerScreen, p: PlayerId, buyer: ClubId, youth: bool, pendi
     }
     match pending {
         Pending::SaleBetweenHumans(fee) if yes => sim(s).complete_sale_between_humans(p, buyer, fee),
-        Pending::LoanBetweenHumans if yes => sim(s).lend(p, buyer),
         Pending::Listed(bought) => return bought,
         Pending::Loaned(borrowed) => return borrowed,
         // the message box closes either way, then the player signs

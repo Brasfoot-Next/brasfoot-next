@@ -526,7 +526,7 @@ fn right_column(
                 }
             }
         } else {
-            let loan_enabled = selected_player.map(|p| p.listed_for_loan && !p.on_loan).unwrap_or(false);
+            let loan_enabled = selected_player.map(|p| p.listed_for_loan).unwrap_or(false);
             let buy_enabled = selected_player.map(|p| p.listed_for_sale).unwrap_or(false);
             let offer_enabled = selected_player_id.is_some();
 

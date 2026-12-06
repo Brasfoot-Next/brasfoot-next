@@ -2,3 +2,6 @@
 //! another one (`docs/online.md`).
 
 pub mod sync;
+pub mod protocol;
+pub mod session;
+pub mod wire;

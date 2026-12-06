@@ -579,10 +579,11 @@ pub fn apply(world: &mut World, changes: &Changes) -> Result<(), Conflict> {
 /// its diff from the snapshot before `changes`): the host's win where both touched the same
 /// thing, and the player's other edits stay. Items the player added to a list go after the
 /// ones the host added.
-pub fn rebase(world: &mut World, changes: &Changes, pending: &Changes) -> Result<(), Conflict> {
-    let extends: Vec<&PartChange> = pending.parts.iter().filter(|c| matches!(c.edit, Edit::Extend { .. })).collect();
-    // the lists the player extended go back to their base length, so that the host's items
-    // come first
+pub fn rebase(world: &mut World, changes: &Changes, pending: &Changes, in_flight: Option<&Changes>) -> Result<(), Conflict> {
+    let touches = |c: &PartChange| changes.parts.iter().any(|h| h.part == c.part && (h.path.starts_with(&c.path) || c.path.starts_with(&h.path)));
+    let extends: Vec<&PartChange> = pending.parts.iter().filter(|c| matches!(c.edit, Edit::Extend { .. }) && touches(c)).collect();
+    // the lists both extended go back to their base length, so that the host's items come
+    // first
     let mut roots: BTreeMap<Part, Value> = BTreeMap::new();
     for c in &extends {
         let Edit::Extend { base_len, .. } = c.edit else { continue };
@@ -595,12 +596,21 @@ pub fn rebase(world: &mut World, changes: &Changes, pending: &Changes) -> Result
         set_part(world, *part, value)?;
     }
     apply(world, changes)?;
-    // and the player's items again, at the new end of each list (dropped where the host
-    // replaced the list's parent)
+    // and the player's items again, at the new end of each list. The ones of the change set
+    // the host has not answered yet are left out: they come back with his answer.
+    let sent = |c: &PartChange, item: &Value| {
+        in_flight.is_some_and(|f| f.parts.iter().any(|x| x.part == c.part && x.path == c.path && matches!(&x.edit, Edit::Extend { items, .. } if items.iter().any(|i| same(i, item)))))
+    };
     let mut roots: BTreeMap<Part, Value> = BTreeMap::new();
     for c in &extends {
+        let Edit::Extend { items, .. } = &c.edit else { continue };
+        let items: Vec<Value> = items.iter().filter(|i| !sent(c, i)).cloned().collect();
+        if items.is_empty() {
+            continue;
+        }
         let root = roots.entry(c.part).or_insert_with(|| part_value(world, c.part));
-        let _ = apply_edit(root, &c.path, &c.edit);
+        // dropped where the host replaced the list's parent
+        let _ = apply_edit(root, &c.path, &Edit::Extend { base_len: 0, items });
     }
     for (part, value) in &roots {
         set_part(world, *part, value)?;
@@ -734,7 +744,7 @@ mod tests {
         mine.clubs[1].cash = 9;
         mine.game.transfers.push(transfer(2));
         let pending = snapshot.diff(&mine, None);
-        rebase(&mut mine, &from_host, &pending).unwrap();
+        rebase(&mut mine, &from_host, &pending, None).unwrap();
         assert_eq!(mine.clubs[0].cash, 7);
         assert_eq!(mine.clubs[1].cash, 9);
         assert_eq!(mine.game.transfers.iter().map(|t| t.day).collect::<Vec<_>>(), [1, 2]);

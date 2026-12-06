@@ -1,0 +1,515 @@
+//! The two sides of a room without the network: the host, whose world is the truth, and a
+//! player, whose world follows it. The app feeds them the messages and sends what they return.
+
+use std::collections::BTreeMap;
+
+use brasfoot_model::ids::CoachId;
+use brasfoot_model::world::World;
+
+use crate::protocol::{MAX_COACHES, Member, PROTOCOL, PeerId, Phase, PlayerKey, Refusal, Role, RoomState, RoundMove, ToHost, ToPeer};
+use crate::sync::{self, Changes, Conflict, Snapshot};
+
+/// Who gets a message of the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    All,
+    Peer(PeerId),
+}
+
+pub type Out = (Target, ToPeer);
+
+/// What the host's app has to do for a player: the session cannot, it has no game.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HostEvent {
+    /// A player takes a club (`Career::add_human_coach`), then [`Host::assign`].
+    TakeClub { key: PlayerKey, club: brasfoot_model::ids::ClubId, coach_name: String, nationality: i32 },
+    /// A player's move in the live round.
+    Round { key: PlayerKey, action: RoundMove },
+    /// A chat line, to show on the host's screen too.
+    Chat { from: String, text: String },
+}
+
+pub struct Host {
+    pub room: RoomState,
+    pub key: PlayerKey,
+    pub career_id: String,
+    /// The state every player has (or will have once the messages in flight arrive).
+    snapshot: Snapshot,
+    pub version: u64,
+    /// The players connected, by the relay's number.
+    peers: BTreeMap<PeerId, PlayerKey>,
+    pub banned: Vec<PlayerKey>,
+    app_version: String,
+}
+
+impl Host {
+    pub fn new(world: &World, career_id: String, room_name: String, key: PlayerKey, name: String, coach: Option<CoachId>, app_version: String) -> Self {
+        let me = Member { key: key.clone(), name, role: Role::Host, coach, online: true, ready: false };
+        Host {
+            room: RoomState { name: room_name, members: vec![me], phase: Phase::Planning },
+            key,
+            career_id,
+            snapshot: Snapshot::of(world),
+            version: 0,
+            peers: BTreeMap::new(),
+            banned: Vec::new(),
+            app_version,
+        }
+    }
+
+    pub fn peer_key(&self, peer: PeerId) -> Option<&PlayerKey> {
+        self.peers.get(&peer)
+    }
+
+    pub fn peer_of(&self, key: &str) -> Option<PeerId> {
+        self.peers.iter().find(|(_, k)| k.as_str() == key).map(|(&p, _)| p)
+    }
+
+    /// The host's own changes since the last ones sent, to everyone.
+    pub fn flush(&mut self, world: &World) -> Option<Out> {
+        let changes = self.snapshot.diff(world, None);
+        if changes.is_empty() {
+            return None;
+        }
+        self.snapshot.commit(&changes).expect("the host's own changes fit its snapshot");
+        self.version += 1;
+        Some((Target::All, ToPeer::Changes { version: self.version, changes }))
+    }
+
+    /// The state everyone should have; a player whose world hashes otherwise gets the career
+    /// again.
+    pub fn digest(&self) -> u64 {
+        self.snapshot.digest()
+    }
+
+    fn room_out(&self) -> Out {
+        (Target::All, ToPeer::Room(self.room.clone()))
+    }
+
+    /// A message of a peer. `save` makes the career's save file, for a player who needs it.
+    pub fn receive(&mut self, world: &mut World, peer: PeerId, message: ToHost, save: impl FnOnce(&World) -> (Vec<u8>, String)) -> (Vec<Out>, Option<HostEvent>) {
+        let mut out = Vec::new();
+        if let ToHost::Hello { key, name, protocol, app_version, copy } = message {
+            if protocol != PROTOCOL || app_version != self.app_version {
+                return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Version))], None);
+            }
+            if self.banned.contains(&key) {
+                return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Banned))], None);
+            }
+            let name: String = name.chars().filter(|c| !c.is_control()).take(24).collect();
+            match self.room.member_mut(&key) {
+                Some(m) => {
+                    m.online = true;
+                    m.name = name;
+                }
+                None => {
+                    if self.room.members.len() >= MAX_COACHES * 2 {
+                        return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Full))], None);
+                    }
+                    self.room.members.push(Member { key: key.clone(), name, role: Role::Player, coach: None, online: true, ready: false });
+                }
+            }
+            self.peers.insert(peer, key);
+            out.extend(self.flush(world));
+            if copy.as_ref().is_some_and(|(id, digest)| *id == self.career_id && *digest == self.snapshot.digest()) {
+                out.push((Target::Peer(peer), ToPeer::Same { version: self.version, room: self.room.clone() }));
+            } else {
+                let (bytes, config) = save(world);
+                out.push((Target::Peer(peer), ToPeer::World { career_id: self.career_id.clone(), version: self.version, save: bytes, config, room: self.room.clone() }));
+            }
+            out.push(self.room_out());
+            return (out, None);
+        }
+        let Some(key) = self.peers.get(&peer).cloned() else {
+            // a message before the hello: nobody we know
+            return (out, None);
+        };
+        match message {
+            ToHost::Hello { .. } => unreachable!("handled above"),
+            ToHost::Changes { seq, changes } => {
+                out.extend(self.flush(world));
+                match self.take_changes(world, &changes) {
+                    Ok(()) => {
+                        out.extend(self.flush(world));
+                        out.push((Target::Peer(peer), ToPeer::Accepted { seq }));
+                    }
+                    Err(_) => {
+                        let restore = self.snapshot.restore(world, &changes);
+                        out.push((Target::Peer(peer), ToPeer::Conflict { seq, restore }));
+                    }
+                }
+                (out, None)
+            }
+            ToHost::TakeClub { club, coach_name, nationality } => {
+                let free = world.clubs.get(club.index()).is_some_and(|c| !c.human);
+                let has_club = self.room.member(&key).is_some_and(|m| m.coach.is_some());
+                let coaches = self.room.members.iter().filter(|m| m.coach.is_some()).count();
+                if !free || has_club || coaches >= MAX_COACHES || self.room.phase != Phase::Planning {
+                    return (out, None);
+                }
+                (out, Some(HostEvent::TakeClub { key, club, coach_name, nationality }))
+            }
+            ToHost::Ready(ready) => {
+                if let Some(m) = self.room.member_mut(&key) {
+                    m.ready = ready;
+                }
+                out.push(self.room_out());
+                (out, None)
+            }
+            ToHost::Chat(text) => {
+                let text: String = text.chars().filter(|c| !c.is_control()).take(300).collect();
+                let from = self.room.member(&key).map(|m| m.name.clone()).unwrap_or_default();
+                if text.trim().is_empty() {
+                    return (out, None);
+                }
+                out.push((Target::All, ToPeer::Chat { from: from.clone(), text: text.clone() }));
+                (out, Some(HostEvent::Chat { from, text }))
+            }
+            ToHost::Round(action) => (out, Some(HostEvent::Round { key, action })),
+        }
+    }
+
+    /// A player's change set, if it still fits; the world gets it.
+    fn take_changes(&mut self, world: &mut World, changes: &Changes) -> Result<(), Conflict> {
+        if self.room.phase == Phase::Round {
+            return Err(Conflict::Malformed("live round".into()));
+        }
+        self.snapshot.check(changes)?;
+        let before = world.clone();
+        if let Err(e) = sync::apply(world, changes) {
+            *world = before;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// The player took his club: his coach.
+    pub fn assign(&mut self, world: &World, key: &str, coach: CoachId) -> Vec<Out> {
+        if let Some(m) = self.room.member_mut(key) {
+            m.coach = Some(coach);
+        }
+        let mut out: Vec<Out> = self.flush(world).into_iter().collect();
+        out.push(self.room_out());
+        out
+    }
+
+    /// A peer's connection closed.
+    pub fn left(&mut self, peer: PeerId) -> Vec<Out> {
+        let Some(key) = self.peers.remove(&peer) else { return Vec::new() };
+        // the same player may be connected again already
+        if !self.peers.values().any(|k| *k == key)
+            && let Some(m) = self.room.member_mut(&key)
+        {
+            m.online = false;
+            m.ready = false;
+        }
+        vec![self.room_out()]
+    }
+
+    pub fn set_ready(&mut self, ready: bool) -> Vec<Out> {
+        let key = self.key.clone();
+        if let Some(m) = self.room.member_mut(&key) {
+            m.ready = ready;
+        }
+        vec![self.room_out()]
+    }
+
+    /// The room moves on: a new phase, and after the days everyone has to be ready again.
+    pub fn set_phase(&mut self, phase: Phase) -> Vec<Out> {
+        if phase == Phase::Planning {
+            for m in &mut self.room.members {
+                m.ready = false;
+            }
+        }
+        self.room.phase = phase;
+        vec![self.room_out()]
+    }
+
+    pub fn set_role(&mut self, key: &str, role: Role) -> Vec<Out> {
+        if key != self.key
+            && let Some(m) = self.room.member_mut(key)
+        {
+            m.role = role;
+        }
+        vec![self.room_out()]
+    }
+
+    /// Takes a player out of the room; with `ban`, he cannot come back while the room is open.
+    /// His club goes on with the AI picking the line-ups, as for a player away.
+    pub fn kick(&mut self, key: &str, ban: bool) -> Vec<Out> {
+        if key == self.key {
+            return Vec::new();
+        }
+        if ban && !self.banned.iter().any(|k| k == key) {
+            self.banned.push(key.to_owned());
+        }
+        self.peers.retain(|_, k| k != key);
+        if let Some(m) = self.room.member_mut(key) {
+            m.online = false;
+            m.ready = false;
+        }
+        vec![self.room_out()]
+    }
+
+    pub fn chat(&self, text: &str) -> Vec<Out> {
+        let from = self.room.member(&self.key).map(|m| m.name.clone()).unwrap_or_default();
+        vec![(Target::All, ToPeer::Chat { from, text: text.chars().take(300).collect() })]
+    }
+
+    /// Makes the snapshot again from the world (after the career was opened again).
+    pub fn reset(&mut self, world: &World) {
+        self.snapshot = Snapshot::of(world);
+    }
+}
+
+/// What the player's app has to do after a host's message.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PeerEvent {
+    /// The career, to open from the save file's bytes, then [`Player::start`].
+    World { save: Vec<u8>, config: String },
+    /// The copy he has is the room's: open it, then [`Player::start`].
+    Same,
+    /// His change set clashed with another player's and was undone.
+    Conflict,
+    Refused(Refusal),
+    Chat { from: String, text: String },
+    Round(crate::protocol::RoundFrame),
+    /// The world went out of step (a message lost on a reconnection): ask for it again.
+    Lost,
+}
+
+pub struct Player {
+    pub key: PlayerKey,
+    pub name: String,
+    pub room: Option<RoomState>,
+    pub career_id: Option<String>,
+    snapshot: Option<Snapshot>,
+    pub version: u64,
+    next_seq: u32,
+    in_flight: Option<(u32, Changes)>,
+}
+
+impl Player {
+    pub fn new(key: PlayerKey, name: String) -> Self {
+        Player { key, name, room: None, career_id: None, snapshot: None, version: 0, next_seq: 1, in_flight: None }
+    }
+
+    /// The first message; `copy` is the career he has and its digest.
+    pub fn hello(&self, app_version: &str, copy: Option<(String, u64)>) -> ToHost {
+        ToHost::Hello { key: self.key.clone(), name: self.name.clone(), protocol: PROTOCOL, app_version: app_version.to_owned(), copy }
+    }
+
+    /// The career is open: from here the player's world follows the host's.
+    pub fn start(&mut self, world: &World) {
+        self.snapshot = Some(Snapshot::of(world));
+        self.in_flight = None;
+    }
+
+    pub fn started(&self) -> bool {
+        self.snapshot.is_some()
+    }
+
+    pub fn digest(&self) -> Option<u64> {
+        self.snapshot.as_ref().map(Snapshot::digest)
+    }
+
+    pub fn me(&self) -> Option<&Member> {
+        self.room.as_ref()?.member(&self.key)
+    }
+
+    pub fn receive(&mut self, world: Option<&mut World>, message: ToPeer) -> Option<PeerEvent> {
+        match message {
+            ToPeer::Refused(r) => Some(PeerEvent::Refused(r)),
+            ToPeer::World { career_id, version, save, config, room } => {
+                self.career_id = Some(career_id);
+                self.version = version;
+                self.room = Some(room);
+                self.snapshot = None;
+                Some(PeerEvent::World { save, config })
+            }
+            ToPeer::Same { version, room } => {
+                self.version = version;
+                self.room = Some(room);
+                Some(PeerEvent::Same)
+            }
+            ToPeer::Changes { version, changes } => {
+                let (Some(world), Some(snapshot)) = (world, self.snapshot.as_mut()) else { return None };
+                if version != self.version + 1 {
+                    return Some(PeerEvent::Lost);
+                }
+                let pending = snapshot.diff(world, None);
+                if sync::rebase(world, &changes, &pending, self.in_flight.as_ref().map(|(_, c)| c)).is_err() || snapshot.commit(&changes).is_err() {
+                    return Some(PeerEvent::Lost);
+                }
+                self.version = version;
+                None
+            }
+            ToPeer::Accepted { seq } => {
+                if self.in_flight.as_ref().is_some_and(|(s, _)| *s == seq) {
+                    self.in_flight = None;
+                }
+                None
+            }
+            ToPeer::Conflict { seq, restore } => {
+                if self.in_flight.as_ref().is_some_and(|(s, _)| *s == seq) {
+                    self.in_flight = None;
+                }
+                let world = world?;
+                if sync::apply(world, &restore).is_err() {
+                    return Some(PeerEvent::Lost);
+                }
+                Some(PeerEvent::Conflict)
+            }
+            ToPeer::Room(room) => {
+                self.room = Some(room);
+                None
+            }
+            ToPeer::Chat { from, text } => Some(PeerEvent::Chat { from, text }),
+            ToPeer::Round(frame) => Some(PeerEvent::Round(frame)),
+        }
+    }
+
+    /// What the player changed and has not sent, when nothing is waiting for the host's answer.
+    pub fn outgoing(&mut self, world: &World) -> Option<ToHost> {
+        if self.in_flight.is_some() {
+            return None;
+        }
+        let snapshot = self.snapshot.as_ref()?;
+        let changes = snapshot.diff(world, None);
+        if changes.is_empty() {
+            return None;
+        }
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.in_flight = Some((seq, changes.clone()));
+        Some(ToHost::Changes { seq, changes })
+    }
+
+    /// Whether a change set is waiting for the host's answer.
+    pub fn waiting(&self) -> bool {
+        self.in_flight.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brasfoot_model::saved::{Club, Transfer};
+
+    fn world() -> World {
+        let mut w = World::default();
+        for name in ["Vila Serena", "Porto Alto", "Rio Claro do Sul"] {
+            w.clubs.push(Club { name: name.into(), cash: 1_000, ..Default::default() });
+        }
+        w
+    }
+
+    /// Delivers the host's messages to the players (peer 1 is `a`, 2 is `b`).
+    fn deliver(out: Vec<Out>, players: &mut [(&mut Player, &mut World, PeerId)]) -> Vec<PeerEvent> {
+        let mut events = Vec::new();
+        for (target, message) in out {
+            for (player, world, peer) in players.iter_mut() {
+                if target == Target::All || target == Target::Peer(*peer) {
+                    events.extend(player.receive(Some(world), message.clone()));
+                }
+            }
+        }
+        events
+    }
+
+    fn join(host: &mut Host, host_world: &mut World, player: &mut Player, peer: PeerId) -> World {
+        let (out, _) = host.receive(host_world, peer, player.hello("1.0", None), |w| (crate::sync::encode(w), String::new()));
+        let save = out.iter().find_map(|(_, m)| if let ToPeer::World { save, .. } = m { Some(save.clone()) } else { None }).expect("the career");
+        let mut world: World = crate::sync::decode(&save).unwrap();
+        for (_, m) in out {
+            player.receive(Some(&mut world), m);
+        }
+        player.start(&world);
+        world
+    }
+
+    #[test]
+    fn two_players_and_the_host_end_with_the_same_world() {
+        let mut hw = world();
+        let mut host = Host::new(&hw, "c1".into(), "Sala".into(), "h".into(), "Anfitrião".into(), None, "1.0".into());
+        let mut a = Player::new("a".into(), "Ana".into());
+        let mut b = Player::new("b".into(), "Bia".into());
+        let mut aw = join(&mut host, &mut hw, &mut a, 1);
+        let mut bw = join(&mut host, &mut hw, &mut b, 2);
+        assert_eq!(host.room.members.len(), 3);
+
+        // each changes his club, the host plays a day, and both send at once
+        aw.clubs[0].cash = 10;
+        aw.game.transfers.push(Transfer { day: 1, ..Default::default() });
+        bw.clubs[1].cash = 20;
+        bw.game.transfers.push(Transfer { day: 2, ..Default::default() });
+        hw.clubs[2].cash = 30;
+        let from_a = a.outgoing(&aw).unwrap();
+        let from_b = b.outgoing(&bw).unwrap();
+        let (out, _) = host.receive(&mut hw, 1, from_a, |_| unreachable!());
+        deliver(out, &mut [(&mut a, &mut aw, 1), (&mut b, &mut bw, 2)]);
+        let (out, _) = host.receive(&mut hw, 2, from_b, |_| unreachable!());
+        deliver(out, &mut [(&mut a, &mut aw, 1), (&mut b, &mut bw, 2)]);
+
+        assert!(!a.waiting() && !b.waiting());
+        assert_eq!(aw, hw);
+        assert_eq!(bw, hw);
+        assert_eq!(hw.game.transfers.iter().map(|t| t.day).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(a.digest(), Some(host.digest()));
+    }
+
+    #[test]
+    fn the_second_of_two_changes_to_the_same_club_is_undone() {
+        let mut hw = world();
+        let mut host = Host::new(&hw, "c1".into(), "Sala".into(), "h".into(), "Anfitrião".into(), None, "1.0".into());
+        let mut a = Player::new("a".into(), "Ana".into());
+        let mut b = Player::new("b".into(), "Bia".into());
+        let mut aw = join(&mut host, &mut hw, &mut a, 1);
+        let mut bw = join(&mut host, &mut hw, &mut b, 2);
+        aw.clubs[2].cash = 10;
+        bw.clubs[2].cash = 20;
+        let from_a = a.outgoing(&aw).unwrap();
+        let from_b = b.outgoing(&bw).unwrap();
+        let (out, _) = host.receive(&mut hw, 1, from_a, |_| unreachable!());
+        deliver(out, &mut [(&mut a, &mut aw, 1), (&mut b, &mut bw, 2)]);
+        let (out, _) = host.receive(&mut hw, 2, from_b, |_| unreachable!());
+        let events = deliver(out, &mut [(&mut a, &mut aw, 1), (&mut b, &mut bw, 2)]);
+        assert_eq!(events, [PeerEvent::Conflict]);
+        assert_eq!(hw.clubs[2].cash, 10);
+        assert_eq!(bw, hw);
+        assert_eq!(aw, hw);
+        assert!(b.outgoing(&bw).is_none());
+    }
+
+    #[test]
+    fn a_player_with_the_same_copy_does_not_download_it_again() {
+        let mut hw = world();
+        let mut host = Host::new(&hw, "c1".into(), "Sala".into(), "h".into(), "Anfitrião".into(), None, "1.0".into());
+        let a = Player::new("a".into(), "Ana".into());
+        let digest = Snapshot::of(&hw).digest();
+        let (out, _) = host.receive(&mut hw, 1, a.hello("1.0", Some(("c1".into(), digest))), |_| unreachable!());
+        assert!(out.iter().any(|(_, m)| matches!(m, ToPeer::Same { .. })));
+    }
+
+    #[test]
+    fn another_version_of_the_game_is_refused() {
+        let mut hw = world();
+        let mut host = Host::new(&hw, "c1".into(), "Sala".into(), "h".into(), "Anfitrião".into(), None, "1.0".into());
+        let a = Player::new("a".into(), "Ana".into());
+        let (out, _) = host.receive(&mut hw, 1, a.hello("0.9", None), |_| unreachable!());
+        assert_eq!(out, [(Target::Peer(1), ToPeer::Refused(Refusal::Version))]);
+    }
+
+    #[test]
+    fn the_room_waits_only_for_the_coaches_online() {
+        let mut hw = world();
+        let mut host = Host::new(&hw, "c1".into(), "Sala".into(), "h".into(), "Anfitrião".into(), Some(CoachId(0)), "1.0".into());
+        let mut a = Player::new("a".into(), "Ana".into());
+        let _aw = join(&mut host, &mut hw, &mut a, 1);
+        host.assign(&hw, "a", CoachId(1));
+        host.set_ready(true);
+        assert!(!host.room.all_ready());
+        host.left(1);
+        assert!(host.room.all_ready());
+    }
+}

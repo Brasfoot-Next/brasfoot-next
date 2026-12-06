@@ -51,6 +51,10 @@ pub struct Hold {
     pub half_time: bool,
     /// When it stops holding (the app's clock, seconds).
     pub until: f64,
+    /// The minute it opened at and whether the player changed anything: out of time without
+    /// a change, the AI makes the club's (`stand_in`).
+    pub at: (i32, i32),
+    pub moved: bool,
 }
 
 pub struct Online {
@@ -875,10 +879,15 @@ pub fn after_tick(s: &mut CareerScreen, live: &LiveRound, asked: Option<(MatchId
         if !clubs.iter().any(|c| Some(*c) == host_club) {
             mine = None;
         }
+        let at = (live.half(), live.minute());
         if online.hold.is_none()
             && let Some(key) = owner_online(&s.career, &online, &clubs)
         {
-            online.hold = Some(Hold { key, game_match: m, half_time, until: now + PAUSE_SECONDS });
+            online.hold = Some(Hold { key, game_match: m, half_time, until: now + PAUSE_SECONDS, at, moved: false });
+        }
+        if !half_time {
+            // the clubs of players away: the AI makes the change their coach is not there for
+            stand_in(s, &online, m, at, None);
         }
     }
     send_round_frame(&s.career, &mut online, live);
@@ -909,8 +918,29 @@ pub fn round_is_remote(s: &CareerScreen) -> bool {
 
 fn round_hold(s: &mut CareerScreen, online: &mut Online, now: f64) {
     if online.hold.as_ref().is_some_and(|h| now > h.until) {
-        online.hold = None;
+        let hold = online.hold.take().expect("checked above");
+        if !hold.half_time && !hold.moved {
+            stand_in(s, online, hold.game_match, hold.at, Some(&hold.key));
+        }
         resend_round(s, online);
+    }
+}
+
+/// The AI's change after a red card or an injury, for the human clubs of `m` that are not the
+/// host's and whose coach is away (`late`: or let the window run out).
+fn stand_in(s: &mut CareerScreen, online: &Online, m: MatchId, (half, minute): (i32, i32), late: Option<&str>) {
+    let mine = s.career.human_club();
+    let g = s.career.world.game_match(m);
+    let sides = [g.home, g.away];
+    for (side, club) in sides.into_iter().enumerate() {
+        let Some(club) = club else { continue };
+        if Some(club) == mine || !s.career.world.club(club).human {
+            continue;
+        }
+        let owner = owner_online(&s.career, online, &[club]);
+        if owner.is_none() || owner.as_deref() == late {
+            s.career.stand_in_change(m, side, half, minute);
+        }
     }
 }
 
@@ -931,6 +961,9 @@ fn round_move(s: &mut CareerScreen, online: &mut Online, key: &str, action: Roun
             let half_time = online.hold.as_ref().is_some_and(|h| h.half_time);
             let mut grid = brasfoot_simulation::human::substitutions::match_grid(&s.career.world, game_match, side);
             s.career.move_in_match(&mut grid, from, to, half, minute, half_time);
+            if let Some(h) = online.hold.as_mut() {
+                h.moved = true;
+            }
             resend_round(s, online);
         }
         RoundMove::Done => {
@@ -954,7 +987,7 @@ fn round_move(s: &mut CareerScreen, online: &mut Online, key: &str, action: Roun
                 return;
             }
             *count += 1;
-            online.hold = Some(Hold { key: key.to_owned(), game_match: m, half_time: false, until: now + PAUSE_SECONDS });
+            online.hold = Some(Hold { key: key.to_owned(), game_match: m, half_time: false, until: now + PAUSE_SECONDS, at: (half, minute), moved: true });
             resend_round(s, online);
         }
     }

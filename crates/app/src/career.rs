@@ -575,6 +575,11 @@ impl Career {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.answer_fine(club, coach, index, fine)
     }
 
+    /// Online: the AI makes the change of an away player's club after a red card or injury.
+    pub fn stand_in_change(&mut self, m: MatchId, side: usize, half: i32, minute: i32) {
+        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.stand_in_change(m, side, half, minute);
+    }
+
     /// `cD.H(int, int)`: a move of the human in the substitutions window.
     pub fn move_in_match(&mut self, grid: &mut MatchGrid, from: usize, to: usize, half: i32, minute: i32, half_time: bool) -> bool {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.move_in_match(grid, from, to, half, minute, half_time)

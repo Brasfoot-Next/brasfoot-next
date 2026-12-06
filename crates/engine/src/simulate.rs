@@ -117,6 +117,28 @@ impl Play<'_> {
         true
     }
 
+    /// Not in the original: the change the AI makes for its own clubs (`replace`) when a player
+    /// is sent off or hurt, made for a human club whose coach is not there to make it (an
+    /// online player away or out of time). It looks at this minute's last red card or injury
+    /// of the side.
+    pub fn stand_in_change(&mut self, side: usize, half: i32, minute: i32) {
+        if self.m().substitutions_left[side] <= 0 {
+            return;
+        }
+        let club = if side == 0 { home(self.world, self.game_match) } else { away(self.world, self.game_match) };
+        let last = self.m().events.iter().rev().find(|e| e.half == half && e.minute == minute && e.club == Some(club) && matches!(e.kind, event_kind::RED | event_kind::SECOND_YELLOW | event_kind::INJURY));
+        let Some((kind, Some(player))) = last.map(|e| (e.kind, e.player)) else { return };
+        if kind == event_kind::INJURY {
+            if !self.on_pitch_mut(side).contains(&player) {
+                return;
+            }
+            self.on_pitch_mut(side).retain_first(Some(player));
+            self.replace(side, false, player, half, minute, true);
+        } else if self.world.player(player).slot <= 13 {
+            self.replace(side, true, player, half, minute, false);
+        }
+    }
+
     /// `I.m(2, 0)`: the AI side's changes at half time of a match the round screen plays.
     pub fn half_time_changes(&mut self) {
         self.ai_changes(2, 0);
@@ -660,5 +682,48 @@ pub fn prepare_squads(world: &mut World, runtime: &mut Runtime, game_match: Matc
                 stats.serve_suspension();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
+    use brasfoot_model::rng::RandomSource;
+    use brasfoot_model::runtime::Runtime;
+    use brasfoot_model::saved::{Club, Match, MatchEvent, Player};
+    use brasfoot_model::world::World;
+
+    use super::*;
+    use crate::hooks::NoSystems;
+
+    #[test]
+    fn an_away_coach_s_keeper_sent_off_makes_way_for_the_bench_keeper() {
+        let mut world = World::default();
+        world.clubs.push(Club { name: "Vila Serena".into(), human: true, ..Default::default() });
+        world.clubs.push(Club { name: "Porto Alto".into(), ..Default::default() });
+        let player = |name: &str, position: i32, slot: i32| Player { name: name.into(), club: Some(ClubId(0)), position, slot, ..Default::default() };
+        world.players.push(player("Goleiro Titular", 0, 1));
+        world.players.push(player("Zagueiro", 1, 2));
+        world.players.push(player("Atacante", 4, 20));
+        world.players.push(player("Goleiro Reserva", 0, 12));
+        let (keeper, forward, reserve) = (PlayerId(0), PlayerId(2), PlayerId(3));
+        world.matches.push(Match {
+            home: Some(ClubId(0)),
+            away: Some(ClubId(1)),
+            // the red card took the keeper off already
+            home_played: vec![PlayerId(1), forward],
+            home_bench: vec![reserve],
+            substitutions_left: vec![3, 3],
+            events: vec![MatchEvent { kind: event_kind::RED, club: Some(ClubId(0)), player: Some(keeper), half: 2, minute: 30, ..Default::default() }],
+            ..Default::default()
+        });
+        let mut runtime = Runtime::new(RandomSource::deterministic(1));
+        let mut hooks = NoSystems::default();
+        let mut play = Play { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, game_match: MatchId(0) };
+        play.stand_in_change(0, 2, 30);
+        let m = &world.matches[0];
+        assert!(m.home_played.contains(&reserve), "on the pitch: {:?}", m.home_played);
+        assert!(!m.home_played.contains(&forward));
+        assert_eq!(m.substitutions_left[0], 2);
     }
 }

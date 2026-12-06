@@ -105,6 +105,11 @@ fn shootout_rule(world: &World, a: PlayerId, b: PlayerId) -> Ordering {
 }
 
 impl Sim<'_> {
+    /// The AI's change for a human side whose coach is away (see `Play::stand_in_change`).
+    pub fn stand_in_change(&mut self, m: MatchId, side: usize, half: i32, minute: i32) {
+        self.new_play(m).stand_in_change(side, half, minute);
+    }
+
     fn new_play(&mut self, m: MatchId) -> Play<'_> {
         Play { world: self.world, runtime: self.runtime, hooks: self.hooks, game_match: m }
     }

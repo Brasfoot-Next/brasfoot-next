@@ -44,7 +44,7 @@ impl Sim<'_> {
             self.coach_reputation_year(coach);
         }
         if self.world.game.plays_international_clubs {
-            self.continental_cups_new_season();
+            self.continental_cups_new_season(true);
         }
         self.runtime.checkpoint("best.f.Y");
         if let Some(brazil) = self.league_country(29) {

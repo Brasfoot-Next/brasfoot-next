@@ -538,6 +538,23 @@ impl PitchPlay {
         }
     }
 
+    /// The frame's time and the minute the screen just reached. Runs before anything shows the
+    /// score: a goal of the new minute is pending from the frame it comes in, so the score never
+    /// shows it before the ball is in.
+    pub fn step(&mut self, ctx: &egui::Context, t: &Translator, world: &World, live: &Live) {
+        if live.running {
+            self.clock += ctx.input(|i| i.stable_dt).min(0.1) * live.speed;
+            ctx.request_repaint();
+        }
+        let g = world.game_match(self.game_match);
+        if g.home.is_some() && g.away.is_some() && live.playing && self.key != Some(live.minute) {
+            let sides = Sides::of(world, self.game_match);
+            self.plan(t, world, g, &sides, live);
+            self.key = Some(live.minute);
+        }
+        self.advance();
+    }
+
     /// The segments done by now.
     fn advance(&mut self) {
         while let Some(s) = self.queue.front() {
@@ -607,20 +624,12 @@ fn paint_field(p: &egui::Painter, rect: Rect, field: Rect) {
 
 /// The pitch with the play: the third where the ball is in the color of the side that has it,
 /// the players, the ball, the names and the goal, and under it a line on who has the ball.
+/// [`PitchPlay::step`] has to run first in the frame.
 pub fn pitch(ui: &mut egui::Ui, t: &Translator, world: &World, play: &mut PitchPlay, live: &Live, size: egui::Vec2) {
     let m = play.game_match;
     let g = world.game_match(m);
     let (Some(h), Some(a)) = (g.home, g.away) else { return };
     let sides = Sides::of(world, m);
-    if live.running {
-        play.clock += ui.input(|i| i.stable_dt).min(0.1) * live.speed;
-        ui.ctx().request_repaint();
-    }
-    if live.playing && play.key != Some(live.minute) {
-        play.plan(t, world, g, &sides, live);
-        play.key = Some(live.minute);
-    }
-    play.advance();
 
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let field = rect.shrink2(vec2(14.0, 10.0));

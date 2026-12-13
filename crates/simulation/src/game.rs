@@ -118,6 +118,12 @@ impl Sim<'_> {
 
     /// `f.s.pO()`: the round of a league stage is over.
     fn league_round(&mut self, stage: StageId) {
+        // Not in the original: a stage with no team has nothing to end. Careers made before the
+        // fix in `continental_cups_new_season` keep the national cups' emptied stages on the
+        // calendar, and ending one built a knockout from no team (a panic on 19/07/2027).
+        if self.world.stage(stage).clubs.is_empty() {
+            return;
+        }
         for m in self.today_matches() {
             if self.world.game_match(m).stage == Some(stage) {
                 let (home, away) = self.sides(m);

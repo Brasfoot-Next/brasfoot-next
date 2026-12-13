@@ -282,7 +282,7 @@ impl Sim<'_> {
         }
         if self.world.game.plays_international_clubs {
             self.ensure_continental_competitions();
-            self.continental_cups_new_season();
+            self.continental_cups_new_season(false);
         }
         if self.world.game.plays_regionals {
             self.ensure_regional_cups();

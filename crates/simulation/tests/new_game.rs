@@ -30,6 +30,11 @@ fn first_difference(actual: &str, expected: &str) -> Option<String> {
 
 /// The new game of the harness, as the Rust side makes it.
 fn new_world() -> (World, Runtime) {
+    new_world_with(false, 2022)
+}
+
+/// The harness's new game, or with the national teams and the international club cups on.
+fn new_world_with(international: bool, year: i32) -> (World, Runtime) {
     // the made-up teams, in the order the harness made them
     let mut files: Vec<_> = std::fs::read_dir(fixtures().join("sim-teams")).unwrap().flatten().map(|e| e.path()).collect();
     files.sort();
@@ -58,10 +63,10 @@ fn new_world() -> (World, Runtime) {
     sim.start_new_world(&options);
     let game = &mut sim.world.game;
     game.plays_state = false;
-    game.plays_international_clubs = false;
-    game.plays_all_national_teams = false;
+    game.plays_international_clubs = international;
+    game.plays_all_national_teams = international;
     game.plays_regionals = false;
-    sim.create_world(&new_game, &options, 2022);
+    sim.create_world(&new_game, &options, year);
     // p.dh() finds no Brazilian club; f.az()
     sim.world.game.plays_regionals = false;
     sim.find_next_day();
@@ -99,4 +104,46 @@ fn human_coach_of_the_new_game_matches_the_game() {
     let mut hooks = brasfoot_engine::hooks::NoSystems::default();
     Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.hire_new_human_coach(club, "Técnico Fictício", 72);
     compare(world, &runtime, "coach-screen-start.s22");
+}
+
+/// The league stages on the calendar of a new world with the national teams and the
+/// international club cups.
+fn scheduled_league_stages(world: &World) -> Vec<brasfoot_model::ids::StageId> {
+    let mut stages: Vec<_> = world.game.days.iter().flat_map(|d| d.stages.iter().copied()).filter(|&s| world.stage(s).class == brasfoot_model::saved::StageKind::League).collect();
+    stages.sort_by_key(|s| s.0);
+    stages.dedup();
+    stages
+}
+
+/// The national teams' cups `f.ac()` draws in a new game keep their teams: a new game does not
+/// restart them as a new season does (the Gold Cup of 2027 was left on the calendar empty).
+#[test]
+fn a_new_world_keeps_its_national_cups_drawn() {
+    let (world, _) = new_world_with(true, 2027);
+    let gold_cup = world.game.gold_cup.expect("the Gold Cup of 2027");
+    assert!(world.competition(gold_cup).main_stage.is_some());
+    for stage in scheduled_league_stages(&world) {
+        assert!(!world.stage(stage).clubs.is_empty(), "{:?} of {:?} is on the calendar with no team", stage, world.stage(stage).competition.map(|c| world.competition(c).class));
+    }
+}
+
+/// A career made before that fix has a cup's stage on the calendar with no team: its last day
+/// passes without ending it.
+#[test]
+fn a_stage_left_with_no_team_passes_its_last_day() {
+    let (mut world, mut runtime) = new_world_with(true, 2027);
+    let gold_cup = world.game.gold_cup.expect("the Gold Cup of 2027");
+    let stage = world.competition(gold_cup).main_stage.expect("its groups");
+    // what the old new game left: the groups restarted with no team, still on the calendar
+    let s = world.stage_mut(stage);
+    s.clubs.clear();
+    s.groups.clear();
+    world.competition_mut(gold_cup).main_stage = None;
+    world.competition_mut(gold_cup).clubs.clear();
+    let last = world.game.days.iter().rposition(|d| d.stages.contains(&stage)).expect("the stage's days");
+    let mut hooks = brasfoot_engine::hooks::NoSystems::default();
+    while world.game.day.max(0) as usize <= last && !world.game.season_over {
+        brasfoot_simulation::advance(&mut world, &mut runtime, &mut hooks);
+    }
+    assert!(world.game.day as usize > last);
 }

@@ -363,7 +363,13 @@ impl Sim<'_> {
     /// (`Z.jy()`), each cup draws its clubs (`yq()`), the cups' scorers go (`mw()`), the
     /// national teams' continental cups start over (`xZ()`), the world club cup's draw goes on
     /// the last day of kind 4 ("cw") and the two super cups pair their title holders (`zR()`).
-    pub(crate) fn continental_cups_new_season(&mut self) {
+    ///
+    /// A new game (`best.p.dg()`) draws the club cups one by one and never runs `xZ()` on the
+    /// national teams' cups, which `f.ac()` drew just before: `restart_national_cups` is false
+    /// there. Restarting them left their group stages on the calendar with no team, and the
+    /// day of their last round panicked in [`Self::knockout_after_stage`] (the Gold Cup of
+    /// 2027, on 19/07/2027).
+    pub(crate) fn continental_cups_new_season(&mut self, restart_national_cups: bool) {
         self.runtime.country_rankings.clear();
         let g = &self.world.game;
         let draws = [
@@ -399,7 +405,8 @@ impl Sim<'_> {
             self.world.competition_mut(cup).scorers.clear();
         }
         let g = &self.world.game;
-        for cup in [g.africa_cup_of_nations, g.asian_cup, g.gold_cup, g.oceania_nations_cup].into_iter().flatten() {
+        let national_cups = if restart_national_cups { vec![g.africa_cup_of_nations, g.asian_cup, g.gold_cup, g.oceania_nations_cup] } else { Vec::new() };
+        for cup in national_cups.into_iter().flatten() {
             // xZ() of f.c, f.e, f.h, f.g, then mw()
             if let Some(main) = self.world.competition(cup).main_stage {
                 self.restart_stage(main, true);

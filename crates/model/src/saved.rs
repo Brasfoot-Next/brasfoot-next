@@ -260,7 +260,7 @@ pub struct Game {
     /// `bt`
     pub last_coach_id: i32,
     /// `bu`
-    pub list_bu: Vec<i32>,
+    pub list_bu: Vec<ClubId>,
     /// `corPlacar`
     pub scoreboard_color: i32,
     /// `gruposIntPadrao`
@@ -313,6 +313,9 @@ pub struct Game {
     pub show_auctions: bool,
     /// `verMudancaTecnicos`
     pub show_coach_changes: i32,
+    /// The original's `bx`, transient there: the places of the clubs outside the national divisions in the state leagues just finished (f.s.za()), from which the Série D and the Brazilian cup are made on the first league day (a.m()). Saved here so that a career closed in between keeps them. Not in the original save.
+    #[serde(default)]
+    pub state_rankings: Vec<crate::stage::StateRanking>,
 }
 
 /// The Java field initialisers of `best.f`.
@@ -476,6 +479,7 @@ impl Game {
             show_international: Default::default(),
             show_auctions: Default::default(),
             show_coach_changes: Default::default(),
+            state_rankings: Default::default(),
         }
     }
 }

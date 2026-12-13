@@ -11,3 +11,16 @@ impl Stage {
         }
     }
 }
+
+/// `components.aD`: a club's place in a state league (`f.bx`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StateRanking {
+    /// `id`: the state.
+    pub state: i32,
+    /// `d`: the state league's division.
+    pub division: i32,
+    /// `SC`
+    pub club: crate::ids::ClubId,
+    /// `c`: the place.
+    pub place: i32,
+}

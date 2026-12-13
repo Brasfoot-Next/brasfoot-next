@@ -389,6 +389,8 @@ fn run_with(days: u32, market: Option<&str>, policy: Policy, switches_on: &[&str
     let mut runtime = Runtime::new(RandomSource::deterministic(1000));
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     runtime.names = NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    // the port renews ended contracts the next day; the game does not
+    runtime.original_contract_expiry = true;
     let config = match market {
         None => SYSTEMS_OFF.to_owned(),
         Some(m) => SYSTEMS_OFF.replace("EFEITOS_PREMIOS=0", "EFEITOS_PREMIOS=1").replace("MERCADO=DESLIGADO", &format!("MERCADO={m}")),

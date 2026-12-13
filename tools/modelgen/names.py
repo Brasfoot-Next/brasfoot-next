@@ -261,7 +261,7 @@ CLASS = {
 # Element types of lists that every save leaves empty, read from the code that fills them.
 LIST_ELEMENTS = {
     ("best.f", "aq"): "best.w", ("best.f", "an"): "best.F", ("best.f", "aw"): "best.B", ("best.f", "ay"): "best.F",
-    ("best.f", "bu"): "java.lang.Integer", ("best.Z", "hw"): "best.ah", ("best.I", "fV"): "best.F",
+    ("best.f", "bu"): "best.ah", ("best.Z", "hw"): "best.ah", ("best.I", "fV"): "best.F",
     ("best.at", "tU"): "best.c", ("best.ah", "nw"): "best.ah", ("best.ay", "Jj"): "java.lang.Integer",
     ("f.c", "YE"): "best.Z", ("f.c", "YF"): "best.ah", ("f.d", "YE"): "best.Z", ("f.d", "YF"): "best.ah",
     ("f.e", "YE"): "best.Z", ("f.e", "YF"): "best.ah", ("f.p", "YE"): "best.Z", ("f.p", "YF"): "best.ah",
@@ -298,6 +298,9 @@ TRANSIENT = {
 # Fields the new game adds to a saved class: (Rust name, Rust type, doc). They are absent from
 # imported saves and default there.
 EXTRA = {
+    "best.f": [
+        ("state_rankings", "Vec<crate::stage::StateRanking>", "The original's `bx`, transient there: the places of the clubs outside the national divisions in the state leagues just finished (f.s.za()), from which the Série D and the Brazilian cup are made on the first league day (a.m()). Saved here so that a career closed in between keeps them."),
+    ],
     "best.ah": [
         ("classic_rivals", "Vec<String>", "The club ids of its classic derbies, from a data pack (`rivals` in its `club.toml`); the original's are a fixed table of team files (`I.ic()`)."),
     ],

@@ -1,16 +1,16 @@
 // Port of the new game: best.p.dd() (the leagues to choose from the team files), best.p.de()
 // (the countries), best.p.dg() (the clubs, the calendar, the leagues and cups, the youth) with
 // what it calls: ah(e.t), F(e.g, boolean, ah), al(String), v(String, int, ah), Z.iT(), Z.Ar(),
-// f.B(Z, int), f.s(LoadLigaOptions, ...), f.r(int), f.aS(), a.g(), f.aU(), f.c(false), ay.zj().
-// The state leagues, regionals, international cups and national teams are not ported yet.
+// f.B(Z, int), f.s(LoadLigaOptions, ...), f.r(int), f.aS(), a.g(), f.aU(), f.c(false), ay.zj(),
+// and the state leagues: best.w.dZ(), new w(int), w.dY(), f.o(w, int).
 
 use std::cmp::Ordering;
 
 use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, CountryId, PlayerId, StadiumId};
+use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, CountryId, PlayerId, StadiumId, StateLeagueId};
 use brasfoot_model::options::GameOptions;
-use brasfoot_model::saved::{Club, Coach, Competition, CompetitionKind, Country, Game, Player, Stadium};
-use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, TeamTemplate};
+use brasfoot_model::saved::{Club, Coach, Competition, CompetitionKind, Country, Game, Player, Stadium, StateLeague};
+use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
 use brasfoot_model::world::World;
 
 use crate::Sim;
@@ -36,12 +36,34 @@ pub struct NewGame {
     pub leagues: Vec<LeagueChoice>,
     /// `f.bG`: the league configurations (`conf_ligas_nacionais`).
     pub configs: Vec<LeagueConfig>,
+    /// `w.dv`: the state league configurations (`conf_estadual`, read by `w.ef()`).
+    pub state_configs: Vec<StateLeagueConfig>,
 }
 
 /// Countries whose league needs 16 teams (Germany, Argentina, Mexico?, England?, France).
 const SIXTEEN: [i32; 5] = [3, 11, 97, 104, 72];
 /// `aq.rX`: the Brazilian states.
 pub const STATES: usize = 27;
+/// `aq.sL`: the state league formulas: teams, groups, knockout teams, two rounds (1),
+/// relegated.
+const STATE_FORMULAS: [[usize; 5]; 11] = [
+    [6, 0, 2, 1, 2],
+    [8, 0, 4, 1, 2],
+    [10, 0, 4, 0, 2],
+    [11, 0, 4, 0, 2],
+    [12, 0, 4, 0, 2],
+    [12, 0, 8, 0, 2],
+    [14, 0, 8, 0, 2],
+    [16, 4, 2, 0, 2],
+    [16, 0, 4, 0, 2],
+    [16, 0, 8, 0, 2],
+    [20, 4, 2, 0, 4],
+];
+/// `aq.sO`: the team files of São Paulo's 2021 groups, by rows.
+const SAO_PAULO_GROUPS: [&str; 16] = [
+    "corinthians_bra", "santoandre_sp", "interlimeirasp_bra", "botafogosp_bra", "saopaulo_bra", "ferroviaria_sp", "pontepreta_bra", "saobento_bra",
+    "bragantino_bra", "palmeiras", "ituano_sp", "novorinzontino_sp", "miirassol_sp", "santos", "guaranisp_bra", "saocaetano_bra",
+];
 
 impl NewGame {
     /// `p.dd()` with the team files `U.w(false)` read.
@@ -64,7 +86,7 @@ impl NewGame {
                 leagues.push(LeagueChoice { country: country as i32, teams: n, selected: false });
             }
         }
-        NewGame { templates, team_counts, state_counts, leagues, configs }
+        NewGame { templates, team_counts, state_counts, leagues, configs, state_configs: Vec::new() }
     }
 
     /// `f.t(int)`: the country's league is chosen.
@@ -75,6 +97,11 @@ impl NewGame {
     /// `Z.t(int, int)`: the configuration of a division.
     fn config(&self, country: i32, division: i32) -> Option<&LeagueConfig> {
         self.configs.iter().find(|c| c.country == country && c.division == division)
+    }
+
+    /// `w.g(int, int)`: the configuration of a state's division.
+    fn state_config(&self, state: i32, division: i32) -> Option<&StateLeagueConfig> {
+        self.state_configs.iter().find(|c| c.state == state && c.division == division)
     }
 
     /// All league formats in `new_game` are supported.
@@ -242,6 +269,13 @@ impl Sim<'_> {
             self.create_leagues(country, new_game, options);
             self.world.game.league_countries.push(country);
         }
+        // p.dg(): with the Série D made from the state leagues or the regional cups, the
+        // Brazilian cup is drawn on the first league day ("cD", a.m() or a.l())
+        if self.world.game.flag_bc || self.world.game.plays_regionals {
+            if let Some(day) = self.world.game.days.iter().position(|d| d.kind == 1) {
+                self.add_task(day, 4, true);
+            }
+        }
         self.schedule_promotion_offers();
         // p.dj(): the clubs' game ids
         let clubs = self.world.game.clubs.clone();
@@ -288,14 +322,7 @@ impl Sim<'_> {
             self.ensure_regional_cups();
             self.regional_cups_new_season();
         }
-        if !self.world.game.state_leagues.is_empty() {
-            self.state_leagues_new_season();
-        }
-        if self.world.game.flag_bc || self.world.game.plays_regionals {
-            if let Some(day) = self.world.game.days.iter().position(|d| d.kind == 1) {
-                self.add_task(day, 4, true);
-            }
-        } else {
+        if !self.world.game.flag_bc && !self.world.game.plays_regionals {
             // p.df() (no state leagues nor regionals): the Brazilian cup of the first year
             for country in self.world.game.league_countries.clone() {
                 if self.world.country(country).country == 29 {
@@ -494,8 +521,14 @@ impl Sim<'_> {
             if remaining.len() < options.teams {
                 continue;
             }
-            let teams = options.teams;
-            let clubs: Vec<ClubId> = remaining[..teams].to_vec();
+            // With the state leagues, Brazil's fourth division is made from them every season
+            // (a.m(), w.Q(int)): it starts with no club
+            let clubs: Vec<ClubId> = if division == 4 && id == 29 && self.world.game.plays_state {
+                self.world.game.flag_bc = true;
+                Vec::new()
+            } else {
+                remaining[..options.teams].to_vec()
+            };
             // f.B(Z, int)
             let number = self.world.country(country).divisions.len() as i32 + 1;
             let competition = CompetitionId(self.world.competitions.len() as u32);
@@ -557,10 +590,112 @@ impl Sim<'_> {
             self.world.game.clubs.iter().copied().filter(|&c| self.world.club(c).country == id && self.world.club(c).division == 0).collect();
         outside.sort_by(|&a, &b| by_level_and_reputation(self.world, a, b));
         self.world.country_mut(country).clubs.extend(outside);
-        // Brazil gets its cup later (p.df())
-        if id != 29 {
+        // Brazil's cup is drawn here only with the state leagues and neither the Série D made
+        // from them, the regional cups nor the new format; otherwise later (p.df(), a.m(), a.l())
+        let g = &self.world.game;
+        if id != 29 || (g.plays_state && !g.flag_bc && !g.plays_regionals && !options.new_cup_format) {
             self.new_cup(country, all, options);
         }
+        if id == 29 && self.world.game.plays_state {
+            self.create_state_leagues(new_game);
+        }
+    }
+
+    /// `w.dZ()`: a state league for every state with at least 6 Brazilian clubs.
+    fn create_state_leagues(&mut self, new_game: &NewGame) {
+        let mut counts = [0; STATES];
+        for &c in &self.world.game.clubs {
+            let club = self.world.club(c);
+            if club.country == 29 && (0..STATES as i32).contains(&club.state) {
+                counts[club.state as usize] += 1;
+            }
+        }
+        for (state, &n) in counts.iter().enumerate() {
+            if n >= 6 {
+                self.create_state_league(state as i32, new_game);
+            }
+        }
+    }
+
+    /// `new w(int)` and `w.dY()`: the state's clubs from the best down, up to four divisions
+    /// while six are left, each with its configuration or the default; the rest outside them.
+    fn create_state_league(&mut self, state: i32, new_game: &NewGame) {
+        let league = StateLeagueId(self.world.state_leagues.len() as u32);
+        self.world.state_leagues.push(StateLeague { state, ..Default::default() });
+        self.world.game.state_leagues.push(league);
+        let mut remaining: Vec<ClubId> =
+            self.world.game.clubs.iter().copied().filter(|&c| self.world.club(c).country == 29 && self.world.club(c).state == state).collect();
+        remaining.sort_by(|&a, &b| by_level(self.world, a, b));
+        let total = remaining.len();
+        for division in 1..=4 {
+            if remaining.len() < 6 {
+                continue;
+            }
+            // Not in the original: a formula with more teams than the clubs left for its
+            // division (though not more than the state's) throws there; it takes the default.
+            let config = new_game.state_config(state, division).filter(|c| {
+                let teams = STATE_FORMULAS[c.formula.clamp(0, 10) as usize][0];
+                teams <= total && teams <= remaining.len()
+            });
+            let mut options = crate::stages::StageOptions::default();
+            let relegated;
+            if let Some(c) = config {
+                let formula = STATE_FORMULAS[c.formula.clamp(0, 10) as usize];
+                options.teams = formula[0];
+                options.groups = formula[1] as i32;
+                options.knockout_teams = formula[2] as i32;
+                options.two_rounds = formula[3] == 1;
+                // ConfigEstadualType.getFinaisIdaVoltaFormatado(): the three finals, then the
+                // earlier rounds always two-legged
+                options.two_legged_knockout = vec![c.two_legged_finals[0] == 2, c.two_legged_finals[1] == 2, c.two_legged_finals[2] == 2, true, true, true, true];
+                relegated = formula[4] as i32;
+                options.tiebreak = c.tiebreak;
+                if c.formula == 7 || c.formula == 10 {
+                    options.games_within_group = false;
+                }
+                options.format_code = c.formula;
+            } else {
+                options.teams = 6;
+                options.knockout_teams = 2;
+                relegated = 2;
+                options.format_code = 0;
+            }
+            // São Paulo's first division with the 2021 groups (usaGrupoPadraoEstadual): the
+            // clubs of aq.sO, in that order, drawn by rows, when all sixteen are there
+            let mut default_groups = false;
+            let mut clubs: Vec<ClubId> = Vec::new();
+            if options.format_code == 7 && division == 1 && state == 25 && self.world.game.default_state_groups {
+                for file in SAO_PAULO_GROUPS {
+                    clubs.extend(remaining.iter().copied().filter(|&c| self.world.club(c).file_ref == file));
+                }
+                default_groups = clubs.len() == 16;
+            }
+            if !default_groups {
+                clubs = remaining.iter().copied().take(options.teams).collect();
+            }
+            // f.o(w, int)
+            let competition = CompetitionId(self.world.competitions.len() as u32);
+            self.world.competitions.push(Competition {
+                class: CompetitionKind::StateChampionship,
+                kind: 3,
+                subkind: state,
+                division,
+                state_league: Some(league),
+                relegated,
+                ..Default::default()
+            });
+            // f.s(options, clubs, 0, null, null, null, 3, w, false, null, default_groups, f.o)
+            let stage = self.new_league_stage(&options, &clubs, 0, 3, competition, default_groups);
+            self.world.state_league_mut(league).value_dw += 1;
+            let stage_division = self.world.state_league(league).value_dw;
+            let st = self.world.stage_mut(stage);
+            st.state_league = Some(league);
+            st.division = stage_division;
+            self.world.competition_mut(competition).league = Some(stage);
+            self.world.state_league_mut(league).divisions.push(competition);
+            remaining.retain(|c| !clubs.contains(c));
+        }
+        self.world.state_league_mut(league).clubs = remaining;
     }
 
     /// `Z.a(ArrayList, false, String)` with no cup yet: `new f.f(Z)` and its draw.

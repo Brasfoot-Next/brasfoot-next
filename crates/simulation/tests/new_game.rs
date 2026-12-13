@@ -35,11 +35,23 @@ fn new_world() -> (World, Runtime) {
 
 /// The harness's new game, or with the national teams and the international club cups on.
 fn new_world_with(international: bool, year: i32) -> (World, Runtime) {
+    new_world_from("", international, false, year)
+}
+
+/// The harness's new game (`BF_STATES`: Brazil with its state leagues).
+fn new_states_world() -> (World, Runtime) {
+    new_world_from("states-", false, true, 2022)
+}
+
+fn new_world_from(prefix: &str, international: bool, states: bool, year: i32) -> (World, Runtime) {
     // the made-up teams, in the order the harness made them
-    let mut files: Vec<_> = std::fs::read_dir(fixtures().join("sim-teams")).unwrap().flatten().map(|e| e.path()).collect();
+    let mut files: Vec<_> = std::fs::read_dir(fixtures().join(format!("{prefix}sim-teams"))).unwrap().flatten().map(|e| e.path()).collect();
     files.sort();
     let templates: Vec<_> = files.iter().map(|f| brasfoot_persistence::game_data::read_team(&std::fs::read(f).unwrap()).unwrap()).collect();
     let mut new_game = NewGame::new(templates.clone(), Vec::new());
+    if states {
+        new_game.state_configs = brasfoot_persistence::game_data::read_state_league_configs(&fixtures().join("states-conf"));
+    }
     for league in &mut new_game.leagues {
         league.selected = true;
     }
@@ -62,7 +74,7 @@ fn new_world_with(international: bool, year: i32) -> (World, Runtime) {
     }
     sim.start_new_world(&options);
     let game = &mut sim.world.game;
-    game.plays_state = false;
+    game.plays_state = states;
     game.plays_international_clubs = international;
     game.plays_all_national_teams = international;
     game.plays_regionals = false;
@@ -94,6 +106,16 @@ fn compare(mut world: World, runtime: &Runtime, fixture: &str) {
 fn new_game_matches_the_game() {
     let (world, runtime) = new_world();
     compare(world, &runtime, "sim-start.s22");
+}
+
+/// Brazil's clubs spread over the states, with the state leagues (`w.dZ()`): some states with
+/// their configurations, some with the default, São Paulo with two divisions.
+#[test]
+fn new_game_with_the_state_leagues_matches_the_game() {
+    let (world, runtime) = new_states_world();
+    assert!(world.game.flag_bc, "the Série D is made from the state leagues");
+    assert!(!world.game.state_leagues.is_empty());
+    compare(world, &runtime, "states-sim-start.s22");
 }
 
 /// The coach screen (`a.bV`): a human coach takes the club with game id 1.

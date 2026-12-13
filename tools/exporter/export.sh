@@ -14,6 +14,7 @@
 #   export.sh purchase               a human club's offers and purchases (best.l) -> crates/simulation/tests/fixtures/purchase-*
 #   export.sh human-days <days>      the same career with a human club, <days> days -> crates/simulation/tests/fixtures/
 #   export.sh screens new|career <save>  reference pictures of the game's screens -> dados/telas-ref/
+#   BF_STATES=1 export.sh sim <days>  Brazil with the state championships (states-sim-*, states-conf/)
 #   export.sh prepare                (re)copy the game folder into dados/jogo (done automatically if missing)
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -120,7 +121,7 @@ case "$cmd" in
       AGENT="--add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED -javaagent:$TOOL/build-agent/trace-agent.jar=$BF_TRACE_METHODS"
     fi
     # the made-up teams, as team files, for the Rust new game
-    TEAMS="$FIX/${BF_WORLD:+world-}sim-teams"; rm -rf "$TEAMS"; mkdir -p "$TEAMS"
+    TEAMS="$FIX/${BF_WORLD:+world-}${BF_STATES:+states-}sim-teams"; rm -rf "$TEAMS"; mkdir -p "$TEAMS"
     (cd "$EMPTY" && BF_TEAMS_DIR="$TEAMS" "$J/java" $AGENT -Xss512m -Djava.awt.headless=true -Duser.timezone=America/Sao_Paulo -Duser.language=pt -Duser.country=BR --patch-module java.base="$TOOL/build-random" $OPENS \
       -cp "$DEBUG$TOOL/build:$MOD:$CP" exporter.SimHarness "$FIX" "${args[0]:-1}" 1000) ;;
   awards)

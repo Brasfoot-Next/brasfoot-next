@@ -120,6 +120,7 @@ impl Sim<'_> {
         let Some(knockout) = s.knockout else {
             for (i, club) in s.clubs.clone().into_iter().enumerate() {
                 self.place(club, competition, i as i32 + 1, -1);
+                self.rank_in_state_league(stage, club, i as i32 + 1);
             }
             return;
         };
@@ -143,6 +144,7 @@ impl Sim<'_> {
                     if !placed.contains(&club) {
                         placed.push(club);
                         self.place(club, competition, position, depth as i32);
+                        self.rank_in_state_league(stage, club, position);
                         position += 1;
                     }
                 }
@@ -169,6 +171,7 @@ impl Sim<'_> {
                     _ => rest_depth,
                 };
                 self.place(club, competition, position, rest_depth);
+                self.rank_in_state_league(stage, club, position);
                 position += 1;
             }
         }

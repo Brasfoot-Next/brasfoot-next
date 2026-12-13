@@ -24,6 +24,8 @@ fn the_windows_open_and_close_like_the_game() {
     let mut runtime = Runtime::new(RandomSource::deterministic(1000));
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     runtime.names = NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    // the port renews ended contracts the next day; the game does not
+    runtime.original_contract_expiry = true;
     let mut systems = ModSystems::new(ModConfig::parse(AWARDS_ON));
     world.game.interactive = false;
     // SimHarness: a tick on the loaded career, then after every day but a season's last

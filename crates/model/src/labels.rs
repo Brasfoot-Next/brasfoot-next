@@ -29,6 +29,8 @@ pub enum CompetitionLabel {
     FriendlyTournament,
     /// The friendly tournament holding a Super Mundial (`SuperMundial.NOME`).
     SuperMundial,
+    /// A state league's division this app created (`f.o(w, int)`), by the state's game id.
+    State { state: i32, division: i32 },
     Unnamed,
 }
 
@@ -108,6 +110,7 @@ impl World {
             CompetitionKind::NationalSuperCup => CompetitionLabel::SuperCup { country },
             CompetitionKind::NationalLeague => CompetitionLabel::League { country, division: comp.division },
             CompetitionKind::NationalCup => CompetitionLabel::Cup { country },
+            CompetitionKind::StateChampionship => CompetitionLabel::State { state: comp.subkind, division: comp.division },
             _ => CompetitionLabel::Unnamed,
         }
     }

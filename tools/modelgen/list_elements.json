@@ -419,7 +419,7 @@
  "best.f.bu": {
   "nullable": false,
   "types": [
-   "java.lang.Integer"
+   "best.ah"
   ]
  },
  "best.f.bw": {

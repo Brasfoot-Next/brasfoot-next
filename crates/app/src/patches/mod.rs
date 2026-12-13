@@ -24,6 +24,9 @@ use self::store::{PlatformStore, Store};
 pub const OFFICIAL: (&str, &str) = ("brasfoot-next", "database");
 /// Where the list of sources is kept in the store.
 const LIST_KEY: &str = "sources.json";
+/// A second copy of the list, written after the first: a page closed while the list is written
+/// leaves one of the two whole.
+const LIST_BACKUP_KEY: &str = "sources.bak.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -157,6 +160,8 @@ struct Shared {
     status: HashMap<String, Status>,
     /// Pictures of the database handed to egui, by URI.
     pictures: HashMap<String, bool>,
+    /// Sources downloaded again this session because their files could not be read: once each.
+    repaired: Vec<String>,
 }
 
 /// The sources and their database, shared by the screens. Cheap to clone.
@@ -210,8 +215,15 @@ async fn installed_tree(store: &impl Store, key: &str, installed: &Installed) ->
 
 /// The enabled sources of `list` as one database.
 pub async fn compose(store: &impl Store, list: &SourceList) -> Option<Loaded> {
+    compose_checked(store, list).await.0
+}
+
+/// [`compose`], and the downloaded sources whose files could not be read from the store (a
+/// chunk missing or unreadable): they are left out like the ones never downloaded.
+pub async fn compose_checked(store: &impl Store, list: &SourceList) -> (Option<Loaded>, Vec<Location>) {
     let mut layers = Vec::new();
     let mut skipped = Vec::new();
+    let mut broken = Vec::new();
     for source in list.sources.iter().filter(|s| s.enabled) {
         let layer = match (&source.location, &source.installed) {
             #[cfg(not(target_arch = "wasm32"))]
@@ -226,17 +238,50 @@ pub async fn compose(store: &impl Store, list: &SourceList) -> Option<Loaded> {
         };
         match layer {
             Some(layer) => layers.push(layer),
-            None => skipped.push(source.location.clone()),
+            None => {
+                if source.installed.is_some() {
+                    broken.push(source.location.clone());
+                }
+                skipped.push(source.location.clone());
+            }
         }
     }
     if layers.is_empty() {
-        return None;
+        return (None, broken);
     }
     let (database, issues) = {
         let stack: Vec<Layer> = layers.iter().map(|l| Layer { manifest: &l.manifest, tree: l.tree.as_ref() }).collect();
         database::compose(&stack)
     };
-    Some(Loaded { layers, database, issues, skipped })
+    (Some(Loaded { layers, database, issues, skipped }), broken)
+}
+
+/// The saved list of sources: the list, else its second copy. `None` when neither is there or
+/// readable.
+async fn read_list(store: &impl Store) -> Option<SourceList> {
+    for key in [LIST_KEY, LIST_BACKUP_KEY] {
+        if let Some(list) = store.read(key).await.and_then(|bytes| serde_json::from_slice::<SourceList>(&bytes).ok()) {
+            return Some(list);
+        }
+    }
+    None
+}
+
+/// Whether the store holds downloaded files of any source (the list then has to be somewhere).
+async fn has_downloads(store: &impl Store) -> bool {
+    for prefix in ["github/", "zip/"] {
+        if !store.keys(prefix).await.is_empty() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Saves the list and its second copy.
+async fn write_list(store: &impl Store, list: &SourceList) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(list).map_err(|e| e.to_string())?;
+    store.write(LIST_KEY, bytes.clone()).await?;
+    store.write(LIST_BACKUP_KEY, bytes).await
 }
 
 impl Library {
@@ -245,11 +290,25 @@ impl Library {
         let library = Library { shared: Arc::default(), store: PlatformStore::open(), detached: false };
         let this = library.clone();
         spawn(move || async move {
-            let list = match this.store.read(LIST_KEY).await {
-                Some(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
-                None => SourceList::default(),
-            };
+            let mut list = read_list(&this.store).await;
+            // the store answers but the list is not read while there are downloads: IndexedDB
+            // can fail a read now and then; asked again before taking the list for empty
+            let mut tries = 0;
+            while list.is_none() && tries < 3 && has_downloads(&this.store).await {
+                sleep(1).await;
+                list = read_list(&this.store).await;
+                tries += 1;
+            }
+            let lost = list.is_none() && has_downloads(&this.store).await;
+            let list = list.unwrap_or_default();
             this.replace_list(list, false);
+            if lost {
+                // the official database's files are there but no list names them: it is
+                // downloaded again, which fetches only what is missing
+                log::warn!("the list of sources could not be read; the official database is installed again");
+                let official = SourceList::default().sources[0].location.clone();
+                this.repair(&official);
+            }
         });
         library
     }
@@ -307,17 +366,52 @@ impl Library {
         };
         let this = self.clone();
         spawn(move || async move {
-            if save && !this.detached && let Ok(bytes) = serde_json::to_vec_pretty(&list) {
-                let _ = this.store.write(LIST_KEY, bytes).await;
+            if save && !this.detached
+                && let Err(e) = write_list(&this.store, &list).await
+            {
+                log::warn!("the list of sources was not saved: {e}");
             }
-            let loaded = compose(&this.store, &list).await.map(Arc::new);
-            let mut s = this.lock();
-            if s.generation == generation {
-                s.loaded = loaded;
-                s.composing = false;
-                s.pictures.clear();
+            let (loaded, broken) = compose_checked(&this.store, &list).await;
+            let current = {
+                let mut s = this.lock();
+                let current = s.generation == generation;
+                if current {
+                    s.loaded = loaded.map(Arc::new);
+                    s.composing = false;
+                    s.pictures.clear();
+                }
+                current
+            };
+            if current && !this.detached {
+                for location in broken {
+                    this.repair(&location);
+                }
             }
         });
+    }
+
+    /// Not silent: a downloaded source whose files are no longer readable (the browser cleared
+    /// part of the site's data, a page closed in the middle of an update) is downloaded again,
+    /// which fetches only the missing chunks, once per session, and the player is told.
+    fn repair(&self, location: &Location) {
+        let key = location.key();
+        {
+            let mut s = self.lock();
+            if s.repaired.contains(&key) {
+                return;
+            }
+            s.repaired.push(key);
+        }
+        if !matches!(location, Location::GitHub { .. }) {
+            crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Error, crate::notices::Text::key("patches-unreadable")).body(crate::notices::Text::Plain(location.key())));
+            return;
+        }
+        crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Warning, crate::notices::Text::key("patches-repairing")));
+        // a source missing from the list (the list lost) comes back on top of it
+        if self.list().is_some_and(|l| !l.sources.iter().any(|s| s.location == *location)) {
+            self.edit(|sources| sources.insert(0, Source { location: location.clone(), enabled: true, installed: None }));
+        }
+        self.install(location);
     }
 
     fn edit(&self, change: impl FnOnce(&mut Vec<Source>)) {
@@ -397,13 +491,31 @@ impl Library {
                 // folders are read in place; the browser has no files to copy
                 _ => Err(DownloadError::NotAPack),
             };
-            let outcome = result.map(|installed| {
-                this.edit(|sources| {
-                    if let Some(s) = sources.iter_mut().find(|s| s.location == location) {
+            let outcome = match result {
+                Ok(installed) => {
+                    let chunks = installed.chunks.clone();
+                    let mut list = this.list().unwrap_or_default();
+                    if let Some(s) = list.sources.iter_mut().find(|s| s.location == location) {
                         s.installed = Some(installed);
                     }
-                });
-            });
+                    // the list that names the new chunks is saved first; the old chunks go after
+                    match write_list(&this.store, &list).await {
+                        Ok(()) => {
+                            this.replace_list(list, false);
+                            download::prune(&this.store, &key, &chunks).await;
+                            Ok(())
+                        }
+                        Err(e) => Err(DownloadError::Storage(e)),
+                    }
+                }
+                Err(e) => Err(e),
+            };
+            if let Err(e) = &outcome
+                && this.lock().repaired.contains(&key)
+            {
+                log::warn!("the source {key} could not be downloaded again: {e:?}");
+                crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Error, crate::notices::Text::key("patches-repair-failed")));
+            }
             if outcome.is_ok() {
                 this.lock().status.insert(key.clone(), Status::UpToDate);
             }
@@ -546,6 +658,48 @@ mod tests {
         assert_eq!(Location::github("fulano"), None);
         assert_eq!(Location::github("not a link/at all"), None);
         assert!(Location::github("Brasfoot-Next/Database").unwrap().is_official());
+    }
+
+    fn base_zip() -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (path, text) in [("manifest.toml", "format = 1\nid = \"exemplo/base\"\nkind = \"base\"\nname = \"Base\"\n"), ("leagues/eng.toml", "country = \"ENG\"\n\n[[divisions]]\ndivision = 1\nteams = 20\n")] {
+            z.start_file(path, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut z, text.as_bytes()).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    }
+
+    /// The images vanished after F5 in the browser: a chunk of a downloaded source gone from the
+    /// store left the whole database out without a word.
+    #[test]
+    fn a_downloaded_source_with_a_chunk_gone_is_told_apart_from_one_never_downloaded() {
+        let store = MemStore::default();
+        let at = Location::GitHub { owner: "exemplo".into(), repo: "base".into() };
+        let installed = pollster::block_on(download::install_bytes(&store, &at.key(), "b.zip", base_zip(), None)).unwrap();
+        let never = Location::GitHub { owner: "exemplo".into(), repo: "outro".into() };
+        let list = SourceList {
+            sources: vec![Source { location: at.clone(), enabled: true, installed: Some(installed.clone()) }, Source { location: never, enabled: true, installed: None }],
+        };
+        let (loaded, broken) = pollster::block_on(compose_checked(&store, &list));
+        assert!(loaded.is_some() && broken.is_empty());
+        pollster::block_on(store.remove(&download::chunk_key(&at.key(), &installed.chunks[0].sha256)));
+        let (loaded, broken) = pollster::block_on(compose_checked(&store, &list));
+        assert!(loaded.is_none());
+        assert_eq!(broken, [at]);
+    }
+
+    #[test]
+    fn the_list_comes_from_its_second_copy_when_the_first_is_lost_or_cut() {
+        let store = MemStore::default();
+        assert_eq!(pollster::block_on(read_list(&store)), None);
+        let mut list = SourceList::default();
+        list.sources[0].enabled = false;
+        pollster::block_on(write_list(&store, &list)).unwrap();
+        assert_eq!(pollster::block_on(read_list(&store)), Some(list.clone()));
+        pollster::block_on(store.write(LIST_KEY, b"{\"sources\": [".to_vec())).unwrap();
+        assert_eq!(pollster::block_on(read_list(&store)), Some(list.clone()));
+        pollster::block_on(store.remove(LIST_KEY));
+        assert_eq!(pollster::block_on(read_list(&store)), Some(list));
     }
 
     #[test]

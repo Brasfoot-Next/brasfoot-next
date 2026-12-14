@@ -293,6 +293,19 @@ pub enum Navigation {
 }
 
 impl eframe::App for App {
+    /// A hidden window (a browser tab in the background) gets no `ui` pass, only this one: the
+    /// room is still read, or a host in another tab would leave the players waiting forever.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let hidden = ctx.input(|i| i.viewport().visible() == Some(false));
+        if hidden && let State::Career(screen) = &mut self.state {
+            crate::online::frame(screen, ctx, &self.t, &self.files);
+            // the room's timers (a round held for a player) go on while nothing arrives
+            if screen.online.is_some() {
+                ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.show(ui);
         // development: BF_FPS=1 draws without pause and prints frames per second and CPU time

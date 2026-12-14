@@ -47,7 +47,14 @@ pub struct MultiplayerScreen {
     /// Development (`BF_HOST_ROOM`, `BF_ROOM` with `BF_NAME`): the room opens or is entered
     /// without a click, for screenshots of two games in one room.
     auto: bool,
+    /// When the wait for the relay or the host started (`online::clock`).
+    since: f64,
 }
+
+/// Seconds without an answer before the wait shows what it waits for, and before it gives up
+/// on a relay that never answers.
+const SLOW: f64 = 10.0;
+const GIVE_UP: f64 = 20.0;
 
 impl Default for MultiplayerScreen {
     fn default() -> Self {
@@ -71,6 +78,7 @@ impl MultiplayerScreen {
             saves: own_saves(),
             identity,
             auto: false,
+            since: 0.0,
         }
     }
 
@@ -132,12 +140,17 @@ impl MultiplayerScreen {
         let step = std::mem::replace(&mut self.step, Step::Menu);
         self.step = match step {
             Step::Creating(career, pending) => match net::take(&pending) {
+                None if self.waited() > GIVE_UP => {
+                    self.error = Some(t.text("online-error-no-answer", None));
+                    Step::Settings(career)
+                }
                 None => Step::Creating(career, pending),
                 Some(Ok(code)) => match self.open_as_host(&ctx, &code) {
                     Ok(conn) => {
                         let host = crate::online::host_session(&career, &self.identity.key, &self.identity.name, self.title.trim());
                         let mut online = Online::hosting(conn, host, code, self.title.trim().to_owned(), self.listed);
                         online.identity = self.identity.clone();
+                        self.since = crate::online::clock();
                         Step::Hosting(career, Box::new(online))
                     }
                     Err(e) => {
@@ -151,7 +164,7 @@ impl MultiplayerScreen {
                 }
             },
             Step::Hosting(mut career, mut online) => {
-                let now = ctx.input(|i| i.time);
+                let now = crate::online::clock();
                 let (happenings, _) = online.poll(Some(&mut career), files, t, now);
                 if let Some(Happening::Closed(why)) = happenings.into_iter().next() {
                     self.error = Some(why);
@@ -167,12 +180,15 @@ impl MultiplayerScreen {
                     let _ = career.save_in_background();
                     navigation = Navigation::OpenOnline(career, online);
                     Step::Menu
+                } else if self.waited() > GIVE_UP {
+                    self.error = Some(t.text("online-error-no-answer", None));
+                    Step::Settings(career)
                 } else {
                     Step::Hosting(career, online)
                 }
             }
             Step::Joining(mut copy, mut online) => {
-                let now = ctx.input(|i| i.time);
+                let now = crate::online::clock();
                 let (happenings, _) = online.poll(copy.as_deref_mut(), files, t, now);
                 let mut next = None;
                 for happening in happenings {
@@ -189,6 +205,10 @@ impl MultiplayerScreen {
                     navigation = Navigation::OpenOnline(career, online);
                     Step::Menu
                 } else if self.error.is_some() {
+                    Step::Menu
+                } else if online.conn.peer == 0 && self.waited() > GIVE_UP {
+                    // the relay never welcomed him
+                    self.error = Some(t.text("online-error-no-answer", None));
                     Step::Menu
                 } else {
                     Step::Joining(copy, online)
@@ -241,6 +261,23 @@ impl MultiplayerScreen {
                         ui.add_space(6.0);
                         ui.add(egui::ProgressBar::new(have as f32 / total.max(1) as f32).desired_width(320.0));
                     }
+                    // what a player waits for: a host who is away, or one who does not answer
+                    let hint = match &self.step {
+                        Step::Joining(_, online) if online.host_away => Some("online-wait-host-away"),
+                        Step::Joining(_, online) if online.conn.peer != 0 && progress.is_none() && self.waited() > SLOW => Some("online-wait-host-silent"),
+                        _ => None,
+                    };
+                    if let Some(key) = hint {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(t.text(key, None)).font(theme::regular(12.0)).color(theme::MUTED));
+                    }
+                    ui.add_space(12.0);
+                    if controls::button(ui, &t.text("dialog-cancel", None), Kind::Secondary, true).clicked() {
+                        self.step = match std::mem::replace(&mut self.step, Step::Menu) {
+                            Step::Creating(career, _) | Step::Hosting(career, _) => Step::Settings(career),
+                            _ => Step::Menu,
+                        };
+                    }
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
                     return;
                 }
@@ -266,6 +303,11 @@ impl MultiplayerScreen {
             }
             ui.label(RichText::new(t.text("online-your-name-detail", None)).font(theme::regular(11.0)).color(theme::MUTED));
         });
+    }
+
+    /// Seconds since the wait for the relay or the host started.
+    fn waited(&self) -> f64 {
+        crate::online::clock() - self.since
     }
 
     fn named(&self) -> bool {
@@ -327,6 +369,7 @@ impl MultiplayerScreen {
                 match net::create_room(ctx, &request) {
                     Ok(pending) => {
                         self.error = None;
+                        self.since = crate::online::clock();
                         self.step = Step::Creating(career, pending);
                     }
                     Err(e) => {
@@ -403,6 +446,7 @@ impl MultiplayerScreen {
                 online.identity = self.identity.clone();
                 online.password = password.to_owned();
                 self.error = None;
+                self.since = crate::online::clock();
                 self.step = Step::Joining(copy, Box::new(online));
             }
             Err(e) => self.error = Some(t.text("online-error-relay", Some(&args([("reason", e)])))),

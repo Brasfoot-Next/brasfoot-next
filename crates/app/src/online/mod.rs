@@ -630,10 +630,17 @@ pub fn host_session(career: &Career, key: &str, name: &str, title: &str) -> Host
     host
 }
 
+/// The room's clock, in seconds: the app's own, because egui's stops while the window is
+/// hidden, and a host in a hidden browser tab still has to answer the room.
+pub fn clock() -> f64 {
+    static START: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(web_time::Instant::now).elapsed().as_secs_f64()
+}
+
 /// One frame of the room beside a career: messages in and out, and the host's days.
 pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
     let Some(mut online) = s.online.take() else { return };
-    let now = ctx.input(|i| i.time);
+    let now = clock();
     if ctx.input(|i| i.pointer.any_released() || !i.events.iter().all(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))) {
         online.touched(now);
     }
@@ -744,7 +751,7 @@ fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: 
             }
             online.advanced = true;
             host_chores(s, online);
-            let now = ctx.input(|i| i.time);
+            let now = clock();
             if now - online.progress_at > 1.0 {
                 online.progress_at = now;
                 set_phase(online, Phase::Simulating { day: s.career.world.game.day });

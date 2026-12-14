@@ -34,6 +34,9 @@ online-public-detail = { $host }, { $players } na sala, { $coaches } de { $max }
 online-public-locked = { $name } (com senha)
 online-public-other-version = Outra versão do jogo ({ $version })
 online-connecting = Conectando à sala...
+online-wait-host-away = O anfitrião não está na sala agora. Você entra assim que ele abrir a carreira de novo.
+online-wait-host-silent = O anfitrião ainda não respondeu. O jogo dele precisa estar aberto; no navegador, deixe a aba da sala aberta.
+online-error-no-answer = O servidor das salas não respondeu. Confira a internet e tente de novo.
 online-error-relay = Não foi possível falar com o servidor das salas: { $reason }
 online-error-no-relay = Esta versão do jogo não tem o servidor das salas configurado.
 

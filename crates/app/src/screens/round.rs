@@ -187,7 +187,7 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
             let asked = s.career.step_live_round(&mut state.round);
             state.last_tick = Instant::now();
             state.after_step(true);
-            let asked = if s.online.is_some() { crate::online::after_tick(s, &state.round, asked, ui.input(|i| i.time)) } else { asked };
+            let asked = if s.online.is_some() { crate::online::after_tick(s, &state.round, asked, crate::online::clock()) } else { asked };
             if let Some((m, half_time)) = asked {
                 open_substitutions(s, state, m, half_time);
             }
@@ -628,7 +628,7 @@ fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: 
                 s.career.finish_live_round(&mut state.round);
                 state.after_step(true);
                 if s.online.is_some() {
-                    crate::online::after_tick(s, &state.round, None, ui.input(|i| i.time));
+                    crate::online::after_tick(s, &state.round, None, crate::online::clock());
                 }
             }
         });

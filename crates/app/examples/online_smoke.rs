@@ -155,6 +155,46 @@ fn main() {
             std::process::exit(1);
         }
     }
+    take_over(host, player, &player_key, &ctx, &t, &files);
+}
+
+/// The host makes the player co-host and drops; the player takes the room over and plays a
+/// stop on his own.
+fn take_over(mut host: CareerScreen, mut player: CareerScreen, player_key: &str, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
+    host.online.as_mut().unwrap().set_role(player_key, brasfoot_online::protocol::Role::CoHost);
+    wait(|| {
+        step(&mut host, &mut player, ctx, t, files);
+        (player.online.as_ref().unwrap().my_role() == brasfoot_online::protocol::Role::CoHost).then_some(())
+    });
+    drop(host);
+    let started = Instant::now();
+    wait(|| {
+        brasfoot_next::online::frame(&mut player, ctx, t, files);
+        std::thread::sleep(Duration::from_millis(5));
+        player.online.as_ref().unwrap().host_away.then_some(())
+    });
+    println!("host away after {:.1}s", started.elapsed().as_secs_f64());
+    player.online.as_mut().unwrap().claim();
+    wait(|| {
+        brasfoot_next::online::frame(&mut player, ctx, t, files);
+        std::thread::sleep(Duration::from_millis(5));
+        player.online.as_ref().unwrap().is_host().then_some(())
+    });
+    println!("player is the host now ({:.1}s)", started.elapsed().as_secs_f64());
+    let day = player.career.world.game.day;
+    let online = player.online.as_mut().unwrap();
+    online.force = true;
+    let mut left_planning = false;
+    wait(|| {
+        brasfoot_next::online::frame(&mut player, ctx, t, files);
+        let phase = player.online.as_ref().unwrap().phase();
+        if phase == Phase::Round {
+            play_round(&mut player, started.elapsed().as_secs_f64());
+        }
+        left_planning |= phase != Phase::Planning;
+        (left_planning && phase == Phase::Planning).then_some(())
+    });
+    println!("the new host played day {day} -> {}", player.career.world.game.day);
 }
 
 fn step(host: &mut CareerScreen, player: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {

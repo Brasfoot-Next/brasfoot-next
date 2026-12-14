@@ -30,6 +30,7 @@ pub mod player_search;
 pub mod season;
 pub mod second_tiers;
 pub mod stages;
+pub mod state_leagues;
 pub mod sorting;
 pub mod trophy;
 

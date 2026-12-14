@@ -27,6 +27,15 @@ pub fn competition(t: &Translator, label: &CompetitionLabel) -> String {
         CompetitionLabel::Intercontinental => t.text("competition-intercontinental", None),
         CompetitionLabel::FriendlyTournament => t.text("competition-friendly-tournament", None),
         CompetitionLabel::SuperMundial => t.text("competition-super-mundial", None),
+        // f.o(w, int): aq.rZ[state], and " - nª divisão" below the first
+        CompetitionLabel::State { state, division } => {
+            let state = t.text(&format!("state-adjective-{state}"), None);
+            if *division <= 1 {
+                t.text("competition-state", Some(&args([("state", state)])))
+            } else {
+                t.text("competition-state-division", Some(&args([("state", state), ("division", division.to_string())])))
+            }
+        }
         CompetitionLabel::Unnamed => t.text("competition-unnamed", None),
     }
 }

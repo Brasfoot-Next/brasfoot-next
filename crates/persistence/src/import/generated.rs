@@ -88,7 +88,7 @@ pub fn convert_game(ctx: &Context, node: NodeId) -> Game {
         gold_cup_season: ctx.int(node, "br"),
         interactive: ctx.boolean(node, "bs"),
         last_coach_id: ctx.int(node, "bt"),
-        list_bu: ctx.items(node, "bu", |ctx, v| ctx.value_int(v)),
+        list_bu: ctx.items(node, "bu", |ctx, v| ctx.id_of_club_id(v)),
         scoreboard_color: ctx.int(node, "corPlacar"),
         default_international_groups: ctx.boolean(node, "gruposIntPadrao"),
         individual_skills: ctx.boolean(node, "habilidadeIndividual"),
@@ -115,6 +115,7 @@ pub fn convert_game(ctx: &Context, node: NodeId) -> Game {
         show_international: ctx.boolean_array(node, "verJint"),
         show_auctions: ctx.boolean(node, "verLeiloes"),
         show_coach_changes: ctx.int(node, "verMudancaTecnicos"),
+        state_rankings: Default::default(),
     }
 }
 

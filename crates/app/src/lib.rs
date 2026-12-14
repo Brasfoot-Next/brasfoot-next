@@ -97,6 +97,16 @@ impl App {
                         screen.standings_stage = screen.standings_competition.map(|c| screens::standings::default_stage_index(&screen.career.world, c)).unwrap_or(0);
                         screen.tables_open = true;
                     }
+                    Ok("tables-state") => {
+                        let world = &screen.career.world;
+                        let club = screen.club;
+                        screen.standings_competition = (0..world.competitions.len() as u32).map(brasfoot_model::ids::CompetitionId).find(|&c| {
+                            let comp = world.competition(c);
+                            comp.class == brasfoot_model::saved::CompetitionKind::StateChampionship && comp.league.is_some_and(|s| world.stage(s).clubs.contains(&club))
+                        });
+                        screen.standings_stage = screen.standings_competition.map(|c| screens::standings::default_stage_index(&screen.career.world, c)).unwrap_or(0);
+                        screen.tables_open = true;
+                    }
                     Ok("calendar") => screen.calendar_open = true,
                     Ok("season-summary") => screen.summary = Some(screens::season_summary::SummaryState::new(&screen.career.world, &t)),
                     Ok("pre-season") => screen.career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: true, new_season: false }),

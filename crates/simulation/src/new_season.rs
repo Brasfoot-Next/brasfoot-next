@@ -44,7 +44,7 @@ impl Sim<'_> {
             self.coach_reputation_year(coach);
         }
         if self.world.game.plays_international_clubs {
-            self.continental_cups_new_season();
+            self.continental_cups_new_season(true);
         }
         self.runtime.checkpoint("best.f.Y");
         if let Some(brazil) = self.league_country(29) {
@@ -766,6 +766,19 @@ impl Sim<'_> {
         }
         for country in self.world.game.league_countries.clone() {
             if self.world.country(country).country == 29 && (self.world.game.flag_bc || self.world.game.plays_regionals) {
+                // Z.a(null): the cup is drawn on the first league day (a.m(), a.l()); a country
+                // without one gets it now, empty
+                if self.world.country(country).cup.is_none() {
+                    let cup = CompetitionId(self.world.competitions.len() as u32);
+                    self.world.competitions.push(Competition {
+                        class: CompetitionKind::NationalCup,
+                        kind: 2,
+                        subkind: brasfoot_model::countries::confederation(29),
+                        country_ref: Some(country),
+                        ..Default::default()
+                    });
+                    self.world.country_mut(country).cup = Some(cup);
+                }
                 continue;
             }
             let mut clubs: Vec<ClubId> = Vec::new();
@@ -899,26 +912,10 @@ impl Sim<'_> {
         }
     }
 
-    /// `a.m()` + `a.l()`: fills Brazil's fourth division if needed and draws the Brazilian cup.
+    /// `a.l()`: the Brazilian cup after the regional cups.
     pub(crate) fn brazilian_cup_after_regionals(&mut self) {
         let Some(brazil) = self.league_country(29) else { return };
         let divisions = self.world.country(brazil).divisions.clone();
-        if self.world.game.flag_bc && divisions.len() == 4 {
-            if let Some(stage) = self.world.competition(divisions[3]).league {
-                let team_count = self.world.stage(stage).team_count.max(0) as usize;
-                let mut loose = self.world.country(brazil).clubs.clone();
-                loose.sort_by(|&a, &b| crate::sorting::by_level(self.world, a, b));
-                let picked: Vec<ClubId> = loose.into_iter().take(team_count).collect();
-                if picked.len() == team_count {
-                    self.world.country_mut(brazil).clubs.retain(|c| !picked.contains(c));
-                    self.world.stage_mut(stage).clubs = picked;
-                    for &c in &self.world.stage(stage).clubs.clone() {
-                        self.world.club_mut(c).division = 4;
-                    }
-                    self.reset_league_stage(stage);
-                }
-            }
-        }
         let mut clubs: Vec<ClubId> = Vec::new();
         for div in divisions {
             if let Some(st) = self.world.competition(div).league {
@@ -938,6 +935,7 @@ impl Sim<'_> {
     /// `Z.ee()`: the clubs go up and down between the divisions.
     fn promotion_and_relegation(&mut self, country: CountryId) {
         let divisions = self.world.country(country).divisions.clone();
+        let brazil_with_states = self.world.game.flag_bc && self.world.country(country).country == 29;
         let tables: Vec<StageId> = divisions.iter().map(|&d| self.world.competition(d).league.expect("a league has its table")).collect();
         let relegated: Vec<i32> = divisions.iter().map(|&d| self.world.competition(d).relegated).collect();
         // f.s.ah(int, int): who goes up and who goes down, from each table
@@ -951,10 +949,19 @@ impl Sim<'_> {
         for i in 0..tables.len() {
             if i + 1 < tables.len() {
                 let (going_down, going_up) = (down[i].clone(), up[i + 1].clone());
+                // with the Série D made from the state leagues, the clubs the Série C relegates
+                // play it first (w.Q(int))
+                let serie_c = brazil_with_states && i == 2;
+                if serie_c {
+                    self.world.game.list_bu.clear();
+                }
                 if going_down.len() == going_up.len() {
                     for (k, &d) in going_down.iter().enumerate() {
                         if self.in_relegation_playoff(divisions[i], d) {
                             continue;
+                        }
+                        if serie_c {
+                            self.world.game.list_bu.push(d);
                         }
                         let u = going_up[k];
                         self.set_relegation_mark(d, divisions[i], 0);
@@ -998,6 +1005,13 @@ impl Sim<'_> {
             let division = self.world.stage(tables[i]).division;
             for c in self.world.stage(tables[i]).clubs.clone() {
                 self.world.club_mut(c).division = division;
+            }
+        }
+        // f.s.yJ(): the Série D made from the state leagues ends with no club
+        if brazil_with_states && let Some(&last) = tables.last() {
+            for c in std::mem::take(&mut self.world.stage_mut(last).clubs) {
+                self.world.club_mut(c).division = 0;
+                self.world.country_mut(country).clubs.push(c);
             }
         }
         for &d in &divisions {

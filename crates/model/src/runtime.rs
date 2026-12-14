@@ -126,6 +126,9 @@ pub struct Runtime {
     /// Smart AI: each club's squad and its values by slot (squad index), best first, with a hash of the squad and the
     /// day they were worked out (`lineup::squad_values`).
     pub smart_lineups: HashMap<crate::ids::ClubId, (u64, i64, std::sync::Arc<(Vec<PlayerId>, Vec<(i32, i32, usize)>)>)>,
+    /// The original's contracts: one that ends stays ended until the game renews it in its own
+    /// moments, instead of being renewed for 180 days the day after (the differential tests).
+    pub original_contract_expiry: bool,
 }
 
 impl Runtime {

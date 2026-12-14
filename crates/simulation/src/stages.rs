@@ -174,20 +174,52 @@ impl Sim<'_> {
                 }
             }
         }
-        let (within, both, _kind) = (s.games_within_group, s.double_round, s.kind);
+        let (within, both, kind, format_code) = (s.games_within_group, s.double_round, s.kind, s.format_code);
         for row in &table {
             self.world.stage_mut(stage).groups.push(Group { clubs: row.clone() });
             if within {
                 self.league_fixtures(stage, row, both);
             }
         }
-        if !within && table.len() >= 2 {
-            // f.s.a(ArrayList, boolean, true, ArrayList): games across groups
-            let half = table.len() / 2;
-            for i in 0..half {
-                let mut combined = table[i].clone();
-                combined.extend_from_slice(&table[i + half]);
-                self.league_fixtures(stage, &combined, both);
+        if !within && (kind != 7 || self.world.game.season != 1) {
+            self.cross_group_fixtures(stage, &table, format_code, both);
+        }
+    }
+
+    /// `f.s.a(ArrayList, boolean, true, ArrayList)`: the games across groups, from the fixed
+    /// tables of formulas 7 (`t.a(ArrayList, ArrayList)`) and 10 (`t.b(ArrayList, ArrayList)`).
+    fn cross_group_fixtures(&mut self, stage: StageId, table: &[Vec<ClubId>], format_code: i32, both: bool) {
+        use crate::fixture_tables::{CROSS_GROUPS_16, CROSS_GROUPS_20};
+        let rounds: Vec<Vec<(usize, usize, usize, usize)>> = match format_code {
+            7 => CROSS_GROUPS_16.iter().map(|r| r.to_vec()).collect(),
+            10 => CROSS_GROUPS_20.iter().map(|r| r.to_vec()).collect(),
+            _ => Vec::new(),
+        };
+        let fits = rounds.iter().flatten().all(|&(g, p, h, q)| table.get(g).is_some_and(|r| p < r.len()) && table.get(h).is_some_and(|r| q < r.len()));
+        if rounds.is_empty() || !fits {
+            // Not in the original: any other format throws there (no table); each half of the
+            // groups plays the other half instead.
+            if table.len() >= 2 {
+                let half = table.len() / 2;
+                for i in 0..half {
+                    let mut combined = table[i].clone();
+                    combined.extend_from_slice(&table[i + half]);
+                    self.league_fixtures(stage, &combined, both);
+                }
+            }
+            return;
+        }
+        let s = self.world.stage(stage);
+        let competition = s.competition.expect("a stage belongs to a competition");
+        let days = self.free_days(s.kind_code(), s.skip_two_dates);
+        for (r, pairs) in rounds.iter().enumerate() {
+            let Some(&day) = days.get(r) else { break };
+            for &(g, p, h, q) in pairs {
+                self.new_match(stage, r as i32, table[g][p], table[h][q], day, competition, None);
+            }
+            let d = day as i32;
+            if !self.world.stage(stage).numbers.contains(&d) {
+                self.world.stage_mut(stage).numbers.push(d);
             }
         }
     }

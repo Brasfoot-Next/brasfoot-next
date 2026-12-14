@@ -58,6 +58,9 @@ patches-database = Banco do Novo jogo
 patches-database-summary = { $clubs } clubes · { $players } jogadores · { $leagues } ligas · { $states } estaduais
 patches-database-empty = Nenhuma fonte baixada. Baixe o banco oficial para começar um jogo.
 patches-database-loading = Montando o banco…
+patches-repairing = Parte dos arquivos do banco de times sumiu do navegador. Baixando de novo o que falta…
+patches-repair-failed = Não deu para baixar de novo o banco de times. Abra Patches e toque em Atualizar.
+patches-unreadable = Os arquivos de uma fonte não puderam ser lidos. Remova e adicione a fonte de novo em Patches.
 patches-skipped = { $count ->
     [one] 1 fonte marcada ainda não foi baixada
    *[other] { $count } fontes marcadas ainda não foram baixadas

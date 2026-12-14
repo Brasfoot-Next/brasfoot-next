@@ -195,8 +195,10 @@ async fn default_branch(fetch: &impl Fetch, owner: &str, repo: &str, progress: &
     Ok(v["default_branch"].as_str().unwrap_or("main").to_owned())
 }
 
-/// Removes the chunks of `key` the new version no longer has.
-async fn prune(store: &impl Store, key: &str, chunks: &[Chunk]) {
+/// Removes the chunks of `key` the new version no longer has. Only once the list of sources
+/// that names the new chunks is saved: a page closed in between (F5 in the browser) would
+/// otherwise keep a list whose chunks are gone, and the whole source would not load.
+pub async fn prune(store: &impl Store, key: &str, chunks: &[Chunk]) {
     for k in store.keys(&format!("{key}/")).await {
         if !chunks.iter().any(|c| k == chunk_key(key, &c.sha256)) {
             store.remove(&k).await;
@@ -229,7 +231,6 @@ pub async fn install_github(fetch: &impl Fetch, store: &impl Store, key: &str, o
         set(progress, Phase::Chunks { done, total });
     }
     set(progress, Phase::Saving);
-    prune(store, key, &index.chunks).await;
     Ok(Installed { version: Some(pack_version(&index)), manifest: index.manifest, chunks: index.chunks })
 }
 
@@ -280,9 +281,7 @@ pub async fn install_bytes(store: &impl Store, key: &str, name: &str, bytes: Vec
     })?;
     let chunk = Chunk { file: name.to_owned(), sha256: pack::sha256_hex(&bytes), size: bytes.len() as u64, files: brasfoot_datapack::tree::FileTree::files(&tree).len() };
     store.write(&chunk_key(key, &chunk.sha256), bytes).await.map_err(DownloadError::Storage)?;
-    let chunks = vec![chunk];
-    prune(store, key, &chunks).await;
-    Ok(Installed { manifest, version, chunks })
+    Ok(Installed { manifest, version, chunks: vec![chunk] })
 }
 
 #[cfg(test)]
@@ -354,7 +353,7 @@ mod tests {
         assert_eq!(block_on(store.keys("github/exemplo/base/")).len(), 2);
         assert_eq!(*progress.lock().unwrap(), Phase::Saving);
 
-        // a new picture: only the trophies chunk is fetched again, the old one is removed
+        // a new picture: only the trophies chunk is fetched again
         let second = packed(&mut fake, b"\x89PNGtwo");
         fake.asked.lock().unwrap().clear();
         let updated = block_on(install_github(&fake, &store, "github/exemplo/base", "exemplo", "base", &progress)).unwrap();
@@ -362,6 +361,10 @@ mod tests {
         let asked = fake.asked.lock().unwrap().clone();
         assert!(asked.iter().any(|u| u.ends_with("/trophies.zip")));
         assert!(!asked.iter().any(|u| u.ends_with("/data.zip")));
+        // the old picture stays until the list naming the new one is saved, then goes
+        assert_eq!(block_on(store.keys("github/exemplo/base/")).len(), 3);
+        assert!(first.chunks.iter().all(|c| block_on(store.read(&chunk_key("github/exemplo/base", &c.sha256))).is_some()));
+        block_on(prune(&store, "github/exemplo/base", &updated.chunks));
         let keys = block_on(store.keys("github/exemplo/base/"));
         assert_eq!(keys.len(), 2);
         assert!(second.chunks.iter().all(|c| keys.contains(&chunk_key("github/exemplo/base", &c.sha256))));

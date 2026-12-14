@@ -25,8 +25,26 @@ public class SimHarness {
    /** {country id, clubs}: France (P72) and Portugal (P154). */
    /** BF_WORLD: a career with the international club cups and every national team. */
    static final boolean WORLD = System.getenv("BF_WORLD") != null;
+   /**
+    * BF_STATES: Brazil with its clubs spread over the states and the state championships on
+    * (jogaEstadual), with the configurations of STATE_CONFIGS written to conf_estadual, and
+    * France beside it.
+    */
+   static final boolean STATES = System.getenv("BF_STATES") != null;
+   /** The clubs of each Brazilian state with BF_STATES: {state (aq.rX), clubs}. */
+   static final int[][] STATE_CLUBS = {{25, 30}, {18, 16}, {12, 14}, {22, 12}, {17, 8}, {4, 6}, {23, 6}, {9, 2}, {5, 2}, {6, 2}, {8, 2}};
+   /**
+    * w.j(String): state, division, formula (aq.sL), relegated, tiebreak, the finals' legs. São
+    * Paulo's first division plays the 2021 groups, its second one breaks ties without penalties;
+    * Rio's second division has no configuration and Santa Catarina asks for more teams than it
+    * has: both take the default. (A formula bigger than the clubs left for its division, though
+    * not than the state's, throws in w.dY(): none here.)
+    */
+   static final String[] STATE_CONFIGS = {"25,1,7,2,0,2,2,1", "25,2,4,2,1,1,1,1", "18,1,1,2,0,2,2,2", "12,1,4,2,1,2,1,2", "22,1,5,3,0,1,1,1",
+      "17,1,1,2,0,2,2,2", "23,1,9,2,0,2,2,2"};
    /** {country, clubs}: France and Portugal; with BF_WORLD, ten countries of five confederations. */
    static final int[][] COUNTRIES = System.getenv("BF_COUNTRIES") != null ? countries(System.getenv("BF_COUNTRIES"))
+      : STATES ? new int[][]{{29, 100}, {72, 20}}
       : WORLD
       ? new int[][]{{72, 40}, {154, 20}, {65, 20}, {29, 20}, {11, 16}, {131, 12}, {68, 12}, {107, 12}, {57, 12}, {129, 12}}
       : new int[][]{{72, 40}, {154, 20}};
@@ -130,7 +148,7 @@ public class SimHarness {
       t.setValid(true);
       t.setId(id);
       t.setPais(country);
-      t.setEstado(-1);
+      t.setEstado(STATES && country == 29 ? stateOf(number) : -1);
       t.setNivel(5 + setup.nextInt(18));
       t.setReputacao(number < 4 ? 4 : number < 12 ? 3 : number < 24 ? 2 : 1);
       String name = CLUB_WORDS[number % CLUB_WORDS.length] + " " + TOWNS[(number / CLUB_WORDS.length) % TOWNS.length] + " " + (number + 1);
@@ -155,6 +173,35 @@ public class SimHarness {
       return t;
    }
 
+   /** BF_STATES: the state of the Brazilian club with that number, spread so that each state has clubs of every level. */
+   static int stateOf(int number) {
+      int[] states = new int[100];
+      int i = 0;
+      for (int[] s : STATE_CLUBS) for (int k = 0; k < s[1]; k++) states[i++] = s[0];
+      return states[(number * 37) % 100];
+   }
+
+   /** BF_STATES: STATE_CONFIGS as the game's own files (w.P(int)), and a copy for the Rust side in <out>/states-conf. */
+   static void writeStateConfigs(Path outDir) throws Exception {
+      Path dir = Paths.get(System.getProperty("user.dir"), "conf_estadual");
+      Files.createDirectories(dir);
+      Path copy = outDir.resolve("states-conf");
+      Files.createDirectories(copy);
+      try (DirectoryStream<Path> old = Files.newDirectoryStream(copy)) {
+         for (Path f : old) Files.delete(f);
+      }
+      TreeSet<Integer> states = new TreeSet<>();
+      for (String line : STATE_CONFIGS) {
+         best.w.j(line);
+         states.add(Integer.parseInt(line.split(",")[0]));
+      }
+      for (int state : states) {
+         best.w.P(state);
+         Path file = dir.resolve(best.aq.rX[state] + ".ces");
+         Files.copy(file, copy.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+      }
+   }
+
    /**
     * With BF_TEAMS_DIR, each made-up team is also written as a team file ("0001_ficticio_1.ban",
     * in creation order), for the Rust new game to start from the same teams.
@@ -173,7 +220,7 @@ public class SimHarness {
       c.a.SR = new best.f();
       c.a.afQ = new best.ay();
       est.Options options = c.a.vM();
-      options.setJogaEstadual(false);
+      options.setJogaEstadual(STATES);
       options.setJogaIntClubes(WORLD);
       options.setJogaSelecoesAll(WORLD);
       options.setJogaRegionais(false);
@@ -182,7 +229,7 @@ public class SimHarness {
       options.setAutoSalvar(0);
       new best.M(false);
       c.a.SR.I(2022);
-      c.a.SR.setJogaEstadual(false);
+      c.a.SR.setJogaEstadual(STATES);
       c.a.SR.setJogaIntClubes(WORLD);
       c.a.SR.setJogaSelecoesAll(WORLD);
       c.a.SR.setJogaRegionais(false);
@@ -220,7 +267,8 @@ public class SimHarness {
       c.a.SR.bG = new ArrayList();
       best.p.ds();
       best.p.dg();
-      best.p.dh();
+      // a.bV.oq(): only with the regional cups on (with no Brazilian club in a region, it finds none)
+      if (c.a.SR.isJogaRegionais()) best.p.dh();
       c.a.SR.az();
    }
 
@@ -251,6 +299,8 @@ public class SimHarness {
             new best.M(true);
             best.n.cU();
             for (String c : EngineHarness.STATIC_RANDOMS) Class.forName(c, true, SimHarness.class.getClassLoader());
+            // before the counter is set: the files' writing is outside the game
+            if (STATES) writeStateConfigs(outDir);
             Random.class.getMethod("bfSetNext", long.class).invoke(null, 1L);
             // the calendar days take the time of day of "now": a fixed one, 2026-10-20 14:30:15.250 UTC
             GregorianCalendar.class.getMethod("bfSetNow", long.class).invoke(null, 1792506615250L);
@@ -268,7 +318,7 @@ public class SimHarness {
                System.out.println("human coach at " + c.a.SR.x(1).getNome());
                return;
             }
-            String start = outDir.resolve((System.getenv("BF_FIXTURE_PREFIX") != null ? System.getenv("BF_FIXTURE_PREFIX") : WORLD ? "world-" : "") + "sim-start.s22").toString();
+            String start = outDir.resolve((System.getenv("BF_FIXTURE_PREFIX") != null ? System.getenv("BF_FIXTURE_PREFIX") : WORLD ? "world-" : STATES ? "states-" : "") + "sim-start.s22").toString();
             EngineHarness.write(start);
             EngineHarness.load(start);
             EngineHarness.resetRandomness(firstSeed);
@@ -287,7 +337,7 @@ public class SimHarness {
                else if (clock) modTick();
             }
             HumanHarness.checkpoint("end");
-            String prefix = (System.getenv("BF_FIXTURE_PREFIX") != null ? System.getenv("BF_FIXTURE_PREFIX") : WORLD ? "world-" : "") + (clock ? "clock-" : awards ? "awards-" : "sim-") + systemsPrefix() + (market != null ? "market-" : "") + "after-";
+            String prefix = (System.getenv("BF_FIXTURE_PREFIX") != null ? System.getenv("BF_FIXTURE_PREFIX") : WORLD ? "world-" : STATES ? "states-" : "") + (clock ? "clock-" : awards ? "awards-" : "sim-") + systemsPrefix() + (market != null ? "market-" : "") + "after-";
             EngineHarness.write(outDir.resolve(prefix + days + ".s22").toString());
             if (awards) {
                String save = c.a.SR.br() == null || c.a.SR.br().isEmpty() ? "sem_nome" : c.a.SR.br();

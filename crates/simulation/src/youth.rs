@@ -54,6 +54,7 @@ impl Sim<'_> {
             self.youth_year(p, &mut lists);
             i += 1;
         }
+        self.runtime.checkpoint("best.f.c");
         self.youth_intake();
         for p in std::mem::take(&mut lists.promoted) {
             if let Some(i) = self.world.game.youth_players.iter().position(|&x| x == p) {
@@ -65,6 +66,7 @@ impl Sim<'_> {
                 self.world.game.youth_players.push(p);
             }
         }
+        self.runtime.checkpoint("best.F.fK");
         for p in self.world.game.players.clone() {
             self.compute_market_value(p);
             self.compute_salary(p);

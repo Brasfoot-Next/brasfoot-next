@@ -40,6 +40,8 @@ fn compare(days: u32) {
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     // the game's name lists (game data, read-only)
     runtime.names = NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    // the port renews ended contracts the next day; the game does not
+    runtime.original_contract_expiry = true;
     let mut systems = ModSystems::new(ModConfig::parse(SYSTEMS_OFF));
     world.game.interactive = false;
     for _ in 0..days {

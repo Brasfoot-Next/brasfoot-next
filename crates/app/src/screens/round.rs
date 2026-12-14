@@ -300,6 +300,24 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
     let (Some(h), Some(a)) = (g.home, g.away) else { return false };
     let human = world.club(h).human || world.club(a).human;
     let finished = !state.round.on;
+    let (minute, half) = (state.round.minute(), state.round.half());
+    let live = Live {
+        running: !state.paused && state.substitutions.is_none(),
+        minute: (half, minute),
+        playing: !(state.round.is_over() || half == 1 && minute > 48),
+        live_numbers,
+        // the slowest speed plays as is, the faster ones up to three times faster
+        speed: [1.0, 1.3, 1.8, 2.2, 2.6, 3.0][speed.min(5)],
+    };
+    if !finished {
+        if state.pitch.as_ref().is_none_or(|p| p.game_match() != m) {
+            state.pitch = Some(PitchPlay::new(m));
+        }
+        // before the score: the minute's goals wait for the pitch from this frame on
+        if let Some(play) = state.pitch.as_mut() {
+            play.step(ui.ctx(), t, world, &live);
+        }
+    }
     // goals the pitch has not scored yet wait, in the score and in the events
     let to_come = state.pitch.as_ref().filter(|p| p.game_match() == m && !finished).map(|p| p.goals_to_come()).unwrap_or_default();
     let goals = [goals[0] - to_come[0], goals[1] - to_come[1]];
@@ -350,20 +368,8 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
             match_view::ratings(ui, t, world, m, (room - 36.0 - 90.0).max(120.0));
             ui.add_space(8.0);
         } else {
-            if state.pitch.as_ref().is_none_or(|p| p.game_match() != m) {
-                state.pitch = Some(PitchPlay::new(m));
-            }
             let pitch_height = (room - 22.0 - 40.0 - 96.0 - 44.0).clamp(150.0, width * 0.5);
             let size = vec2(width.min(pitch_height * 2.1), pitch_height);
-            let (minute, half) = (state.round.minute(), state.round.half());
-            let live = Live {
-                running: !state.paused && state.substitutions.is_none(),
-                minute: (half, minute),
-                playing: !(state.round.is_over() || half == 1 && minute > 48),
-                live_numbers,
-                // the slowest speed plays as is, the faster ones up to three times faster
-                speed: [1.0, 1.3, 1.8, 2.2, 2.6, 3.0][speed.min(5)],
-            };
             if let Some(play) = state.pitch.as_mut() {
                 ui.vertical_centered(|ui| match_view::pitch(ui, t, world, play, &live, size));
             }

@@ -110,7 +110,9 @@ impl Sim<'_> {
         self.runtime.checkpoint("best.ag.jO");
         self.runtime.checkpoint("best.ag.jS");
         self.league_clubs_market();
+        self.runtime.checkpoint("best.ag.jU");
         self.other_clubs_market();
+        self.runtime.checkpoint("best.ag.jR");
         for club in self.world.game.clubs.clone() {
             if !self.world.club(club).human {
                 self.fill_squad(club);
@@ -153,6 +155,7 @@ impl Sim<'_> {
 
     /// `ag.a(ah, int, boolean)`
     pub(crate) fn club_market(&mut self, club: ClubId, place: i32, league: bool) {
+        self.runtime.checkpoint("best.ag.a(Lbest/ah;IZ)V");
         let deals = match place {
             ..=1 => 1,
             ..=5 => 2,
@@ -169,6 +172,7 @@ impl Sim<'_> {
 
     /// `ag.a(ah, boolean, boolean)`: the club lets a player of a crowded position go.
     fn sell_one(&mut self, club: ClubId, league: bool, crowded: bool) {
+        self.runtime.checkpoint("best.ag.a(Lbest/ah;ZZ)V");
         let counts = self.squad_counts(club, true);
         const FULL: [i32; 6] = [4, 5, 5, 10, 8, 0];
         const ENOUGH: [i32; 6] = [3, 4, 4, 8, 6, 0];
@@ -682,6 +686,7 @@ impl Sim<'_> {
     /// `F.a(ah, int, boolean, boolean, boolean)` for a sale: the player moves, the history
     /// keeps the deal.
     pub fn transfer(&mut self, p: PlayerId, to: ClubId, fee: i32) {
+        self.runtime.checkpoint("best.F.a(Lbest/ah;IZZZ)V");
         self.move_player(p, to, fee, false, false);
     }
 

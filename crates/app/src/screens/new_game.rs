@@ -135,7 +135,7 @@ impl NewGameScreen {
     fn load(loaded: Arc<Loaded>, dir: std::path::PathBuf) -> mpsc::Receiver<(NewGame, GameOptions)> {
         let (tx, rx) = mpsc::channel();
         let load = move || {
-            let (teams, configs, _) = brasfoot_datapack::database::to_templates(&loaded.database.content);
+            let (teams, configs, state_configs) = brasfoot_datapack::database::to_templates(&loaded.database.content);
             let path = dir.join("options.bcf");
             let mut options = brasfoot_persistence::game_data::read_options(&path);
             // not the game's 0 ("Não"): without the game's options a new career warns a month
@@ -144,6 +144,7 @@ impl NewGameScreen {
                 options.contract_end_warning = 2;
             }
             let mut new_game = NewGame::new(teams, configs);
+            new_game.state_configs = state_configs;
             // a.hU: Brazil is the league chosen at first
             for l in &mut new_game.leagues {
                 l.selected = l.country == 29;

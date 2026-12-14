@@ -60,11 +60,17 @@ impl Sim<'_> {
         }
         // f.aB(): at.mx() only clears the competitions' transient lists (tV, tW).
         self.day_tasks(false);
-        let today_ms = self.world.today_millis();
-        for p in self.world.game.players.clone() {
-            let pl = self.world.player(p);
-            if pl.club.is_some() && pl.contract_until < today_ms {
-                self.extend_contract(p, 180, true);
+        // Not in the original: a contract that ended is renewed for 180 days the next day. There
+        // a player with an ended contract stays in the squad until the game renews him in its
+        // own moments, and the line-up screen would not field him. Off with
+        // `Runtime::original_contract_expiry`, which the differential tests set.
+        if !self.runtime.original_contract_expiry {
+            let today_ms = self.world.today_millis();
+            for p in self.world.game.players.clone() {
+                let pl = self.world.player(p);
+                if pl.club.is_some() && pl.contract_until < today_ms {
+                    self.extend_contract(p, 180, true);
+                }
             }
         }
         self.next_day();
@@ -118,6 +124,12 @@ impl Sim<'_> {
 
     /// `f.s.pO()`: the round of a league stage is over.
     fn league_round(&mut self, stage: StageId) {
+        // Not in the original: a stage with no team has nothing to end. Careers made before the
+        // fix in `continental_cups_new_season` keep the national cups' emptied stages on the
+        // calendar, and ending one built a knockout from no team (a panic on 19/07/2027).
+        if self.world.stage(stage).clubs.is_empty() {
+            return;
+        }
         for m in self.today_matches() {
             if self.world.game_match(m).stage == Some(stage) {
                 let (home, away) = self.sides(m);
@@ -176,7 +188,15 @@ impl Sim<'_> {
                 }
             }
             "aj" => self.evolve_players(),
-            "cD" => self.brazilian_cup_after_regionals(),
+            // a.f(int): the Série D and the cup from the state leagues (a.m()), else after the
+            // regional cups (a.l())
+            "cD" => {
+                if self.world.game.flag_bc {
+                    self.serie_d_and_cup_from_state_leagues();
+                } else if self.world.game.plays_regionals {
+                    self.brazilian_cup_after_regionals();
+                }
+            }
             "dJ" => {
                 // a.o(): the human clubs pay the interest of their bank loan (C.eQ())
                 for club in self.world.game.human_clubs.clone() {

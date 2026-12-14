@@ -37,6 +37,8 @@ fn compare(days: u32) {
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     runtime.trace_seeds = std::env::var("BF_TRACE_RNG").is_ok();
     runtime.names = brasfoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    // the port renews ended contracts the next day; the game does not
+    runtime.original_contract_expiry = true;
     let mut hooks = NoSystems::default();
     world.game.interactive = false;
     runtime.checkpoint("start");

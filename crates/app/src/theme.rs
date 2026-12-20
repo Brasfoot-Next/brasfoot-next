@@ -120,6 +120,10 @@ pub fn apply(ctx: &egui::Context) {
     v.widgets.inactive.corner_radius = radius;
     v.widgets.hovered.corner_radius = radius;
     v.widgets.active.corner_radius = radius;
+    // egui grows a hovered or pressed widget by a pixel: on the buttons it reads as a shake
+    v.widgets.hovered.expansion = 0.0;
+    v.widgets.active.expansion = 0.0;
+    v.widgets.open.expansion = 0.0;
     // every window and popup rounded like the dialogs
     v.window_corner_radius = CornerRadius::same(12);
     v.menu_corner_radius = CornerRadius::same(10);

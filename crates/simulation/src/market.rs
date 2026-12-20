@@ -814,19 +814,19 @@ impl Sim<'_> {
         if loan_return {
             player.on_loan = false;
         }
-        if self.world.club(from).human && self.world.club(to).human {
-            self.world.player_mut(p).sold_between_humans = true;
-            self.world.club_income(from, fee, 1);
-            self.world.club_payment(to, fee, 1);
-        } else if loan || loan_return {
-            // no money moves
-        } else if self.world.club(from).human {
-            self.world.club_mut(from).cash += fee as i64;
-            self.world.club_mut(from).finances.income_transfers += fee as i64;
+        // a loan moves no money; a human seller gets the fee (`ah.v`) and a human buyer pays it
+        // (`ah.w`), once each, also when both are human
+        if !loan && !loan_return {
+            if self.world.club(from).human {
+                self.world.club_income(from, fee, 1);
+            }
+            if self.world.club(to).human {
+                self.world.club_payment(to, fee, 1);
+            }
         }
-        if !loan && !loan_return && self.world.club(to).human {
-            self.world.club_mut(to).cash -= fee as i64;
-            self.world.club_mut(to).finances.expense_transfers += fee as i64;
+        if self.world.club(from).human && self.world.club(to).human {
+            // F.e(true)
+            self.world.player_mut(p).sold_between_humans = true;
         }
         self.extend_contract(p, if loan { 365 } else { 180 }, true);
         let player = self.world.player_mut(p);

@@ -284,6 +284,34 @@ mod tests {
     }
 
     #[test]
+    fn a_sale_between_humans_moves_the_fee_once() {
+        let (mut world, mut runtime, buyer, seller, p) = test_world();
+        world.club_mut(seller).human = true;
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+
+        sim.complete_sale_between_humans(p, buyer, 2_000_000);
+        assert_eq!(world.player(p).club, Some(buyer));
+        assert!(world.player(p).sold_between_humans);
+        assert_eq!(world.club(buyer).cash, 3_000_000);
+        assert_eq!(world.club(buyer).finances.expense_transfers, 2_000_000);
+        assert_eq!(world.club(seller).cash, 7_000_000);
+        assert_eq!(world.club(seller).finances.income_transfers, 2_000_000);
+    }
+
+    #[test]
+    fn a_loan_between_humans_moves_no_money() {
+        let (mut world, mut runtime, buyer, seller, p) = test_world();
+        world.club_mut(seller).human = true;
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+
+        assert_eq!(sim.borrow_listed(p, buyer), LoanAnswer::Borrowed);
+        assert_eq!(world.club(buyer).cash, 5_000_000);
+        assert_eq!(world.club(seller).cash, 5_000_000);
+    }
+
+    #[test]
     fn buy_listed_transfers_at_exact_listed_price() {
         let (mut world, mut runtime, buyer, seller, p) = test_world();
         let mut hooks = NoSystems::default();

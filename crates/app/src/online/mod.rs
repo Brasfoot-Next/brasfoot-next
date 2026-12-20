@@ -696,7 +696,7 @@ pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
 fn host_event(s: &mut CareerScreen, online: &mut Online, event: HostEvent, t: &Translator, now: f64) {
     match event {
         HostEvent::TakeClub { key, club, coach_name, nationality } => {
-            s.career.add_human_coach(club, &coach_name, nationality);
+            s.career.add_room_coach(club, &coach_name, nationality);
             let Some(&coach) = s.career.world.game.human_coaches.last() else { return };
             let Side::Host(h) = &mut online.side else { return };
             let name = h.room.member(&key).map(|m| m.name.clone()).unwrap_or_default();

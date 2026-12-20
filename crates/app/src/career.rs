@@ -4,7 +4,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use brasfoot_model::ids::{ClubId, MatchId};
+use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
 use brasfoot_model::rng::RandomSource;
 use brasfoot_model::runtime::Runtime;
 use brasfoot_model::world::World;
@@ -453,6 +453,18 @@ impl Career {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.hire_new_human_coach(club, name, nationality);
     }
 
+    /// A club a player takes in an online room. Not in the original: in the room's first
+    /// season the club starts with the cash a new game gives a human's club (`ah.kH()`), as
+    /// the host's did; taken from the AI it would keep the fortune the smart AI's economy
+    /// writes into its cash every day, hundreds of millions for a big club.
+    pub fn add_room_coach(&mut self, club: ClubId, name: &str, nationality: i32) {
+        if self.world.game.season <= 1 {
+            let cash = self.sim().starting_cash(club);
+            self.world.club_mut(club).cash = cash;
+        }
+        self.add_human_coach(club, name, nationality);
+    }
+
     fn sim(&mut self) -> Sim<'_> {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }
     }
@@ -566,10 +578,34 @@ impl Career {
     /// One tick of the round. When the game opened the substitutions window (`a.cD`, at half
     /// time or after a red card or an injury of the human's club) the match and whether it is
     /// half time come back: the screen shows the window before the next tick.
+    /// A question the round asks (`LiveRound::question`) stops it until the screen answers
+    /// with `answer_penalty_taker` or `answer_shootout_order`; a tick with it still open takes
+    /// the default answer.
     pub fn step_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) -> Option<(MatchId, bool)> {
-        let mut screen = ScreenDecisions::default();
+        let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         screen.substitutions
+    }
+
+    /// `a.gh` answered: the penalty is taken and the minute goes on, which may ask again.
+    pub fn answer_penalty_taker(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, taker: Option<PlayerId>) -> Option<(MatchId, bool)> {
+        let mut screen = self.screen_decisions();
+        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_penalty_taker(round, taker);
+        screen.substitutions
+    }
+
+    /// `a.C` answered: the shoot-outs go on, which may ask again.
+    pub fn answer_shootout_order(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, order: Vec<PlayerId>) -> Option<(MatchId, bool)> {
+        let mut screen = self.screen_decisions();
+        Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_shootout_order(round, order);
+        screen.substitutions
+    }
+
+    /// Online the screen asks only for the player's own club (the other players' sides take
+    /// the engine's taker and the listed order); offline for every human club.
+    fn screen_decisions(&self) -> ScreenDecisions {
+        let asks = if self.me.is_some() { Asks::Only(self.human_club()) } else { Asks::AnyHuman };
+        ScreenDecisions { substitutions: None, asks }
     }
 
     /// `a.ji.qW()`: a player of the human's club retires now; true when he did.
@@ -643,14 +679,27 @@ impl Career {
 /// The human of the screens: the game's questions the screens answer later. The window `a.cD`
 /// opens after the tick that asked for it; its changes count from the next minute on, where
 /// the original made them inside the tick.
-#[derive(Default)]
 struct ScreenDecisions {
     substitutions: Option<(MatchId, bool)>,
+    asks: Asks,
+}
+
+/// The clubs whose penalty taker and shoot-out order the screen asks for.
+enum Asks {
+    AnyHuman,
+    Only(Option<ClubId>),
 }
 
 impl HumanDecisions for ScreenDecisions {
     fn substitutions(&mut self, _world: &mut World, game_match: MatchId, half_time: bool) {
         self.substitutions.get_or_insert((game_match, half_time));
+    }
+
+    fn asks_on_screen(&mut self, world: &World, club: ClubId) -> bool {
+        match self.asks {
+            Asks::AnyHuman => world.club(club).human,
+            Asks::Only(mine) => mine == Some(club),
+        }
     }
 }
 

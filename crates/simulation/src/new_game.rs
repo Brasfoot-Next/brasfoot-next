@@ -460,16 +460,23 @@ impl Sim<'_> {
 
     /// `ah.kH()`: the division's base cash and yearly income.
     fn base_books(&mut self, club: ClubId) {
+        let division = self.world.club(club).division as usize;
+        let cash = self.starting_cash(club);
+        let c = self.world.club_mut(club);
+        c.cash = cash;
+        c.finances.income_type6 += crate::tables::BASE_INCOME[division][0];
+    }
+
+    /// The cash `ah.kH()` gives a club at a new game: its division's base, with the wages on
+    /// top outside Brazil when the states play.
+    pub fn starting_cash(&self, club: ClubId) -> i64 {
         let c = self.world.club(club);
-        let division = c.division as usize;
-        let mut cash = crate::tables::BASE_CASH[division][0];
+        let mut cash = crate::tables::BASE_CASH[c.division as usize][0];
         if c.country != 29 && self.world.game.plays_state {
             let wages = self.world.club_wages(club);
             cash = (cash as f64 + 3.2 * wages as f64) as i64;
         }
-        let c = self.world.club_mut(club);
-        c.cash = cash;
-        c.finances.income_type6 += crate::tables::BASE_INCOME[division][0];
+        cash
     }
 
     /// `Z.Ar()`: the country's divisions from its best clubs down, each with its table and

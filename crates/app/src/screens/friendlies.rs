@@ -473,7 +473,8 @@ impl PreSeasonState {
 /// one was set up (`jH.AU()`) and starts the season (`f.az()`, `f.V()`).
 pub fn pre_season_window(s: &mut CareerScreen, state: &mut PreSeasonState, ctx: &egui::Context, t: &Translator, files: &GameFiles) -> bool {
     let mut started = false;
-    // the window has no way out but its button
+    let mut start = false;
+    // the backdrop and Esc do not close it: a stray click would start the season
     let mut open = true;
     let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(16);
     let year = s.career.world.game.start_year + s.career.world.season() - 1;
@@ -483,6 +484,13 @@ pub fn pre_season_window(s: &mut CareerScreen, state: &mut PreSeasonState, ctx: 
             ui.vertical(|ui| {
                 ui.label(RichText::new(t.text("pre-season-title", Some(&args([("year", year)])))).font(theme::bold(20.0)).color(theme::TEXT));
                 ui.label(RichText::new(t.text("pre-season-subtitle", None)).font(theme::regular(12.0)).color(theme::MUTED));
+            });
+            // Not in the original: a.jH has no way out but its button; the X leaves as the
+            // button does, the season starting with whatever friendlies were set
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                if widgets::close_button(ui) {
+                    start = true;
+                }
             });
         });
         ui.add_space(10.0);
@@ -515,25 +523,28 @@ pub fn pre_season_window(s: &mut CareerScreen, state: &mut PreSeasonState, ctx: 
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if controls::button(ui, &t.text("pre-season-start", None), controls::Kind::Primary, true).clicked() {
-                    let tour = &state.tournament;
-                    if tour.created {
-                        let name = if tour.name.trim().is_empty() { t.text("friendly-tournament-default-name", None) } else { tour.name.trim().to_owned() };
-                        let city = if tour.city.trim().is_empty() { t.text("friendly-tournament-default-city", None) } else { tour.city.trim().to_owned() };
-                        s.career.create_friendly_tournament(tour.participants.clone(), tour.formula, &name, &city, tour.draw);
-                    }
-                    // online, the room's host starts the season once everyone is ready
-                    if let Some(online) = s.online.as_mut() {
-                        online.set_ready(true);
-                        started = true;
-                    } else { match s.career.start_season() {
-                        Ok(()) => started = true,
-                        Err(CareerError::NotPortedYet(what)) => state.error = Some(t.text("status-not-ported", Some(&args([("what", what)])))),
-                        Err(CareerError::Read(e)) => state.error = Some(e),
-                    } }
+                    start = true;
                 }
                 ui.label(RichText::new(t.text("pre-season-start-hint", None)).font(theme::regular(11.0)).color(theme::MUTED));
             });
         });
+        if start {
+            let tour = &state.tournament;
+            if tour.created {
+                let name = if tour.name.trim().is_empty() { t.text("friendly-tournament-default-name", None) } else { tour.name.trim().to_owned() };
+                let city = if tour.city.trim().is_empty() { t.text("friendly-tournament-default-city", None) } else { tour.city.trim().to_owned() };
+                s.career.create_friendly_tournament(tour.participants.clone(), tour.formula, &name, &city, tour.draw);
+            }
+            // online, the room's host starts the season once everyone is ready
+            if let Some(online) = s.online.as_mut() {
+                online.set_ready(true);
+                started = true;
+            } else { match s.career.start_season() {
+                Ok(()) => started = true,
+                Err(CareerError::NotPortedYet(what)) => state.error = Some(t.text("status-not-ported", Some(&args([("what", what)])))),
+                Err(CareerError::Read(e)) => state.error = Some(e),
+            } }
+        }
     });
     if let Some(f) = state.friendlies.as_mut() {
         fee_question(&mut s.career, f, ctx, t);

@@ -25,6 +25,13 @@ pub trait HumanDecisions {
         None
     }
 
+    /// Whether a screen asks the human of `club` itself in `a.gh` and `a.C`: the round then
+    /// stops with the question (`LiveRound::question`) and goes on with the answer, where
+    /// `penalty_taker` and `shootout_order` answer at once.
+    fn asks_on_screen(&mut self, _world: &World, _club: ClubId) -> bool {
+        false
+    }
+
     /// `a.C`: the shoot-out order of the human's club, from its players on the pitch as listed.
     fn shootout_order(&mut self, _world: &World, _game_match: MatchId, _club: ClubId, listed: Vec<PlayerId>) -> Vec<PlayerId> {
         listed

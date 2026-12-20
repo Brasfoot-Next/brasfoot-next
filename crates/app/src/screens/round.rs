@@ -36,6 +36,8 @@ const OTHER_SPEEDS: [u64; 6] = [1200, 700, 300, 100, 70, 30];
 
 pub struct RoundState {
     pub round: LiveRound,
+    /// The windows of the penalties (`a.gh`, `a.gb`, `a.C`, `a.bg`).
+    penalties: crate::screens::penalties::Penalties,
     pub paused: bool,
     pub last_tick: Instant,
     /// The match on top.
@@ -71,7 +73,7 @@ struct SubstitutionsWindow {
 
 impl RoundState {
     pub fn new(round: LiveRound) -> Self {
-        let mut state = RoundState { round, paused: false, last_tick: Instant::now(), featured: None, history: Vec::new(), pitch: None, substitutions: None, window_asked: false, remote_wait: None };
+        let mut state = RoundState { round, paused: false, last_tick: Instant::now(), featured: None, history: Vec::new(), pitch: None, substitutions: None, window_asked: false, remote_wait: None, penalties: Default::default() };
         state.after_step(false);
         state
     }
@@ -142,6 +144,25 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
             state.last_tick = Instant::now();
             crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Done);
         }
+    } else {
+        penalties(s, state, ctx, t, files);
+    }
+}
+
+/// The penalties' windows over the round's; an answer moves the round on.
+fn penalties(s: &mut CareerScreen, state: &mut RoundState, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
+    use crate::screens::penalties::Done;
+    let asks = !crate::online::round_is_remote(s);
+    let Some(done) = state.penalties.show(ctx, t, files, &s.career.world, &state.round, asks) else { return };
+    let asked = match done {
+        Done::Taker(taker) => s.career.answer_penalty_taker(&mut state.round, taker),
+        Done::Order(order) => s.career.answer_shootout_order(&mut state.round, order),
+    };
+    state.last_tick = Instant::now();
+    state.after_step(true);
+    let asked = if s.online.is_some() { crate::online::after_tick(s, &state.round, asked, crate::online::clock()) } else { asked };
+    if let Some((m, half_time)) = asked {
+        open_substitutions(s, state, m, half_time);
     }
 }
 
@@ -182,7 +203,11 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
     // player's window holds it
     let remote = crate::online::round_is_remote(s);
     let held = crate::online::round_held(s);
-    if !remote && !held && !state.paused && state.round.on && state.substitutions.is_none() {
+    let penalties = state.penalties.holds(&state.round);
+    if penalties {
+        state.last_tick = Instant::now();
+    }
+    if !remote && !held && !penalties && !state.paused && state.round.on && state.substitutions.is_none() {
         if state.last_tick.elapsed() >= interval {
             let asked = s.career.step_live_round(&mut state.round);
             state.last_tick = Instant::now();
@@ -368,7 +393,8 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
             match_view::ratings(ui, t, world, m, (room - 36.0 - 90.0).max(120.0));
             ui.add_space(8.0);
         } else {
-            let pitch_height = (room - 22.0 - 40.0 - 96.0 - 44.0).clamp(150.0, width * 0.5);
+            // clamp() panics with its max under its min: a narrow window keeps the 150
+            let pitch_height = (room - 22.0 - 40.0 - 96.0 - 44.0).clamp(150.0, (width * 0.5).max(150.0));
             let size = vec2(width.min(pitch_height * 2.1), pitch_height);
             if let Some(play) = state.pitch.as_mut() {
                 ui.vertical_centered(|ui| match_view::pitch(ui, t, world, play, &live, size));
@@ -627,11 +653,13 @@ fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: 
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if !state.round.on {
-                if controls::button(ui, &t.text("live-round-continue", None), controls::Kind::Primary, true).clicked() {
+                let shootout = state.penalties.shootout_to_come(&state.round);
+                if controls::button(ui, &t.text("live-round-continue", None), controls::Kind::Primary, !shootout).clicked() {
                     *open = false;
                 }
             } else if !remote && controls::button(ui, &t.text("live-round-speed-instant", None), controls::Kind::Secondary, true).clicked() {
                 s.career.finish_live_round(&mut state.round);
+                state.penalties.skip_kicks(&state.round);
                 state.after_step(true);
                 if s.online.is_some() {
                     crate::online::after_tick(s, &state.round, None, crate::online::clock());

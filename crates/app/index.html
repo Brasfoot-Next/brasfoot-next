@@ -42,6 +42,43 @@
             font-weight: 600;
             cursor: pointer;
         }
+        #crash_banner {
+            display: none;
+            position: fixed;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: min(560px, 90vw);
+            padding: 18px 20px;
+            flex-direction: column;
+            gap: 12px;
+            background: #1e293b;
+            color: #e2e8f0;
+            border: 1px solid #b91c1c;
+            border-radius: 10px;
+            font: 14px system-ui, sans-serif;
+            z-index: 20;
+        }
+        #crash_message {
+            max-height: 30vh;
+            overflow: auto;
+            padding: 8px;
+            background: #0f172a;
+            border-radius: 6px;
+            font: 12px ui-monospace, monospace;
+            white-space: pre-wrap;
+            user-select: text;
+        }
+        #crash_banner button {
+            align-self: flex-end;
+            background: #3b82f6;
+            color: #fff;
+            border: 0;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
         #the_canvas_id {
             width: 100%;
             height: 100%;
@@ -53,6 +90,13 @@
     <canvas id="the_canvas_id"></canvas>
     <div id="update_banner">
         <span>Nova versão do Brasfoot Next disponível. Salve o jogo e recarregue.</span>
+        <button onclick="location.reload()">Recarregar</button>
+    </div>
+    <!-- Shown by main.rs when the game panics: the canvas stops, the message is for the report. -->
+    <div id="crash_banner">
+        <strong>O jogo encontrou um erro e parou.</strong>
+        <span>Recarregue a página para voltar ao último jogo salvo. Se puder, mande a mensagem abaixo no Discord ou no GitHub para a gente corrigir.</span>
+        <div id="crash_message"></div>
         <button onclick="location.reload()">Recarregar</button>
     </div>
     <script>

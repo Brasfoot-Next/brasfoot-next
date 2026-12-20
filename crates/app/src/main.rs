@@ -69,7 +69,14 @@ fn main() {
             .dyn_into::<web_sys::HtmlCanvasElement>()
             .expect("the_canvas_id was not a HtmlCanvasElement");
 
-        let start_result = eframe::WebRunner::new()
+        let runner = eframe::WebRunner::new();
+        // a panic stops the app (eframe's hook, kept): the page says so, with the message
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            previous(info);
+            show_crash(&info.to_string());
+        }));
+        let start_result = runner
             .start(
                 canvas,
                 web_options,
@@ -87,4 +94,16 @@ fn main() {
             log::error!("Failed to start eframe: {e:?}");
         }
     });
+}
+
+/// The page's crash banner (`index.html`) with the panic's message, over the stopped canvas.
+#[cfg(target_arch = "wasm32")]
+fn show_crash(message: &str) {
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
+    if let Some(text) = document.get_element_by_id("crash_message") {
+        text.set_text_content(Some(&format!("Brasfoot Next {}\n{message}", env!("CARGO_PKG_VERSION"))));
+    }
+    if let Some(banner) = document.get_element_by_id("crash_banner") {
+        let _ = banner.set_attribute("style", "display: flex");
+    }
 }

@@ -34,6 +34,7 @@ pub mod newspaper;
 pub mod offer;
 pub mod opening;
 pub mod patches;
+pub mod penalties;
 pub mod pitch;
 pub mod player;
 pub mod player_actions;

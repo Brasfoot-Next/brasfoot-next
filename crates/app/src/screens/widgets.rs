@@ -170,6 +170,7 @@ pub fn competition_picker(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, 
             competition_flag(ui, files, world, c, 16.0);
         }
         egui::ComboBox::from_id_salt(id).width(width).height(400.0).selected_text(shown).show_ui(ui, |ui| {
+            fill_combo(ui);
             for &c in choices {
                 ui.horizontal(|ui| {
                     competition_flag(ui, files, world, c, 16.0);
@@ -453,17 +454,26 @@ pub fn paint_jar_image(ui: &mut egui::Ui, files: &GameFiles, path: &str, rect: e
     }
 }
 
-/// An entry of a toolbar menu (the game's popup menus): a row the menu's width, lit under the
-/// mouse. Entries not ported yet are greyed out and say so. True when clicked.
+/// Makes the entries of a combo take its whole width, so that the scroll bar stays at its right
+/// edge. A list of plain labels does it alone; one of rows (a flag, then the name) shrinks to them.
+pub fn fill_combo(ui: &mut egui::Ui) {
+    ui.set_min_width(ui.available_width());
+}
+
+/// An entry of a toolbar menu (the game's popup menus): a row as wide as the menu's longest
+/// text, lit under the mouse. Entries not ported yet are greyed out and say so. True when clicked.
 pub fn menu_entry(ui: &mut egui::Ui, text: &str, enabled: bool, not_ported: &str) -> bool {
-    let width = ui.available_width().max(240.0);
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let color = if enabled { theme::TEXT } else { theme::MUTED };
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::regular(13.0), color);
+    // egui measures a menu before showing it: the longest text gives the width of every row
+    let least = (galley.size().x + 20.0).max(140.0);
+    let width = if ui.is_sizing_pass() { least } else { ui.available_width().max(least) };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 26.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     let hover = crate::motion::toward(ui.ctx(), response.id, enabled && response.hovered(), crate::motion::HOVER);
     if hover > 0.0 {
         ui.painter().rect_filled(rect, 6.0, crate::motion::mix(egui::Color32::TRANSPARENT, theme::SELECTION, hover));
     }
-    let color = if enabled { theme::TEXT } else { theme::MUTED };
-    ui.painter().text(rect.left_center() + egui::vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, text, theme::regular(13.0), color);
+    ui.painter().galley(egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, color);
     if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
     } else {
@@ -474,7 +484,8 @@ pub fn menu_entry(ui: &mut egui::Ui, text: &str, enabled: bool, not_ported: &str
 
 /// The thin line between the groups of a menu.
 pub fn menu_separator(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 7.0), egui::Sense::hover());
+    let width = if ui.is_sizing_pass() { 0.0 } else { ui.available_width() };
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 5.0), egui::Sense::hover());
     ui.painter().line_segment([rect.left_center(), rect.right_center()], egui::Stroke::new(1.0, theme::BORDER));
 }
 

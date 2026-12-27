@@ -65,6 +65,7 @@ pub fn window(s: &mut CareerScreen, state: &mut TeamOfRoundState, ctx: &egui::Co
             let mut country = state.country;
             let code = |i: usize| world.country(world.game.league_countries[i]).country;
             egui::ComboBox::from_id_salt("tor-country").width(150.0).height(400.0).selected_text(country_name(t, code(state.country))).show_ui(ui, |ui| {
+                widgets::fill_combo(ui);
                 for i in 0..world.game.league_countries.len() {
                     ui.horizontal(|ui| {
                         widgets::flag(ui, files, code(i), 16.0);

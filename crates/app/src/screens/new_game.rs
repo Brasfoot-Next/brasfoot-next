@@ -612,6 +612,7 @@ impl CoachStep {
             menu::field_label(ui, &t.text("add-human-coach-label-country", None));
             let id = countries.get(self.country).map(|&c| self.career.world.country(c).country).unwrap_or(-1);
             egui::ComboBox::from_id_salt("coach-country").width(combo_width).height(300.0).selected_text(country_name(t, id)).show_ui(ui, |ui| {
+                crate::screens::widgets::fill_combo(ui);
                 for (i, &c) in countries.iter().enumerate() {
                     let cid = self.career.world.country(c).country;
                     ui.horizontal(|ui| {
@@ -640,6 +641,7 @@ impl CoachStep {
                 let text = shown.map(|c| world.club(c).name.clone()).unwrap_or_default();
                 ui.add_enabled_ui(!self.random_on, |ui| {
                     egui::ComboBox::from_id_salt(("coach-division", d)).width(combo_width).height(300.0).selected_text(text).show_ui(ui, |ui| {
+                        crate::screens::widgets::fill_combo(ui);
                         for &c in &clubs {
                             ui.horizontal(|ui| {
                                 crest_of(ui, files, &world.club(c).file_ref, 18.0);
@@ -673,6 +675,7 @@ impl CoachStep {
             menu::field_label(ui, &t.text("add-human-coach-label-nationality", None));
             let mut nationality = self.nationality;
             egui::ComboBox::from_id_salt("coach-nationality").width(combo_width).height(260.0).selected_text(country_name(t, nationality)).show_ui(ui, |ui| {
+                crate::screens::widgets::fill_combo(ui);
                 let mut all: Vec<(String, i32)> = countries::COUNTRIES.iter().map(|c| (country_name(t, c.id), c.id)).collect();
                 all.sort_by(|a, b| collate(&a.0).cmp(&collate(&b.0)));
                 for (name, id) in all {

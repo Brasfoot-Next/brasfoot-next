@@ -205,10 +205,23 @@ impl Table<'_> {
         let anchor: Option<PlayerId> = ctx.data(|d| d.get_temp(anchor_id));
         let modifiers = ctx.input(|i| i.modifiers);
         let order: Vec<PlayerId> = rows.iter().map(|r| r.player).collect();
+        // the arrows pick a row as a plain click does
+        let moved = widgets::arrow_row(ui, order.len(), current.and_then(|p| order.iter().position(|&x| x == p))).map(|i| order[i]);
+        if let Some(p) = moved {
+            out.clicked = Some(p);
+            if let Some(selection) = self.selection.as_deref_mut() {
+                selection.clear();
+                selection.push(p);
+            }
+            ctx.data_mut(|d| d.insert_temp(anchor_id, p));
+        }
         egui::ScrollArea::vertical().id_salt((self.id, "rows")).auto_shrink([false, false]).show(ui, |ui| {
             for (i, row) in rows.into_iter().enumerate() {
                 let p = row.player;
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(total, ROW_HEIGHT), egui::Sense::click());
+                if moved == Some(p) {
+                    ui.scroll_to_rect(rect, None);
+                }
                 let check_rect = egui::Rect::from_min_size(rect.min, egui::vec2(check, rect.height()));
                 let on_check = check > 0.0 && response.interact_pointer_pos().is_some_and(|pos| check_rect.contains(pos));
                 if response.clicked() {

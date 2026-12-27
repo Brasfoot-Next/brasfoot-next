@@ -129,9 +129,14 @@ fn list(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: &
         egui::ScrollArea::vertical().id_salt("messages-list").auto_shrink([false, false]).max_height(height - 20.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let count = s.career.world.coach(coach).messages.len();
+            // the list goes from the newest, the last one, to the oldest
+            let moved = widgets::arrow_row(ui, count, state.selected.map(|i| count - 1 - i.min(count - 1))).map(|row| count - 1 - row);
             for i in (0..count).rev() {
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 46.0), egui::Sense::click());
-                if response.clicked() {
+                if moved == Some(i) {
+                    ui.scroll_to_rect(rect, None);
+                }
+                if response.clicked() || moved == Some(i) {
                     state.selected = Some(i);
                     s.career.read_message(coach, i);
                 }

@@ -176,7 +176,14 @@ fn ranking(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, 
     ui.painter().text(egui::pos2(header.right() - 10.0, header.center().y), egui::Align2::RIGHT_CENTER, t.text(value_key, None), theme::bold(11.0), theme::MUTED);
     ui.add_space(2.0);
     ui.spacing_mut().item_spacing.y = 0.0;
+    let moved = widgets::arrow_row(ui, list.len(), state.selected.and_then(|c| list.iter().position(|x| x.0 == c)));
+    if let Some(i) = moved {
+        state.selected = Some(list[i].0);
+    }
     egui::ScrollArea::vertical().id_salt("club-ranking-rows").auto_shrink([false, false]).max_height(height - 30.0).show_rows(ui, 28.0, list.len(), |ui, range| {
+        if let Some(i) = moved {
+            widgets::scroll_to_row(ui, range.start, i, 28.0);
+        }
         for i in range {
             let (club, n) = list[i];
             let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 28.0), egui::Sense::click());

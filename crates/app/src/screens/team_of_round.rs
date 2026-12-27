@@ -53,7 +53,7 @@ impl TeamOfRoundState {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut TeamOfRoundState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let world = &s.career.world;
     motion::dialog(ctx, "team-of-round", open, vec2(560.0, 700.0), frame, |ui, open| {
         let title = if state.year { "team-of-the-round-title-year" } else { "team-of-the-round-title-round" };

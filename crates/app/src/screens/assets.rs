@@ -133,7 +133,7 @@ fn upkeep(p: Pillar, level: i32) -> i64 {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(18, 14));
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "assets", open, vec2(1020.0, 690.0), frame, |ui, open| {
         let career = &mut s.career;
         let data = career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_data(club));

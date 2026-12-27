@@ -18,8 +18,8 @@ pub fn available(world: &brasfoot_model::world::World, club: Option<ClubId>) -> 
 }
 
 pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
-    motion::dialog(ctx, "training", open, egui::vec2(460.0, 230.0), frame, |ui, open| {
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
+    motion::dialog(ctx, "training", open, egui::vec2(460.0, 153.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::TRAINING), &t.text("training-title", None)) {
             *open = false;
         }

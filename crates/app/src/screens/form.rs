@@ -17,7 +17,7 @@ pub const WIDTH: f32 = 420.0;
 
 /// The dialog's frame.
 pub fn frame() -> egui::Frame {
-    egui::Frame::new().fill(theme::PANEL).inner_margin(18)
+    egui::Frame::new().fill(theme::PANEL)
 }
 
 /// The player the form is about: his club's crest, his name, position, age and strength.

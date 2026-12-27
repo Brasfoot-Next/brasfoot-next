@@ -18,7 +18,7 @@ use crate::{motion, theme};
 const YEARS_SHOWN: usize = 23;
 
 fn frame() -> egui::Frame {
-    egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16)
+    egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12)
 }
 
 /// `H() + SR.iU()`

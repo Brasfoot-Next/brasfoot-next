@@ -106,7 +106,7 @@ fn kind_name(t: &Translator, kind: usize, country: i32) -> String {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut ClubRankingState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut gallery = None;
     motion::dialog(ctx, "club-ranking", open, egui::vec2(960.0, 640.0), frame, |ui, open| {
         let world = &s.career.world;

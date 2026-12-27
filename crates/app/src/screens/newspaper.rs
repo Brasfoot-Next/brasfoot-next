@@ -63,7 +63,7 @@ fn on_paper(color: Color32) -> Color32 {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut NewspaperState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(2.0, GOLD_DARK)).corner_radius(10).inner_margin(egui::Margin { left: 20, right: 16, top: 14, bottom: 16 });
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(2.0, GOLD_DARK)).corner_radius(10);
     motion::dialog(ctx, "newspaper-dialog", open, SIZE, frame, |ui, open| {
         body(s, state, ui, t, files, open);
     });

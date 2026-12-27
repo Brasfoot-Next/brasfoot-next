@@ -75,7 +75,7 @@ fn season_deals(world: &World) -> Vec<Deal> {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut MarketState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(16, 12));
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "market", open, vec2(980.0, 700.0), frame, |ui, open| {
         let world = &s.career.world;
         modkit::title(ui, &t.text("market-header", Some(&args([("year", brasfoot_systems::economy::year(world).to_string())]))), 15.0);

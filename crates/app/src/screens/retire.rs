@@ -28,9 +28,9 @@ impl RetireState {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut RetireState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut retire = false;
-    motion::dialog(ctx, "retire", open, egui::vec2(460.0, 420.0), frame, |ui, open| {
+    motion::dialog(ctx, "retire", open, egui::vec2(460.0, 324.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::RETIRE), &t.text("retire-title", None)) {
             *open = false;
         }

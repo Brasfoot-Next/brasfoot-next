@@ -280,7 +280,7 @@ fn club_picker(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files:
         clubs.retain(|c| seen.insert(*c));
         clubs
     });
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut open = true;
     let mut take = None;
     motion::dialog(ctx, "online-club-picker", &mut open, vec2(560.0, 560.0), frame, |ui, _| {
@@ -348,7 +348,7 @@ fn offers(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
             ("fee", crate::format::money(t, offer.fee as i64).trim().to_owned()),
         ])),
     );
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut open = true;
     let mut answer = None;
     motion::dialog(ctx, "online-offer", &mut open, vec2(420.0, 150.0), frame, |ui, _| {

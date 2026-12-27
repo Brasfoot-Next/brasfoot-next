@@ -102,7 +102,7 @@ impl Default for ManagementState {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut ManagementState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(16, 12));
+    let frame = egui::Frame::new().fill(theme::PANEL);
     let mut offer: Option<PlayerId> = None;
     motion::dialog(ctx, "management", open, vec2(980.0, 700.0), frame, |ui, open| {
         // the header

@@ -26,7 +26,7 @@ use crate::screens::widgets;
 use crate::{format, motion, theme};
 
 /// `LARGURA`, `ALTURA`
-const SIZE: egui::Vec2 = vec2(980.0, 700.0);
+const SIZE: egui::Vec2 = vec2(948.0, 668.0);
 /// The header's gradient starts in this dark gold.
 const HEADER_GOLD: Color32 = Color32::from_rgb(48, 38, 12);
 
@@ -125,11 +125,12 @@ impl AwardsState {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut AwardsState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(0);
+    let frame = egui::Frame::new().fill(theme::PANEL);
     let world = &s.career.world;
     motion::dialog(ctx, "awards", open, SIZE, frame, |ui, open| {
         header(ui, t, files, world, state);
-        egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 0 }).show(ui, |ui| {
+        ui.scope(|ui| {
+            ui.add_space(10.0);
             tabs(ui, t, state);
             ui.add_space(8.0);
             let body = (ui.available_height() - 52.0).max(0.0);
@@ -181,7 +182,10 @@ pub fn window(s: &mut CareerScreen, state: &mut AwardsState, ctx: &egui::Context
 /// `cabecalho(Temporada, boolean)`: the Ballon d'Or of the season, the other winners below.
 fn header(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &AwardsState) {
     let season = &state.season;
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 176.0), egui::Sense::hover());
+    // the band goes over the dialog's margin, up to its edges
+    let margin = f32::from(motion::DIALOG_MARGIN);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 176.0 - margin), egui::Sense::hover());
+    let rect = egui::Rect::from_min_max(rect.min - vec2(margin, margin), rect.max + vec2(margin, 0.0));
     let painter = ui.painter();
     // the gradient from the dark gold to the background, a gold line at the bottom
     let mut mesh = egui::Mesh::default();
@@ -194,9 +198,9 @@ fn header(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, s
     mesh.add_triangle(i, i + 2, i + 3);
     painter.add(egui::Shape::mesh(mesh));
     painter.rect_filled(egui::Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.right_bottom()), 0.0, GOLD_DARK);
-    let ball = egui::Rect::from_min_size(rect.min + vec2(20.0, 26.0), vec2(120.0, 120.0));
+    let ball = egui::Rect::from_min_size(rect.min + vec2(margin, 26.0), vec2(120.0, 120.0));
     widgets::paint_jar_image(ui, files, "aicons/bolaouro.png", ball);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(pos2(ball.right() + 18.0, rect.top() + 14.0), rect.right_bottom() - vec2(20.0, 14.0))));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(pos2(ball.right() + 18.0, rect.top() + 14.0), rect.right_bottom() - vec2(margin, 14.0))));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = 4.0;
     ui.label(egui::RichText::new(t.text("awards-ceremony-header-title", Some(&args([("year", season.year.to_string())])))).font(theme::bold(15.0)).color(GOLD));

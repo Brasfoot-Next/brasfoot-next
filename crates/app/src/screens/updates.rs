@@ -115,7 +115,7 @@ pub fn toolbar_pill(ui: &mut egui::Ui, t: &Translator) -> bool {
 /// The window "Atualizações e versões". True when the player asked to restart.
 pub fn window(ctx: &egui::Context, t: &Translator, open: &mut bool) -> bool {
     let mut restart = false;
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "updates", open, vec2(760.0, 620.0), frame, |ui, open| {
         let snap = updater::snapshot();
         ui.horizontal(|ui| {

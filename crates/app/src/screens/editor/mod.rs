@@ -1109,7 +1109,7 @@ impl EditorScreen {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .fixed_size(vec2(420.0, 310.0))
-            .frame(egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(18))
+            .frame(egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN))
             .show(ctx, |ui| {
                 menu::field_label(ui, &t.text("editor-patch-field-name", None));
                 if ui.add(egui::TextEdit::singleline(&mut modal.name).desired_width(ui.available_width())).changed() && modal.is_new {
@@ -1177,7 +1177,7 @@ impl EditorScreen {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .fixed_size(vec2(420.0, 180.0))
-            .frame(egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(18))
+            .frame(egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN))
             .show(ctx, |ui| {
                 ui.label(RichText::new(t.text("editor-pic-drop-hint", None)).font(theme::regular(12.0)).color(theme::MUTED));
                 ui.add_space(8.0);

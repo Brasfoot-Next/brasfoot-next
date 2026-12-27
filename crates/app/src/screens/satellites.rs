@@ -244,7 +244,7 @@ fn role_key(r: LoanRole) -> &'static str {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(16, 12));
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "satellites", open, vec2(1320.0, 820.0), frame, |ui, open| {
         header(ui, s, t);
         ui.add_space(8.0);
@@ -1565,7 +1565,7 @@ fn assets_window(s: &mut CareerScreen, state: &mut SatellitesState, sat: ClubId,
         *open = false;
         return;
     };
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(16, 12));
+    let frame = egui::Frame::new().fill(theme::PANEL);
     let career = &mut s.career;
     let levels: Vec<(Pillar, i32)> = career.systems.with(&mut career.world, &mut career.runtime, |m| Pillar::ALL.iter().map(|&p| (p, m.pillar_level(sat, p))).collect());
     let world = &career.world;

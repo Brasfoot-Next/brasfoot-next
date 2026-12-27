@@ -19,7 +19,7 @@ use crate::screens::modkit::{GOLD, GOLD_DARK};
 use crate::screens::widgets;
 use crate::{glyphs, motion, theme, view};
 
-const SIZE: egui::Vec2 = vec2(1120.0, 720.0);
+const SIZE: egui::Vec2 = vec2(1088.0, 688.0);
 const SILVER: Color32 = Color32::from_rgb(0xc8, 0xd0, 0xdc);
 const BRONZE: Color32 = Color32::from_rgb(0xcd, 0x8a, 0x4c);
 
@@ -180,10 +180,11 @@ pub fn window(s: &mut CareerScreen, state: &SummaryState, ctx: &egui::Context, t
     let mut action = SummaryAction::Stay;
     let mut open = true;
     let world = &s.career.world;
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(0);
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "season-summary", &mut open, SIZE, frame, |ui, open| {
         hero(ui, t, files, world, state, open);
-        egui::Frame::new().inner_margin(egui::Margin { left: 16, right: 16, top: 12, bottom: 12 }).show(ui, |ui| {
+        ui.scope(|ui| {
+            ui.add_space(12.0);
             let body = ui.available_height() - 52.0;
             ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
                 ui.set_min_height(body);
@@ -222,7 +223,10 @@ pub fn window(s: &mut CareerScreen, state: &SummaryState, ctx: &egui::Context, t
 
 /// The banner: the season's year, the club and its titles.
 fn hero(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &SummaryState, open: &mut bool) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::hover());
+    // the band goes over the dialog's margin, up to its edges
+    let margin = f32::from(motion::DIALOG_MARGIN);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0 - margin), egui::Sense::hover());
+    let rect = egui::Rect::from_min_max(rect.min - vec2(margin, margin), rect.max + vec2(margin, 0.0));
     let painter = ui.painter_at(rect);
     // a dark navy band that warms to gold on the right
     let mut mesh = egui::Mesh::default();
@@ -236,7 +240,7 @@ fn hero(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, sta
     mesh.add_triangle(0, 2, 3);
     painter.add(egui::Shape::mesh(mesh));
     painter.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(2.0, GOLD_DARK));
-    let x = rect.left() + 24.0;
+    let x = rect.left() + margin;
     painter.text(egui::pos2(x, rect.top() + 26.0), egui::Align2::LEFT_CENTER, t.text("season-summary-kicker", None), theme::bold(12.0), GOLD);
     painter.text(egui::pos2(x, rect.top() + 60.0), egui::Align2::LEFT_CENTER, t.text("season-summary-title", Some(&args([("year", state.season.year)]))), theme::bold(30.0), Color32::WHITE);
     if let Some(c) = &state.club {

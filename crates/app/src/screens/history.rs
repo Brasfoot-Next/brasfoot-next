@@ -19,7 +19,7 @@ pub fn window(
     files: &GameFiles,
     open: &mut bool,
 ) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK)).inner_margin(12);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
     motion::dialog(ctx, "history_dialog", open, egui::vec2(780.0, 520.0), frame, |ui, open| {
         body(s, ui, t, files, open);
     });

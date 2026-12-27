@@ -367,7 +367,7 @@ impl Settings {
         });
         if self.prefs_open {
             let mut open = self.prefs_open;
-            let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+            let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
             motion::dialog(ui.ctx(), "intl-prefs", &mut open, egui::vec2(460.0, 220.0), frame, |ui, open| {
                 ui.label(RichText::new(t.text("initial-settings-prefs-title", None)).font(theme::bold(16.0)).color(Color32::WHITE));
                 ui.add_space(12.0);

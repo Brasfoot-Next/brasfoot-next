@@ -131,7 +131,7 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
     };
     // the round can't be left halfway: Esc and the backdrop do nothing until it ends
     let mut still_open = true;
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "live-round", &mut still_open, vec2(1220.0, 700.0), frame, |ui, _| {
         body(s, state, ui, t, files, open);
     });
@@ -672,7 +672,7 @@ fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: 
 /// `a.cD`: the two sides on the pitch with their benches, the human's moves on his side, the
 /// tactics, the events and "Voltar ao jogo".
 fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ctx: &egui::Context, t: &Translator, keep: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut open = true;
     motion::dialog(ctx, "match-substitutions", &mut open, vec2(1060.0, 700.0), frame, |ui, _| {
         let m = w.game_match;

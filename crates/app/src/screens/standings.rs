@@ -15,7 +15,7 @@ use crate::screens::controls;
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
-    motion::dialog(ctx, "tables", open, egui::vec2(953.0, 735.0), frame, |ui, open| body(s, ui, t, files, open));
+    motion::dialog(ctx, "tables", open, egui::vec2(930.0, 666.0), frame, |ui, open| body(s, ui, t, files, open));
 }
 
 fn competition_category(world: &World, c: brasfoot_model::ids::CompetitionId) -> usize {
@@ -114,35 +114,23 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
     let active_cat = current.map(|c| competition_category(world, c)).unwrap_or(0);
     let mut picked_cat = None;
 
-    ui.add_space(12.0);
     // the top bar: the category buttons, the year and the X
-    egui::Frame::new()
-        .fill(theme::BACKGROUND)
-        .corner_radius(8)
-        .inner_margin(egui::Margin::symmetric(12, 6))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                for (cat, key) in [
-                    (0, "tables-tab-national"),
-                    (1, "tables-tab-international"),
-                    (2, "tables-tab-national-teams"),
-                ] {
-                    let has_any = competitions.iter().any(|&c| competition_category(world, c) == cat);
-                    if controls::tab(ui, &t.text(key, None), active_cat == cat, has_any, "").clicked() {
-                        picked_cat = Some(cat);
-                    }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::close_button(ui) {
-                        *open = false;
-                    }
-                    ui.add_space(12.0);
-                    let year = s.career.runtime.clock.fields(world.today_millis()).year;
-                    ui.label(egui::RichText::new(year.to_string()).font(theme::bold(14.0)).color(Color32::WHITE));
-                });
-            });
+    ui.horizontal(|ui| {
+        for (cat, key) in [(0, "tables-tab-national"), (1, "tables-tab-international"), (2, "tables-tab-national-teams")] {
+            let has_any = competitions.iter().any(|&c| competition_category(world, c) == cat);
+            if controls::tab(ui, &t.text(key, None), active_cat == cat, has_any, "").clicked() {
+                picked_cat = Some(cat);
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::close_button(ui) {
+                *open = false;
+            }
+            ui.add_space(12.0);
+            let year = s.career.runtime.clock.fields(world.today_millis()).year;
+            ui.label(egui::RichText::new(year.to_string()).font(theme::bold(14.0)).color(Color32::WHITE));
         });
+    });
     ui.add_space(14.0);
     if let Some(cat) = picked_cat
         && let Some(&first) = competitions.iter().find(|&&c| competition_category(world, c) == cat)
@@ -164,7 +152,6 @@ fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFil
     let mut chosen = current;
     let mut stage_index = s.standings_stage.min(stages.len().saturating_sub(1));
     ui.horizontal_top(|ui| {
-        ui.add_space(14.0);
         // the left column (610 wide)
         ui.vertical(|ui| {
             ui.set_width(610.0);

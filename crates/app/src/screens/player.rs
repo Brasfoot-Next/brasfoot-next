@@ -27,7 +27,7 @@ fn rating_text(t: &Translator, r: f64) -> String {
 pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, p: PlayerId, open: &mut bool) {
     let world = &s.career.world;
     let x = world.player(p);
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "player-history", open, egui::vec2(980.0, 640.0), frame, |ui, open| {
         let title = t.text("player-history-title", Some(&args([("name", x.name.clone()), ("position", widgets::position_short(t, x.position))])));
         ui.horizontal(|ui| {

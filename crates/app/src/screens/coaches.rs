@@ -65,7 +65,7 @@ fn reputation_name(t: &Translator, reputation: i32) -> String {
 pub fn window(s: &mut CareerScreen, state: &mut Option<CoachesState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let own = s.career.world.club(s.club).coach;
     let state = state.get_or_insert_with(|| CoachesState::new(&s.career.world, own));
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut gallery = None;
     motion::dialog(ctx, "coach-ranking", open, egui::vec2(1000.0, 660.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::COACHES), &t.text("coach-ranking-title", None)) {
@@ -316,7 +316,7 @@ pub fn add_remove_window(
     files: &GameFiles,
     open: &mut bool,
 ) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "add-remove-coaches-dialog", open, egui::vec2(600.0, 480.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, None, &t.text("coaches-menu-add-remove", None)) {
             *open = false;
@@ -400,7 +400,7 @@ pub fn changes_window(
     files: &GameFiles,
     open: &mut bool,
 ) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "coach-changes-dialog", open, egui::vec2(680.0, 480.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, None, &t.text("coach-changes-title", None)) {
             *open = false;

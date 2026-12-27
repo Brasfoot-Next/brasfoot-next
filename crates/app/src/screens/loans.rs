@@ -37,7 +37,7 @@ fn rows(world: &World, club: ClubId) -> (Vec<Row>, Vec<Row>) {
 }
 
 pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut info = None;
     let mut cancel = None;
     motion::dialog(ctx, "loans", open, egui::vec2(780.0, 620.0), frame, |ui, open| {

@@ -51,6 +51,7 @@ pub mod search;
 pub mod season_summary;
 pub mod simulate;
 pub mod standings;
+pub mod job_offers;
 pub mod squad_offer;
 pub mod stadium;
 pub mod start;

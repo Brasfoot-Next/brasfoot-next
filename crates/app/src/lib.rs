@@ -230,6 +230,8 @@ impl App {
                         }
                     }
                     Ok("coach-trophies") => screen.coach_trophies = screen.career.world.club(screen.club).coach,
+                    Ok("sacked") => screen.career.pretend_sacked(false),
+                    Ok("job-offers") => screen.career.pretend_sacked(true),
                     Ok("search") => {
                         screen.search_state = Some(screens::search::SearchState::searched(&screen.career.world));
                         screen.search_open = true;

@@ -502,8 +502,12 @@ pub(crate) fn event_text(t: &Translator, world: &World, e: &MatchEvent) -> Strin
 }
 
 /// The icon of an event, drawn: a ball for a goal, the cards, a cross for an injury, two
-/// triangles for a substitution, a crossed ball for a missed penalty.
+/// triangles for a substitution, a crossed ball for a missed penalty; their pictures in the
+/// modern layout.
 pub(crate) fn paint_event_icon(p: &egui::Painter, rect: Rect, e: &MatchEvent) {
+    if menu::modern_picture(p, rect, event_picture(e.kind), true) {
+        return;
+    }
     let c = rect.center();
     match e.kind {
         event_kind::GOAL => menu::glyph(p, rect.shrink(1.0), Glyph::Ball, Color32::WHITE),
@@ -533,6 +537,25 @@ pub(crate) fn paint_event_icon(p: &egui::Painter, rect: Rect, e: &MatchEvent) {
             p.line_segment([rect.left_top() + vec2(2.0, 2.0), rect.right_bottom() - vec2(2.0, 2.0)], s);
         }
         _ => {}
+    }
+}
+
+/// The picture of an event in the modern layout (`assets/events`).
+fn event_picture(kind: i32) -> Option<menu::Picture> {
+    macro_rules! picture {
+        ($name:literal) => {
+            Some((concat!("bytes://events/", $name, ".png"), &include_bytes!(concat!("../../assets/events/", $name, ".png"))[..]))
+        };
+    }
+    match kind {
+        event_kind::GOAL => picture!("goal"),
+        event_kind::YELLOW => picture!("yellow"),
+        event_kind::SECOND_YELLOW => picture!("second-yellow"),
+        event_kind::RED => picture!("red"),
+        event_kind::INJURY => picture!("injury"),
+        event_kind::SUBSTITUTION => picture!("substitution"),
+        event_kind::MISSED_PENALTY => picture!("missed-penalty"),
+        _ => None,
     }
 }
 

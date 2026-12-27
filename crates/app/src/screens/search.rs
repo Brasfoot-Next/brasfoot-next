@@ -309,6 +309,7 @@ fn flag_combo(ui: &mut egui::Ui, files: &GameFiles, id: &str, t: &Translator, va
     let any = t.text("player-search-combo-any", None);
     let shown = value.and_then(|v| items.iter().find(|(x, _)| *x == v)).map(|(_, s)| s.clone()).unwrap_or(any.clone());
     egui::ComboBox::from_id_salt(id).width(ui.available_width() - 8.0).height(360.0).selected_text(shown).show_ui(ui, |ui| {
+        widgets::fill_combo(ui);
         ui.selectable_value(value, None, any);
         for (v, text) in items {
             ui.horizontal(|ui| {

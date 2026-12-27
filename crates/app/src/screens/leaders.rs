@@ -122,6 +122,7 @@ pub fn window(s: &mut CareerScreen, state: &mut LeadersState, ctx: &egui::Contex
             Board::Assists => {
                 let shown = state.country.map(|i| country_name(t, world.country(world.game.league_countries[i]).country)).unwrap_or_else(|| t.text("coach-ranking-combo-international", None));
                 egui::ComboBox::from_id_salt("assists-country").width(240.0).height(400.0).selected_text(shown).show_ui(ui, |ui| {
+                    widgets::fill_combo(ui);
                     ui.selectable_value(&mut state.country, None, t.text("coach-ranking-combo-international", None));
                     for (i, &k) in world.game.league_countries.iter().enumerate() {
                         let code = world.country(k).country;

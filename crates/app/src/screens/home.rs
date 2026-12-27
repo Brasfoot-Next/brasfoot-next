@@ -59,9 +59,25 @@ fn listed_squad(world: &brasfoot_model::world::World, club: brasfoot_model::ids:
     squad
 }
 
+/// The club's cash with its icon; with a `tip` it is a button that says what it opens. True when
+/// clicked.
+fn cash(ui: &mut egui::Ui, amount: &str, text: Color32, tip: Option<String>) -> bool {
+    const ICON: f32 = 18.0;
+    let galley = ui.painter().layout_no_wrap(amount.to_owned(), theme::regular(11.0), text);
+    let size = egui::vec2(ICON + 6.0 + galley.size().x, ICON);
+    let (rect, response) = ui.allocate_exact_size(size, if tip.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
+    let hover = crate::motion::toward(ui.ctx(), response.id, tip.is_some() && response.hovered(), crate::motion::HOVER);
+    ui.painter().rect_filled(rect.expand2(egui::vec2(5.0, 3.0)), 6.0, theme::PANEL_HIGH.gamma_multiply(hover));
+    widgets::paint_icon(ui.painter(), egui::Rect::from_min_size(rect.min, egui::vec2(ICON, ICON)), glyphs::CASH, theme::GOOD);
+    ui.painter().galley(egui::pos2(rect.left() + ICON + 6.0, rect.center().y - galley.size().y / 2.0), galley, text);
+    let Some(tip) = tip else { return false };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
+}
+
 fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, text: Color32, back: Color32) {
     let mut open_messages = false;
-    let (mut open_record, mut open_loans) = (false, false);
+    let (mut open_record, mut open_loans, mut open_finances) = (false, false, false);
     let world = &s.career.world;
     let club = world.club(s.club);
     // `Fq`, `ug`, `a_`: the crest, the club's name and the coach's
@@ -84,8 +100,11 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     });
     ui.add_space(10.0);
     ui.horizontal(|ui| {
-        widgets::icon_glyph(ui, glyphs::CASH, 18.0, theme::GOOD);
-        ui.label(egui::RichText::new(format::money(t, club.cash)).font(theme::regular(11.0)).color(text));
+        // not in the game: the player's own cash opens the finances, as the toolbar does
+        let own = s.career.human_club() == Some(s.club);
+        if cash(ui, &format::money(t, club.cash), text, own.then(|| t.text("toolbar-finances", None))) {
+            open_finances = true;
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // ze: the unread messages; a click opens the message center (eg.rm())
             let unread = club.coach.map(|c| world.coach(c).messages.iter().filter(|m| !m.read).count()).unwrap_or(0);
@@ -117,6 +136,9 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
             cols[1].label(egui::RichText::new(t.text("home-fan-confidence", None)).font(theme::bold(11.0)).color(text));
             widgets::club_bar(&mut cols[1], c.fan_support, theme::ACCENT).on_hover_text(fan_tip);
         });
+    }
+    if open_finances {
+        s.finances = Some(super::finances::FinancesState::new(0));
     }
     if open_messages {
         s.messages_state = Default::default();

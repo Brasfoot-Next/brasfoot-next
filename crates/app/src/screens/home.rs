@@ -14,6 +14,8 @@ use crate::screens::widgets::{self, crest};
 use crate::{format, glyphs, motion, theme, view};
 
 const LEFT: f32 = 300.0;
+/// The room the squad table leaves for the names before the other columns grow.
+const NAME_WIDTH: f32 = 180.0;
 
 pub fn show(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
     let height = ui.available_height();
@@ -76,6 +78,12 @@ fn cash(ui: &mut egui::Ui, amount: &str, text: Color32, tip: Option<String>) -> 
 }
 
 fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, text: Color32, back: Color32) {
+    // a short window takes its height from the gaps, or the player's card would be cut
+    let tight = ui.available_height() < COMFORTABLE;
+    let gap = if tight { 0.5 } else { 1.0 };
+    if tight {
+        ui.spacing_mut().item_spacing.y = 2.0;
+    }
     let mut open_messages = false;
     let (mut open_record, mut open_loans, mut open_finances) = (false, false, false);
     let world = &s.career.world;
@@ -98,7 +106,7 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
             }
         });
     });
-    ui.add_space(10.0);
+    ui.add_space(10.0 * gap);
     ui.horizontal(|ui| {
         // not in the game: the player's own cash opens the finances, as the toolbar does
         let own = s.career.human_club() == Some(s.club);
@@ -126,7 +134,7 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
         };
         ui.label(egui::RichText::new(line).font(theme::regular(12.0)).color(text));
     }
-    ui.add_space(8.0);
+    ui.add_space(8.0 * gap);
     if let Some(coach) = club.coach {
         let c = world.coach(coach);
         let fan_tip = fan_tooltip(t, world, &s.career.systems.config);
@@ -144,13 +152,13 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
         s.messages_state = Default::default();
         s.messages_open = true;
     }
-    ui.add_space(10.0);
+    ui.add_space(10.0 * gap);
     if next_match(s, ui, t, files, text, back) {
         s.open_head_to_head();
     }
-    ui.add_space(8.0);
+    ui.add_space(8.0 * gap);
     s.play_button(ui, t, files);
-    ui.add_space(6.0);
+    ui.add_space(6.0 * gap);
     if s.selected_player.is_some_and(|p| s.career.world.player(p).club != Some(s.club)) {
         s.selected_player = None;
     }
@@ -159,6 +167,9 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
         // the card never runs into the buttons at the bottom: on a short window it scrolls
         let room = (ui.available_height() - BOTTOM_BAR).max(60.0);
         egui::ScrollArea::vertical().id_salt("player-card").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+            if tight {
+                ui.spacing_mut().item_spacing.y = 1.0;
+            }
             player_card(s, ui, t, files, p, text, back);
         });
     }
@@ -214,7 +225,7 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 27.0), egui::Sense::hover());
     ui.painter().rect_filled(rect, 4.0, back);
     ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, t.text(key, None), theme::bold(11.0), text);
-    ui.add_space(8.0);
+    ui.add_space(ui.spacing().item_spacing.y * 2.0);
     let rival = if home { g.away } else { g.home };
     ui.horizontal(|ui| {
         if let Some(r) = rival {
@@ -248,6 +259,8 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
 /// `components.m`: the selected player.
 /// The height of the row of buttons at the column's bottom, with its gap.
 const BOTTOM_BAR: f32 = 46.0;
+/// The height the left panel's content takes with its gaps whole.
+const COMFORTABLE: f32 = 690.0;
 
 fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, p: PlayerId, text: Color32, back: Color32) {
     let (name, country, position, side, age, contract_until, injured_until, is_injured, market_value, salary, assists, goals, games, career, average, career_average) = {
@@ -282,6 +295,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         // another player's card fades in
         let shown = motion::since_change(ui.ctx(), egui::Id::unique("player-card"), egui::Id::unique(p).value(), motion::CONTENT);
         ui.multiply_opacity(0.25 + 0.75 * shown);
+        let gap = ui.spacing().item_spacing.y;
         // the name strip with the flag
         let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width() * 0.78, 20.0), egui::Sense::hover());
         ui.painter().rect_filled(rect, 4.0, back);
@@ -293,7 +307,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         }
         let fitted = widgets::fit_text(ui.painter(), &name, theme::bold(12.0), rect.right() - x0 - 4.0);
         ui.painter().text(egui::pos2(x0, rect.center().y), egui::Align2::LEFT_CENTER, fitted, theme::bold(12.0), text);
-        ui.add_space(4.0);
+        ui.add_space(gap);
         ui.horizontal(|ui| {
             // Vender (qX, a.jc) or, for a player already for sale, Retirar da Venda (qR)
             let listed = s.career.world.player(p).listed_for_sale;
@@ -322,7 +336,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
                 s.open_player = Some(p);
             }
         });
-        ui.add_space(4.0);
+        ui.add_space(gap);
         let small = |ui: &mut egui::Ui, s: String| {
             ui.label(egui::RichText::new(s).font(theme::regular(11.0)).color(text));
         };
@@ -341,7 +355,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
                 small(ui, line);
             }
         }
-        ui.add_space(6.0);
+        ui.add_space(gap * 1.5);
         // value and salary wrap on a narrow card
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(t.text("player-value", None)).font(theme::bold(11.0)).color(text));
@@ -349,7 +363,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             ui.label(egui::RichText::new(t.text("player-salary", None)).font(theme::bold(11.0)).color(text));
             ui.label(egui::RichText::new(format::money(t, salary as i64)).font(theme::regular(11.0)).color(text));
         });
-        ui.add_space(4.0);
+        ui.add_space(gap);
         // the stats grid: right-aligned titles, then season, career and current competition
         // the columns follow the card's width: the titles take 30%, the three columns share the
         // rest, and a long column title goes on two lines
@@ -406,6 +420,13 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     // the first column is blank, as in the game
     let mut columns = vec![Column::new("", 20.0)];
     columns.extend(player_table::standard_columns(world, list));
+    // a wide table gives the room to every column, not only to the names; the smallest window
+    // takes a little from each, or the last one would be cut
+    let fixed: f32 = columns.iter().map(|c| c.width).sum();
+    let spread = (ui.available_width() / (fixed + NAME_WIDTH)).max(0.9);
+    for column in &mut columns {
+        column.width *= spread;
+    }
     let context = RowContext {
         today: world.today_millis(),
         next_competition: view::next_match(world, s.club).and_then(|m| world.game_match(m).competition).filter(|&c| world.competition(c).kind != 0),

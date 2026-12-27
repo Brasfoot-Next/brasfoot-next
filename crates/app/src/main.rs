@@ -11,13 +11,15 @@ fn main() -> eframe::Result {
     use brasfoot_next::{App, theme};
     use eframe::egui;
 
+    // development: BF_WINDOW=1920x1017 opens the window with that size
+    let size = std::env::var("BF_WINDOW").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))).unwrap_or([1360.0, 860.0]);
     let translator = Translator::new(DEFAULT_LOCALE);
     let title = translator.text("app-title", None);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(&title)
-            .with_inner_size([1360.0, 860.0])
-            .with_min_inner_size([1100.0, 700.0]),
+            .with_inner_size(size)
+            .with_min_inner_size(brasfoot_next::DESIGN),
         ..Default::default()
     };
     let mut options = options;

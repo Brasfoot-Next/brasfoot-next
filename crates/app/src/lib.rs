@@ -249,11 +249,45 @@ impl App {
     }
 }
 
-/// The size the screens are laid out for (the toolbar's 1280, the biggest dialogs' height).
-const DESIGN: egui::Vec2 = egui::vec2(1240.0, 720.0);
+/// The smallest size the screens are laid out for, with nothing cut or shrunk; the window does
+/// not get smaller. It fits a maximized window on a 1366x768 screen.
+pub const DESIGN: egui::Vec2 = egui::vec2(1240.0, 700.0);
+/// The size the app opens with; a bigger window shows everything bigger.
+const ROOMY: egui::Vec2 = egui::vec2(1360.0, 860.0);
+/// How small and how big the zoom gets.
+const ZOOM: (f32, f32) = (0.6, 2.5);
 
-/// A window smaller than `DESIGN` shows everything smaller, in proportion, instead of cutting
-/// it; the text is drawn again at the new size, so it stays sharp. `BF_ZOOM` fixes the zoom.
+/// The zoom of a window with this size at zoom 1: smaller than `DESIGN` it shrinks, bigger than
+/// `ROOMY` it grows, both in proportion; between them it stays at 1.
+fn zoom_for(native: egui::Vec2) -> f32 {
+    let fit = |size: egui::Vec2| (native.x / size.x).min(native.y / size.y);
+    if fit(DESIGN) < 1.0 { fit(DESIGN).max(ZOOM.0) } else { fit(ROOMY).clamp(1.0, ZOOM.1) }
+}
+
+/// The smallest window on a screen of this size: `DESIGN`, or what the screen has room for
+/// besides the title and the task bar.
+#[cfg(not(target_arch = "wasm32"))]
+fn smallest_window(screen: egui::Vec2) -> egui::Vec2 {
+    DESIGN.min(screen - egui::vec2(16.0, 80.0)).max(egui::vec2(640.0, 400.0))
+}
+
+/// Tells the window its smallest size when it changes screens.
+#[cfg(not(target_arch = "wasm32"))]
+fn limit_window(ctx: &egui::Context) {
+    // egui gives and takes sizes in points of the current zoom
+    let zoom = ctx.zoom_factor();
+    let Some(screen) = ctx.input(|i| i.viewport().monitor_size) else { return };
+    let smallest = smallest_window(screen * zoom);
+    let id = egui::Id::unique("smallest-window");
+    let told: Option<egui::Vec2> = ctx.data(|d| d.get_temp(id));
+    if told.is_none_or(|t| (t - smallest).length() > 1.0) {
+        ctx.data_mut(|d| d.insert_temp(id, smallest));
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(smallest / zoom));
+    }
+}
+
+/// The screens follow the window's size ([`zoom_for`]) instead of being cut or leaving it
+/// empty; the text is drawn again at the new size, so it stays sharp. `BF_ZOOM` fixes the zoom.
 fn fit_to_window(ctx: &egui::Context) {
     if std::env::var_os("BF_ZOOM").is_some() {
         return;
@@ -263,7 +297,7 @@ fn fit_to_window(ctx: &egui::Context) {
     if native.x <= 0.0 || native.y <= 0.0 {
         return;
     }
-    let zoom = (native.x / DESIGN.x).min(native.y / DESIGN.y).clamp(0.6, 1.0);
+    let zoom = zoom_for(native);
     if (zoom - ctx.zoom_factor()).abs() > 0.01 {
         ctx.set_zoom_factor(zoom);
     }
@@ -336,6 +370,8 @@ impl eframe::App for App {
 impl App {
     /// One frame of the app.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        limit_window(ui.ctx());
         fit_to_window(ui.ctx());
         let navigation = match &mut self.state {
             State::Opening(screen) => screen.show(ui, &self.t, &self.files),
@@ -402,5 +438,30 @@ impl App {
             Navigation::CloseCareer => self.state = State::Opening(OpeningScreen::new()),
             Navigation::Exit => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_zoom_follows_the_window_between_its_limits() {
+        let zoom = |w, h| zoom_for(egui::vec2(w, h));
+        assert_eq!(zoom(1360.0, 860.0), 1.0);
+        assert_eq!(zoom(1280.0, 800.0), 1.0);
+        assert!((zoom(1920.0, 1017.0) - 1017.0 / 860.0).abs() < 0.001);
+        assert_eq!(zoom(DESIGN.x, DESIGN.y), 1.0);
+        assert!((zoom(1100.0, 700.0) - 1100.0 / 1240.0).abs() < 0.001);
+        assert_eq!(zoom(300.0, 200.0), 0.6);
+        assert_eq!(zoom(9000.0, 9000.0), 2.5);
+    }
+
+    #[test]
+    fn the_smallest_window_fits_the_screen() {
+        assert_eq!(smallest_window(egui::vec2(1920.0, 1080.0)), DESIGN);
+        // 1366x768 at 125%
+        let small = smallest_window(egui::vec2(1092.8, 614.4));
+        assert!(small.x < 1092.8 && small.y < 614.4);
     }
 }

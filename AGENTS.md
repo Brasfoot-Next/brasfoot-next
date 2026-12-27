@@ -58,6 +58,7 @@ Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_d
 | `BF_TAB=<nome>` | Com `BF_OPEN`, abre uma janela (`newspaper`, `contract`, `market-0`, `finances-0`, ... ver `crates/app/src/lib.rs`). |
 | `BF_SCREENSHOT=<png>` + `BF_SCREENSHOT_FRAME=<n>` | Salva um print no quadro `n` e fecha. Junto com `BF_FPS=1`, que força redesenhar todo quadro. |
 | `BF_ZOOM=<fator>` | Zoom fixo. |
+| `BF_WINDOW=<largura>x<altura>` | Tamanho da janela ao abrir. |
 | `BF_NO_FEED=1` | Não lê o feed de avisos. |
 | `BF_VERSION=<x.y.z>` | Finge outra versão (para testar o atualizador). |
 | `BF_RELAY=<url>` | Servidor das salas online (no build, `BF_RELAY_URL`). |

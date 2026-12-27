@@ -112,9 +112,6 @@ pub struct CareerScreen {
     pub room_state: super::room::RoomPanelState,
 }
 
-/// The width of the game's window (`a.eg`).
-const GAME_WIDTH: f32 = 1280.0;
-
 impl CareerScreen {
     pub fn new(career: Career) -> Self {
         let club = career
@@ -255,9 +252,8 @@ impl CareerScreen {
             self.mod_tick();
             self.contract_checks();
         }
-        // the game is 1280 wide, centered in a bigger window
-        let side = ((ui.available_width() - GAME_WIDTH) / 2.0).max(0.0) as i8;
-        let toolbar = egui::Frame::new().fill(theme::HEADER).inner_margin(egui::Margin::symmetric(6, 2)).outer_margin(egui::Margin { left: side, right: side, top: 4, bottom: 0 });
+        // Not in the original: the game is 1280 wide; here it takes the whole window
+        let toolbar = egui::Frame::new().fill(theme::HEADER).inner_margin(egui::Margin::symmetric(6, 2)).outer_margin(egui::Margin { left: 0, right: 0, top: 4, bottom: 0 });
         egui::Panel::top("toolbar").frame(egui::Frame::new().fill(theme::OUTER)).show(ui, |ui| {
             toolbar.show(ui, |ui| navigation = self.toolbar(ui, t, files));
         });
@@ -284,7 +280,7 @@ impl CareerScreen {
                 });
             });
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::OUTER).inner_margin(egui::Margin { left: side, right: side, top: 0, bottom: 8 })).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::OUTER).inner_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 8 })).show(ui, |ui| {
             home::show(self, ui, t, files);
         });
         newspaper::drain_news(self, t);
@@ -1108,7 +1104,8 @@ fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str,
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let pressed = if enabled && response.is_pointer_button_down_on() { 0.94 } else { 1.0 };
-    let icon_size = (width * 0.55).min(35.0);
+    // on a narrow window the buttons come closer, the icons keep their size
+    let icon_size = (width * 0.7).min(35.0);
     let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0 - 2.0 * hover), egui::vec2(icon_size, icon_size) * pressed);
     // the icon (Phosphor) in the text color, the accent under the mouse; the screens not ported
     // yet are dimmed and their tooltip says so

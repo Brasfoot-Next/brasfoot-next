@@ -152,7 +152,14 @@ fn ranking(world: &World, state: &mut CoachesState, list: &[CoachId], ui: &mut e
     }
     // show_rows counts the spacing between rows: none here, so a row is 24 high
     ui.spacing_mut().item_spacing.y = 0.0;
+    let moved = widgets::arrow_row(ui, list.len(), state.selected.and_then(|c| list.iter().position(|&x| x == c)));
+    if let Some(i) = moved {
+        state.selected = Some(list[i]);
+    }
     scroll.show_rows(ui, 24.0, list.len(), |ui, rows| {
+        if let Some(i) = moved {
+            widgets::scroll_to_row(ui, rows.start, i, 24.0);
+        }
         for i in rows {
             let c = list[i];
             let coach = world.coach(c);

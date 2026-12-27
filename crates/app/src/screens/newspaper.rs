@@ -168,6 +168,7 @@ fn headlines(ui: &mut egui::Ui, t: &Translator, articles: &[Article], shown: &[u
             });
             return;
         }
+        let moved = widgets::arrow_row(ui, shown.len(), shown.iter().position(|&i| state.selected_article_id == Some(articles[i].id))).map(|row| shown[row]);
         for &i in shown {
             let a = &articles[i];
             let selected = state.selected_article_id == Some(a.id);
@@ -192,7 +193,10 @@ fn headlines(ui: &mut egui::Ui, t: &Translator, articles: &[Article], shown: &[u
             job.wrap.max_rows = 2;
             let galley = ui.painter().layout_job(job);
             ui.painter().galley(egui::pos2(x, rect.top() + 26.0), galley, theme::TEXT);
-            if response.clicked() {
+            if moved == Some(i) {
+                ui.scroll_to_rect(rect, None);
+            }
+            if response.clicked() || moved == Some(i) {
                 state.selected_article_id = Some(a.id);
             }
             response.on_hover_cursor(egui::CursorIcon::PointingHand);

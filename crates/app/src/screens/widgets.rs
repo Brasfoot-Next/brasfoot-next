@@ -446,6 +446,38 @@ pub fn range_slider(ui: &mut egui::Ui, range: &mut (i32, i32), min: i32, max: i3
     *range != before
 }
 
+/// Not in the original: the up and down arrows move a table's selected row. The row they lead to
+/// this frame, None when they were not pressed. They are left alone while a text is being typed,
+/// a menu is open, or a window covers the table.
+pub fn arrow_row(ui: &egui::Ui, rows: usize, selected: Option<usize>) -> Option<usize> {
+    let ctx = ui.ctx();
+    if rows == 0 || ctx.memory(|m| m.focused()).is_some() || egui::Popup::is_any_open(ctx) {
+        return None;
+    }
+    // every window is centered, so the one at the center of the screen is the one in use
+    if ctx.layer_id_at(ctx.content_rect().center()).is_some_and(|top| top != ui.layer_id()) {
+        return None;
+    }
+    let presses = |key| ctx.input_mut(|i| i.count_and_consume_key(egui::Modifiers::NONE, key));
+    let (up, down) = (presses(egui::Key::ArrowUp), presses(egui::Key::ArrowDown));
+    if up == down {
+        return None;
+    }
+    let row = match selected {
+        Some(i) => (i + down).saturating_sub(up).min(rows - 1),
+        None => 0,
+    };
+    ctx.request_repaint();
+    Some(row)
+}
+
+/// Scrolls just enough to show a row of a `show_rows` list, asked before its rows are painted;
+/// `first` is the first row painted.
+pub fn scroll_to_row(ui: &egui::Ui, first: usize, row: usize, height: f32) {
+    let top = ui.max_rect().top() + (row as f32 - first as f32) * height;
+    ui.scroll_to_rect(egui::Rect::from_min_size(egui::pos2(ui.max_rect().left(), top), egui::vec2(1.0, height)), None);
+}
+
 /// A picture of the game's jar painted into `rect`.
 pub fn paint_jar_image(ui: &mut egui::Ui, files: &GameFiles, path: &str, rect: egui::Rect) {
     if let Some(uri) = files.jar_image(ui.ctx(), path) {

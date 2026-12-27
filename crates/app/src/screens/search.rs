@@ -417,7 +417,14 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     let human_club = s.career.human_club();
     let ctx = ui.ctx().clone();
     ui.spacing_mut().item_spacing.y = 0.0;
+    let moved = widgets::arrow_row(ui, list.len(), state.selected.and_then(|p| list.iter().position(|&x| x == p)));
+    if let Some(i) = moved {
+        state.selected = Some(list[i]);
+    }
     egui::ScrollArea::vertical().id_salt("search-results").auto_shrink([false, false]).show_rows(ui, 24.0, list.len(), |ui, rows| {
+        if let Some(i) = moved {
+            widgets::scroll_to_row(ui, rows.start, i, 24.0);
+        }
         for i in rows {
             let p = list[i];
             let pl = world.player(p);

@@ -83,6 +83,47 @@ fn the_clubs_cash_opens_the_finances() {
 }
 
 #[test]
+fn the_arrows_move_the_selected_row() {
+    let mut harness = harness();
+    harness.get_by_label("Jacques Rivière").click();
+    harness.step();
+    harness.key_press(egui::Key::ArrowDown);
+    harness.step();
+    let below = selected(&mut harness);
+    assert!(below.is_some() && below.as_deref() != Some("Jacques Rivière"));
+    harness.key_press(egui::Key::ArrowUp);
+    harness.step();
+    assert_eq!(selected(&mut harness).as_deref(), Some("Jacques Rivière"));
+    // past the first row it stays there
+    for _ in 0..60 {
+        harness.key_press(egui::Key::ArrowUp);
+        harness.step();
+    }
+    let first = selected(&mut harness);
+    harness.key_press(egui::Key::ArrowUp);
+    harness.step();
+    assert_eq!(selected(&mut harness), first);
+    // under a window the squad does not move
+    harness.state_mut().career_screen().expect("in a career").tables_open = true;
+    harness.run_steps(20);
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(2);
+    assert_eq!(selected(&mut harness), first);
+}
+
+#[test]
+fn the_arrows_move_the_teams_table_and_not_the_one_behind_it() {
+    let mut harness = harness();
+    harness.state_mut().career_screen().expect("in a career").teams_open = true;
+    harness.run_steps(20);
+    assert_eq!(harness.state_mut().career_screen().expect("in a career").teams_selected_player, None);
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(2);
+    assert!(harness.state_mut().career_screen().expect("in a career").teams_selected_player.is_some());
+    assert_eq!(selected(&mut harness), None);
+}
+
+#[test]
 fn esc_closes_a_dialog() {
     let mut harness = harness();
     harness.state_mut().career_screen().expect("in a career").tables_open = true;

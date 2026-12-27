@@ -624,12 +624,17 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     }
 
     let mut current = s.teams_selected_player.or_else(|| squad.first().copied());
-    let mut clicked = None;
+    let moved = widgets::arrow_row(ui, squad.len(), current.and_then(|p| squad.iter().position(|&x| x == p))).map(|i| squad[i]);
+    current = moved.or(current);
+    let mut clicked = moved;
     let mut opened = None;
 
     egui::ScrollArea::vertical().id_salt("teams-squad-scroll").max_height(340.0).show(ui, |ui| {
         for (i, &p) in squad.iter().enumerate() {
             let (rect, response) = ui.allocate_exact_size(egui::vec2(total, 20.0), egui::Sense::click());
+            if moved == Some(p) {
+                ui.scroll_to_rect(rect, None);
+            }
             if response.clicked() {
                 clicked = Some(p);
                 current = Some(p);

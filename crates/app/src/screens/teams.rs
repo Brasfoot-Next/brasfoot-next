@@ -31,7 +31,7 @@ pub(crate) const REPUTATIONS: [&str; 6] = [
 ];
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK)).inner_margin(12);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
     motion::dialog(ctx, "teams", open, egui::vec2(1200.0, 740.0), frame, |ui, open| {
         body(s, ui, t, files, open);
     });

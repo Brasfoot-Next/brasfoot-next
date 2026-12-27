@@ -175,7 +175,7 @@ enum Column {
 
 pub fn window(s: &mut CareerScreen, state: &mut Option<SearchState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let state = state.get_or_insert_with(SearchState::default);
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "player-search", open, egui::vec2(1280.0, 720.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::SEARCH), &t.text("player-search-title", None)) {
             *open = false;

@@ -185,7 +185,7 @@ pub fn question_overlay(ctx: &egui::Context, t: &Translator, id: &str, question:
         response.clicked()
     });
     egui::Area::new(egui::Id::unique((id, "question"))).order(egui::Order::Tooltip).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-        egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16).show(ui, |ui| {
+        egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN).show(ui, |ui| {
             ui.set_width(420.0);
             reply = crate::screens::form::question(ui, t, q);
         });
@@ -289,7 +289,7 @@ pub fn choice_overlay(ctx: &egui::Context, t: &Translator, id: &str, choice: &mu
         response.clicked()
     });
     egui::Area::new(egui::Id::unique((id, "choice"))).order(egui::Order::Tooltip).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-        egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16).show(ui, |ui| {
+        egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN).show(ui, |ui| {
             ui.set_width(480.0);
             ui.label(egui::RichText::new(&c.title).font(theme::bold(14.0)).color(theme::ACCENT));
             ui.add_space(6.0);

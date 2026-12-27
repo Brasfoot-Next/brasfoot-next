@@ -99,7 +99,7 @@ fn rows(world: &World, state: &LeadersState) -> Vec<Row> {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut LeadersState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let world = &s.career.world;
     motion::dialog(ctx, "leaders", open, egui::vec2(760.0, 640.0), frame, |ui, open| {
         let title = if state.board == Board::Scorers { "top-scorers-title" } else { "assists-title" };

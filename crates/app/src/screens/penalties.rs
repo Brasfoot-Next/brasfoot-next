@@ -125,7 +125,7 @@ impl Answer {
 }
 
 fn frame() -> egui::Frame {
-    egui::Frame::new().fill(theme::PANEL).inner_margin(18)
+    egui::Frame::new().fill(theme::PANEL)
 }
 
 /// The club's crest and name, centred.

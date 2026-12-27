@@ -25,7 +25,7 @@ impl ChampionsState {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut ChampionsState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let world = &s.career.world;
     motion::dialog(ctx, "champions", open, egui::vec2(900.0, 640.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::HISTORY), &t.text("champions-title", None)) {

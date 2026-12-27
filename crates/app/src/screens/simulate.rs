@@ -47,7 +47,7 @@ fn rows(s: &CareerScreen) -> Vec<Row> {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut SimulateState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut chosen = None;
     motion::dialog(ctx, "simulate", open, egui::vec2(620.0, 560.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::CALENDAR), &t.text("simulate-title", None)) {

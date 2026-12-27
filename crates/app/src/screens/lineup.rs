@@ -95,7 +95,7 @@ impl LineupState {
 type Targets = Vec<(usize, Rect)>;
 
 pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(14);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     // the dialog shrinks to the window (motion::dialog); everything inside follows its height
     // the content's size: the frame's margin and border go around it, inside the window
     let screen = ctx.content_rect().size();

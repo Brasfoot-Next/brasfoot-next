@@ -57,7 +57,7 @@ impl FriendlyState {
 
 /// The friendly window over the main screen.
 pub fn window(s: &mut CareerScreen, state: &mut FriendlyState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(14);
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "friendlies", open, egui::vec2(860.0, 560.0), frame, |ui, open| {
         let title = t.text("friendly-title", Some(&args([("club", s.career.world.club(state.club).name.clone())])));
         if widgets::dialog_title(ui, files, Some(glyphs::CALENDAR), &title) {
@@ -476,7 +476,7 @@ pub fn pre_season_window(s: &mut CareerScreen, state: &mut PreSeasonState, ctx: 
     let mut start = false;
     // the backdrop and Esc do not close it: a stray click would start the season
     let mut open = true;
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL);
     let year = s.career.world.game.start_year + s.career.world.season() - 1;
     motion::dialog(ctx, "pre-season", &mut open, egui::vec2(900.0, 620.0), frame, |ui, _| {
         ui.horizontal(|ui| {

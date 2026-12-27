@@ -9,7 +9,7 @@ use crate::screens::widgets::{self, crest};
 use crate::{format, motion, theme, view};
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK)).inner_margin(12);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
     motion::dialog(ctx, "calendar", open, egui::vec2(736.0, 576.0), frame, |ui, open| {
             // a.eg's Agenda menu: "Jogos Amistosos" (eg.re()), for the human's own club
             let human = s.career.human_club();

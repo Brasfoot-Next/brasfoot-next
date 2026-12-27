@@ -103,8 +103,7 @@ pub fn window(
 ) {
     let frame = egui::Frame::new()
         .fill(theme::PANEL)
-        .stroke(Stroke::new(1.0, GOLD_DARK))
-        .inner_margin(16);
+        .stroke(Stroke::new(1.0, GOLD_DARK));
 
     motion::dialog(ctx, "youth_dialog", open, vec2(1240.0, 690.0), frame, |ui, open| {
         body(s, opt_state, ui, t, files, open);

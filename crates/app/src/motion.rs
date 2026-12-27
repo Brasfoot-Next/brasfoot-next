@@ -44,6 +44,9 @@ pub fn since_change(ctx: &egui::Context, id: Id, key: u64, seconds: f32) -> f32 
     ease_out(t)
 }
 
+/// The room between a dialog's edge and its content, the same on every side of every dialog.
+pub const DIALOG_MARGIN: i8 = 16;
+
 /// A modal dialog of the game (the original's are modal `JDialog`s): it fades and grows in
 /// over a dimmed screen, and fades out after `open` turns false. Esc closes it.
 pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2, frame: egui::Frame, content: impl FnOnce(&mut egui::Ui, &mut bool)) {
@@ -53,8 +56,11 @@ pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2
         return;
     }
     let screen = ctx.content_rect();
-    // a window smaller than the dialog gets a dialog that fits
-    let size = size.min(screen.size() - egui::vec2(24.0, 24.0));
+    // every dialog the same shape: rounded, with the theme's border and the same margin
+    let frame = frame.corner_radius(12).stroke(egui::Stroke::new(1.0, crate::theme::BORDER)).inner_margin(DIALOG_MARGIN);
+    // a window smaller than the dialog gets a dialog that fits, its margins and border included
+    let around = frame.inner_margin.sum() + egui::vec2(10.0, 10.0);
+    let size = size.min(screen.size() - around.max(egui::vec2(24.0, 24.0)));
     // the backdrop takes the clicks the main screen would get; a click on it closes the dialog
     let backdrop = egui::Area::new(id.with("backdrop")).order(egui::Order::Middle).fixed_pos(screen.min).interactable(true).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
@@ -66,8 +72,6 @@ pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2
     }
     let area = egui::Area::new(id).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).interactable(*open);
     let mut still_open = *open;
-    // every dialog the same shape: rounded, with the theme's border
-    let frame = frame.corner_radius(12).stroke(egui::Stroke::new(1.0, crate::theme::BORDER));
     let response = area.show(ctx, |ui| {
         ui.multiply_opacity(t);
         frame.shadow(egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(140) }).show(ui, |ui| {

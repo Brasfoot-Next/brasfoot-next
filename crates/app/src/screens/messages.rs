@@ -89,7 +89,7 @@ pub fn window(s: &mut CareerScreen, state: &mut MessagesState, ctx: &egui::Conte
         *open = false;
         return;
     };
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "messages", open, egui::vec2(940.0, 560.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::MESSAGES), &t.text("message-center-title", None)) {
             *open = false;

@@ -181,7 +181,7 @@ fn cup_rounds(world: &World, club: ClubId) -> &'static str {
 }
 
 pub fn window(s: &mut CareerScreen, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let world = &s.career.world;
     motion::dialog(ctx, "club-history", open, egui::vec2(860.0, 680.0), frame, |ui, open| {
         let title = t.text("club-history-title", Some(&args([("club", world.club(club).name.clone())])));

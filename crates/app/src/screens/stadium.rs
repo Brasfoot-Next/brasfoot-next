@@ -54,7 +54,7 @@ fn suggested(world: &World, club: ClubId) -> [i32; 4] {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut StadiumState, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let was_open = *open;
     motion::dialog(ctx, "stadium", open, vec2(640.0, 340.0), frame, |ui, open| {
         let world = &s.career.world;
@@ -135,7 +135,7 @@ pub fn window(s: &mut CareerScreen, state: &mut StadiumState, club: ClubId, ctx:
 
 /// `a.cq`: the seats per sector, the quote and the works.
 fn expansion_window(s: &mut CareerScreen, e: &mut ExpansionState, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut start = false;
     motion::dialog(ctx, "stadium-expansion", open, vec2(520.0, 380.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::STADIUM), &t.text("stadium-expansion-title", None)) {

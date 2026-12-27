@@ -53,7 +53,7 @@ const COMPETITIONS: [&str; 21] = [
 ];
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "preferences", open, egui::vec2(1000.0, 680.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::OPTIONS), &t.text("preferences-title", None)) {
             *open = false;

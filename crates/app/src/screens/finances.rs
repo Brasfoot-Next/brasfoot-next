@@ -124,7 +124,7 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
     // Caixa.tick(): the statement is up to date before the window reads it
     let career = &mut s.career;
     career.systems.with(&mut career.world, &mut career.runtime, |m| m.cash_tick());
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(16, 12));
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "finances", open, vec2(1060.0, 730.0), frame, |ui, open| {
         header(ui, s, me, t, files);
         ui.add_space(8.0);
@@ -999,7 +999,7 @@ fn history_window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: 
     let mut lines: Vec<String> = world.mods.master_sponsor.history.iter().map(|n| labels::master_note(t, n, &millions)).collect();
     lines.extend(world.mods.sponsor_slots.history.iter().map(|n| labels::slot_note(t, n, &millions)));
     lines.sort_by(|a, b| b.encode_utf16().cmp(a.encode_utf16()));
-    let frame = egui::Frame::new().fill(theme::PANEL).inner_margin(16);
+    let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "sponsor-history", open, vec2(760.0, 460.0), frame, |ui, open| {
         if widgets::dialog_title(ui, files, None, &t.text("finances-sponsors-history-title", None)) {
             *open = false;

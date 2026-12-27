@@ -74,6 +74,15 @@ fn a_click_on_a_row_selects_it_in_the_next_frame() {
 }
 
 #[test]
+fn the_clubs_cash_opens_the_finances() {
+    let mut harness = harness();
+    assert!(harness.state_mut().career_screen().expect("in a career").finances.is_none());
+    harness.get_by_role_and_label(egui::Role::Button, "Finanças").click();
+    harness.run_steps(3);
+    assert!(harness.state_mut().career_screen().expect("in a career").finances.is_some());
+}
+
+#[test]
 fn esc_closes_a_dialog() {
     let mut harness = harness();
     harness.state_mut().career_screen().expect("in a career").tables_open = true;

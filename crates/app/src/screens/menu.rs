@@ -166,7 +166,7 @@ fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
 pub type Picture = (&'static str, &'static [u8]);
 
 /// The picture of a menu row's icon in the modern layout (`assets/opening`).
-fn picture(kind: Glyph) -> Option<Picture> {
+pub fn picture(kind: Glyph) -> Option<Picture> {
     macro_rules! picture {
         ($name:literal) => {
             Some((concat!("bytes://opening/", $name, ".png"), &include_bytes!(concat!("../../assets/opening/", $name, ".png"))[..]))

@@ -506,8 +506,8 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             center(next(), pl.age.to_string());
             for on in [pl.listed_for_sale, pl.listed_for_loan] {
                 let cell = next();
-                if on && let Some(uri) = files.jar_image(&ctx, "aicons/iconchecked.png") {
-                    egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
+                if on {
+                    widgets::paint_check(ui, files, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
                 }
             }
             if response.hovered() {

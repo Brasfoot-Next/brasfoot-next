@@ -6,7 +6,15 @@ use brasfoot_model::world::World;
 use eframe::egui;
 
 use crate::game_files::GameFiles;
-use crate::theme;
+use crate::screens::menu;
+use crate::{glyphs, theme};
+
+/// A picture of `assets/icons`, for the modern layout.
+macro_rules! picture {
+    ($name:literal) => {
+        Some((concat!("bytes://icons/", $name, ".png"), &include_bytes!(concat!("../../assets/icons/", $name, ".png"))[..]))
+    };
+}
 
 /// A club's display name, falling back to its country's name for national teams with empty `name`.
 pub fn club_name(t: &Translator, world: &World, club: ClubId) -> String {
@@ -574,9 +582,81 @@ pub fn close_button(ui: &mut egui::Ui) -> bool {
     response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-/// An icon (`glyphs`) painted centered in `rect`.
+/// An icon (`glyphs`) painted centered in `rect`; its picture in the modern layout.
 pub fn paint_icon(painter: &egui::Painter, rect: egui::Rect, glyph: &str, color: egui::Color32) {
+    if !paint_icon_picture(painter, rect, glyph, color) {
+        paint_glyph(painter, rect, glyph, color);
+    }
+}
+
+/// The picture of an icon, in the modern layout; false when the glyph is the one to show. The
+/// gray or see-through colors of what is off or already read dim it.
+pub fn paint_icon_picture(painter: &egui::Painter, rect: egui::Rect, glyph: &str, color: egui::Color32) -> bool {
+    let gray_when_on = matches!(glyph, glyphs::USERS | glyphs::COPY);
+    let on = color.is_opaque() && color != theme::GRID && (color != theme::MUTED || gray_when_on);
+    menu::modern_picture(painter, rect, icon_picture(glyph, color), on)
+}
+
+/// The glyph of an icon in `color`, in every layout.
+pub fn paint_glyph(painter: &egui::Painter, rect: egui::Rect, glyph: &str, color: egui::Color32) {
     painter.text(rect.center(), egui::Align2::CENTER_CENTER, glyph, theme::icon_font(rect.height()), color);
+}
+
+/// The picture of an icon in the modern layout: the toolbar's (`assets/menu`) or one of
+/// `assets/icons`. The color tells apart the two that change with what they show.
+fn icon_picture(glyph: &str, color: egui::Color32) -> Option<menu::Picture> {
+    match glyph {
+        glyphs::CASH => picture!("cash"),
+        glyphs::MESSAGES => picture!("messages"),
+        glyphs::LINEUP => picture!("lineup"),
+        glyphs::HEAD_TO_HEAD => picture!("head-to-head"),
+        glyphs::FOR_SALE if color == theme::GOOD => picture!("listed"),
+        glyphs::FOR_SALE => picture!("for-sale"),
+        glyphs::CONTRACT => picture!("contract"),
+        glyphs::RETIRE => picture!("retire"),
+        glyphs::CAREER => picture!("career"),
+        glyphs::CLUB_RECORD => picture!("club-record"),
+        glyphs::LOANS => picture!("loans"),
+        glyphs::USERS => picture!("squad"),
+        glyphs::HOURGLASS => picture!("hourglass"),
+        glyphs::STAR => picture!("star"),
+        glyphs::SHIELD => picture!("shield"),
+        glyphs::PROMOTED => picture!("promoted"),
+        glyphs::RELEGATED => picture!("relegated"),
+        glyphs::RUNNER_UP => picture!("runner-up"),
+        glyphs::ELIMINATED => picture!("eliminated"),
+        glyphs::LOCK => picture!("lock"),
+        glyphs::SAVE => picture!("save"),
+        glyphs::DONE => picture!("done"),
+        glyphs::ALERT if color == theme::BAD => picture!("error"),
+        glyphs::ALERT => picture!("alert"),
+        glyphs::INFO => picture!("info"),
+        glyphs::MEGAPHONE => picture!("megaphone"),
+        glyphs::COPY => picture!("copy"),
+        glyphs::BUG => picture!("bug"),
+        glyphs::LIGHTBULB => picture!("lightbulb"),
+        glyphs::DATABASE => picture!("database"),
+        glyphs::EXTERNAL => picture!("external"),
+        glyphs::HEART => picture!("heart"),
+        glyphs::SOCCER_BALL => menu::picture(menu::Glyph::Ball),
+        glyphs::DOWNLOAD => menu::picture(menu::Glyph::Import),
+        _ => super::career::menu_picture(glyph),
+    }
+}
+
+/// The mark of a player for sale or for loan in the lists.
+pub fn paint_check(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
+    if !menu::modern_picture(ui.painter(), rect, picture!("checked"), true) {
+        paint_jar_image(ui, files, "aicons/iconchecked.png", rect);
+    }
+}
+
+/// The cup of a competition without a picture of its own.
+pub fn paint_generic_cup(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
+    let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(rect.width().min(rect.height())));
+    if !menu::modern_picture(ui.painter(), square, picture!("cup"), true) {
+        paint_jar_image(ui, files, "aicons/trgen.png", rect);
+    }
 }
 
 /// Paints a player's star or world-class star in `rect` (using the jar icon or a glyph fallback).
@@ -589,6 +669,9 @@ pub fn paint_star(ui: &egui::Ui, files: &GameFiles, rect: egui::Rect, star: bool
         None
     };
     let Some(icon) = icon else { return };
+    if menu::modern_picture(ui.painter(), rect, if world_class { picture!("world-star") } else { picture!("star") }, true) {
+        return;
+    }
     if let Some(uri) = files.jar_image(ui.ctx(), icon) {
         egui::Image::new(uri).paint_at(ui, rect);
     } else {

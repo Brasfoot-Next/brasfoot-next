@@ -1,0 +1,219 @@
+//! Not in the original: in the modern layout a club's crest has volume, always facing the player:
+//! a rounded edge lit from above, a light gloss and a soft shadow. It is made from the crest's
+//! own picture when it is first shown, so it works for the game's files and for any data pack,
+//! and no file changes. It is made at the very size it takes on the screen: the pictures have
+//! only 60 pixels, and scaling them once more would blur the drawing.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions, load::ImagePoll, load::SizeHint};
+
+use crate::layout::{self, Layout};
+
+/// Crests drawn smaller than this keep the plain picture: the volume would not be seen.
+const MIN_SIZE: f32 = 28.0;
+/// The largest side made, in pixels; a bigger crest is scaled from it.
+const MAX_SIDE: usize = 256;
+/// The most crests kept; past it they are made again when shown.
+const MAX_KEPT: usize = 300;
+
+#[derive(Default)]
+struct Cache {
+    /// By the address of the crest's picture and its side in pixels; `None` when the picture
+    /// could not be read.
+    crests: HashMap<(String, usize), Option<TextureHandle>>,
+    /// The pass the last crest was made in: one a pass, so a screen full of them never stutters.
+    made_in: Option<u64>,
+}
+
+/// The crest at `uri` as the layout wants it at `size` points: with volume in the modern layout,
+/// or the picture as it is (also while the one with volume is not ready).
+pub fn image(ctx: &egui::Context, uri: String, size: f32) -> egui::Image<'static> {
+    if layout::current() == Layout::Modern && size >= MIN_SIZE {
+        let side = ((size * ctx.pixels_per_point()).round() as usize).clamp(1, MAX_SIDE);
+        if let Some(texture) = texture(ctx, &uri, side) {
+            return egui::Image::from_texture(egui::load::SizedTexture::from_handle(&texture));
+        }
+    }
+    egui::Image::new(uri)
+}
+
+fn texture(ctx: &egui::Context, uri: &str, side: usize) -> Option<TextureHandle> {
+    let cache = ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Cache>>>(egui::Id::unique("crest-volume")).clone());
+    let mut cache = cache.lock().ok()?;
+    let key = (uri.to_owned(), side);
+    if let Some(made) = cache.crests.get(&key) {
+        return made.clone();
+    }
+    let pass = ctx.cumulative_pass_nr();
+    if cache.made_in == Some(pass) {
+        ctx.request_repaint();
+        return None;
+    }
+    let made = match ctx.try_load_image(uri, SizeHint::default()) {
+        Ok(ImagePoll::Ready { image }) => {
+            cache.made_in = Some(pass);
+            Some(ctx.load_texture(format!("volume-{side}/{uri}"), with_volume(&image, side), TextureOptions::LINEAR))
+        }
+        Ok(ImagePoll::Pending { .. }) => return None,
+        Err(_) => None,
+    };
+    if cache.crests.len() >= MAX_KEPT {
+        cache.crests.clear();
+    }
+    cache.crests.insert(key, made.clone());
+    made
+}
+
+/// One value per pixel of a square picture.
+type Plane = Vec<f32>;
+
+/// The picture at `side` pixels, lit as a solid piece. The colors are the picture's; only the
+/// light is new.
+fn with_volume(picture: &ColorImage, side: usize) -> ColorImage {
+    let z = side as f32;
+    // worked out with empty room around, so an edge that touches the picture's side is round too
+    let room = side / 3 + 1;
+    let wide = side + 2 * room;
+    let (colors, alpha) = placed(picture, side, room);
+    // the height: the rounded edge over a slight dome
+    let edge = blurred(&alpha, wide, z * 0.03);
+    let dome = blurred(&alpha, wide, z * 0.11);
+    let height: Plane = edge.iter().zip(&dome).map(|(e, d)| z * (0.13 * e + 0.15 * d)).collect();
+    let shadow = blurred(&alpha, wide, z * 0.018);
+    let drop = ((z * 0.02).round() as usize).max(1);
+
+    let mut pixels = Vec::with_capacity(side * side);
+    for y in 0..side {
+        for x in 0..side {
+            let i = (y + room) * wide + x + room;
+            let dx = (height[i + 1] - height[i - 1]) / 2.0;
+            let dy = (height[i + wide] - height[i - wide]) / 2.0;
+            let n = 1.0 / (dx * dx + dy * dy + 1.0).sqrt();
+            // the light comes from above, a little to the left; the glint is halfway to the eye
+            let lit = ((0.40 * dx + 0.62 * dy + 0.675) * n).clamp(0.0, 1.0);
+            let glint = ((0.22 * dx + 0.34 * dy + 0.915) * n).clamp(0.0, 1.0).powi(60);
+            let rim = ((1.0 - edge[i]) * 2.0).clamp(0.0, 1.0) * lit * lit * 0.8;
+            let hot = (glint * 0.10 + (lit - 0.80).max(0.0) * 1.7 + rim).min(1.0);
+            let (u, v) = (x as f32 / z, y as f32 / z);
+            let gloss = ((0.52 - v - 0.25 * (u - 0.5).powi(2)) * 7.0).clamp(0.0, 1.0) * (1.0 - v) * 0.20;
+            let a = alpha[i];
+            let shade = shadow[i - drop * wide] * 0.6 * (1.0 - a);
+            // premultiplied: white is the coverage itself
+            let color = |plane: &Plane| {
+                let c = (plane[i] * (0.40 + 0.88 * lit)).min(a);
+                let c = c + (a - c) * hot;
+                let c = c + (a - c) * gloss;
+                (c * 255.0).round() as u8
+            };
+            let [r, g, b] = [color(&colors[0]), color(&colors[1]), color(&colors[2])];
+            pixels.push(Color32::from_rgba_premultiplied(r, g, b, ((a + shade).min(1.0) * 255.0).round() as u8));
+        }
+    }
+    ColorImage::new([side, side], pixels)
+}
+
+/// The picture's premultiplied colors and its coverage, fitted in `side` pixels and centered
+/// with `room` empty pixels around.
+fn placed(picture: &ColorImage, side: usize, room: usize) -> ([Plane; 3], Plane) {
+    let wide = side + 2 * room;
+    let [w, h] = picture.size.map(|s| s.max(1));
+    let scale = side as f32 / w.max(h) as f32;
+    let (tw, th) = (((w as f32 * scale).round() as usize).clamp(1, side), ((h as f32 * scale).round() as usize).clamp(1, side));
+    let source = image::Rgba32FImage::from_fn(w as u32, h as u32, |x, y| {
+        let c = picture.pixels.get(y as usize * w + x as usize).copied().unwrap_or(Color32::TRANSPARENT);
+        image::Rgba(c.to_array().map(|v| v as f32 / 255.0))
+    });
+    // at its own size the drawing stays pixel by pixel
+    let fitted = if (tw, th) == (w, h) { source } else { image::imageops::resize(&source, tw as u32, th as u32, image::imageops::FilterType::CatmullRom) };
+    let mut colors = [vec![0.0; wide * wide], vec![0.0; wide * wide], vec![0.0; wide * wide]];
+    let mut alpha = vec![0.0; wide * wide];
+    let (left, top) = (room + (side - tw) / 2, room + (side - th) / 2);
+    for (x, y, p) in fitted.enumerate_pixels() {
+        let i = (y as usize + top) * wide + x as usize + left;
+        alpha[i] = p.0[3].clamp(0.0, 1.0);
+        for (plane, v) in colors.iter_mut().zip(p.0) {
+            plane[i] = v.clamp(0.0, alpha[i]);
+        }
+    }
+    (colors, alpha)
+}
+
+/// A Gaussian blur of `sigma` pixels, the edge pixels repeated outwards.
+fn blurred(plane: &[f32], side: usize, sigma: f32) -> Plane {
+    let reach = (sigma * 3.0).ceil() as usize;
+    let mut kernel: Vec<f32> = (0..=2 * reach).map(|i| (-0.5 * ((i as f32 - reach as f32) / sigma).powi(2)).exp()).collect();
+    let total: f32 = kernel.iter().sum();
+    kernel.iter_mut().for_each(|k| *k /= total);
+    // the rows, written as columns: twice is both directions and the right way around again
+    let pass = |from: &[f32]| {
+        let mut to = vec![0.0; side * side];
+        let mut row = vec![0.0; side + 2 * reach];
+        for y in 0..side {
+            let line = &from[y * side..(y + 1) * side];
+            row[..reach].fill(line[0]);
+            row[reach..reach + side].copy_from_slice(line);
+            row[reach + side..].fill(line[side - 1]);
+            for x in 0..side {
+                to[x * side + y] = row[x..x + kernel.len()].iter().zip(&kernel).map(|(v, k)| v * k).sum();
+            }
+        }
+        to
+    };
+    pass(&pass(plane))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An invented crest: a grey disc on a transparent picture.
+    fn disc(w: usize, h: usize) -> ColorImage {
+        let radius = w.min(h) as f32 * 0.45;
+        let pixels = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f32 + 0.5 - w as f32 / 2.0, (i / w) as f32 + 0.5 - h as f32 / 2.0);
+                if x.hypot(y) < radius { Color32::from_gray(120) } else { Color32::TRANSPARENT }
+            })
+            .collect();
+        ColorImage::new([w, h], pixels)
+    }
+
+    const SIDE: usize = 128;
+
+    #[test]
+    fn the_crest_is_lit_from_above_and_stays_facing_the_player() {
+        let v = with_volume(&disc(60, 60), SIDE);
+        let at = |x: usize, y: usize| v.pixels[y * SIDE + x];
+        assert_eq!(at(0, 0), Color32::TRANSPARENT, "the corners stay empty");
+        assert_eq!(at(64, 64).a(), 255);
+        assert!(at(64, 10).r() > at(64, 117).r() + 20, "the top edge is brighter than the bottom one");
+        // the same outline on both sides: nothing is turned
+        for y in (0..SIDE).step_by(8) {
+            for x in 0..SIDE / 2 {
+                assert!(at(x, y).a().abs_diff(at(SIDE - 1 - x, y).a()) <= 2, "{x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_pixel_is_a_valid_premultiplied_color() {
+        for picture in [disc(60, 60), disc(60, 36), disc(1, 1)] {
+            for side in [1, 28, 60, SIDE] {
+                let v = with_volume(&picture, side);
+                assert_eq!(v.size, [side, side]);
+                assert!(v.pixels.iter().all(|p| p.r() <= p.a() && p.g() <= p.a() && p.b() <= p.a()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_picture_keeps_its_proportion() {
+        let solid = ColorImage::filled([60, 30], Color32::from_gray(200));
+        let v = with_volume(&solid, SIDE);
+        let row = (0..SIDE).filter(|x| v.pixels[SIDE / 2 * SIDE + x].a() == 255).count() as f32;
+        let column = (0..SIDE).filter(|y| v.pixels[y * SIDE + SIDE / 2].a() == 255).count() as f32;
+        assert!((row / column - 2.0).abs() < 0.15, "{row} x {column}");
+    }
+}

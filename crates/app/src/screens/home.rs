@@ -18,30 +18,34 @@ use crate::{format, glyphs, motion, theme, view};
 const LEFT: f32 = 300.0;
 /// The room the squad table leaves for the names before the other columns grow.
 const NAME_WIDTH: f32 = 180.0;
+/// The gap between the toolbar and the two panels.
+const PANELS_TOP: f32 = 6.0;
 
 pub fn show(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
     let height = ui.available_height();
+    // both panels, borders included: they start and end together
+    let panel = height - PANELS_TOP;
     egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 0 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.set_height(height);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.vertical(|ui| {
-                ui.add_space(6.0);
+                ui.add_space(PANELS_TOP);
                 egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(8).inner_margin(10).show(ui, |ui| {
                     ui.set_width(LEFT - 36.0);
                     ui.set_max_width(LEFT - 36.0);
-                    ui.set_height(height - 38.0);
+                    ui.set_height(panel - 22.0);
                     ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                     club_panel(s, ui, t, files, theme::TEXT, theme::HEADER);
                 });
             });
             ui.add_space(8.0);
             ui.vertical(|ui| {
-                ui.add_space(6.0);
+                ui.add_space(PANELS_TOP);
                 egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(8).show(ui, |ui| {
                     ui.set_width((ui.available_width() - 2.0).max(0.0));
-                    ui.set_height(height - 16.0);
+                    ui.set_height(panel - 2.0);
                     ui.vertical(|ui| {
                         egui::ScrollArea::horizontal().id_salt("squad-scroll").show(ui, |ui| squad_table(s, ui, t, files));
                     });
@@ -207,8 +211,9 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     }
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         // `Iv`: trophy gallery, the club's record, loaned players; and the squad count. The
-        // first button of the original, the screen's colors, has no place with one theme.
-        ui.horizontal(|ui| {
+        // first button of the original, the screen's colors, has no place with one theme. The row
+        // asks for its buttons' height: a plain one would run out of the panel by the difference.
+        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), BOTTOM_BUTTON), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             if widgets::icon_button(ui, glyphs::TROPHY, 24.0, theme::STAR, true).on_hover_text(t.text("trophies-title", None)).clicked() {
                 s.trophies_club = Some(s.club);
                 s.trophies_open = true;
@@ -297,8 +302,9 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     opens
 }
 
-/// `components.m`: the selected player.
-/// The height of the row of buttons at the column's bottom, with its gap.
+/// The height of the buttons at the column's bottom (`widgets::icon_button` of 24).
+const BOTTOM_BUTTON: f32 = 34.0;
+/// The height of their row, with its gap.
 const BOTTOM_BAR: f32 = 46.0;
 /// The height the left panel's content takes with its gaps whole.
 const COMFORTABLE: f32 = 690.0;
@@ -384,6 +390,7 @@ fn paint_energy(painter: &egui::Painter, rect: egui::Rect, energy: i32) {
     painter.rect_filled(egui::Rect::from_min_size(line.min, egui::vec2(line.width() * energy.clamp(0, 100) as f32 / 100.0, line.height())), 2.5, color);
 }
 
+/// `components.m`: the selected player.
 fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, p: PlayerId, text: Color32, back: Color32) {
     let (name, country, position, position_name, side, age, contract_until, injured_until, is_injured, market_value, salary, fitness, overall, assists, goals, games, career, average, career_average) = {
         let world = &s.career.world;

@@ -18,6 +18,15 @@ pub fn club_name(t: &Translator, world: &World, club: ClubId) -> String {
     }
 }
 
+/// The crest of the game's files at `size` points, or the country's flag for a national team without one.
+fn club_picture(ctx: &egui::Context, files: &GameFiles, c: &brasfoot_model::saved::Club, size: f32) -> Option<egui::Image<'static>> {
+    if let Some(uri) = files.crest(ctx, &c.file_ref) {
+        return Some(crate::screens::crest_volume::image(ctx, uri, size));
+    }
+    let flag = (c.team_file_id < 0 && c.country >= 0).then(|| files.jar_image(ctx, &format!("aflags/{}.png", c.country))).flatten();
+    flag.map(egui::Image::new)
+}
+
 /// Paints a club's crest (or national flag for national teams) inside `rect`. Returns true if painted.
 pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: ClubId, rect: egui::Rect) -> bool {
     let c = world.club(club);
@@ -25,11 +34,8 @@ pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: C
         crate::screens::crest_art::paint(ui, rect, design, &c.name);
         return true;
     }
-    let uri = files
-        .crest(ui.ctx(), &c.file_ref)
-        .or_else(|| (c.team_file_id < 0 && c.country >= 0).then(|| files.jar_image(ui.ctx(), &format!("aflags/{}.png", c.country))).flatten());
-    if let Some(uri) = uri {
-        egui::Image::new(uri).paint_at(ui, rect);
+    if let Some(picture) = club_picture(ui.ctx(), files, c, rect.height()) {
+        picture.paint_at(ui, rect);
         true
     } else {
         false
@@ -56,11 +62,8 @@ pub fn crest(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: ClubId, 
 /// The crest from the game's files, whatever the club's owner chose.
 pub fn crest_original(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: ClubId, size: f32) {
     let c = world.club(club);
-    let uri = files
-        .crest(ui.ctx(), &c.file_ref)
-        .or_else(|| (c.team_file_id < 0 && c.country >= 0).then(|| files.jar_image(ui.ctx(), &format!("aflags/{}.png", c.country))).flatten());
-    if let Some(uri) = uri {
-        ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(size, size)));
+    if let Some(picture) = club_picture(ui.ctx(), files, c, size) {
+        ui.add(picture.fit_to_exact_size(egui::vec2(size, size)));
     } else {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
         ui.painter().circle_filled(rect.center(), size / 2.0, theme::PANEL_HIGH);

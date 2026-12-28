@@ -421,7 +421,6 @@ teams-button-loan = Empréstimo
 teams-button-buy = Comprar
 teams-button-offer = Fazer oferta
 teams-button-close = Fechar
-teams-button-view-main = Ver na tela principal
 teams-tab-info = Info
 teams-tab-career = Carreira
 teams-player-age = Idade: { $age }

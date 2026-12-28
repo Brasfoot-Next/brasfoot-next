@@ -25,6 +25,8 @@ pub struct CareerScreen {
     pub open_player: Option<PlayerId>,
     pub tables_open: bool,
     pub calendar_open: bool,
+    /// The club whose matches the calendar shows; `None` is the main screen's.
+    pub calendar_club: Option<ClubId>,
     pub teams_open: bool,
     pub lineup_open: bool,
     pub lineup_state: Option<lineup::LineupState>,
@@ -130,6 +132,7 @@ impl CareerScreen {
             open_player: None,
             tables_open: false,
             calendar_open: false,
+            calendar_club: None,
             teams_open: false,
             lineup_open: false,
             lineup_state: None,
@@ -739,6 +742,7 @@ impl CareerScreen {
             let not_yet = t.text("toolbar-not-ported", None);
             // group 1: the club
             if tool_button(ui, t, files, "toolbar-agenda", glyphs::CALENDAR, true, "").clicked() {
+                self.calendar_club = None;
                 self.calendar_open = true;
             }
             // eg: the training button only with individual skills and a club

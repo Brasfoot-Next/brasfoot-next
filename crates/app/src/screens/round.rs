@@ -491,6 +491,9 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
                 if corner {
                     score_board(ui, t, files, world, state, [h, a], goals, pitch);
                 }
+                if let Some(play) = state.pitch.as_ref() {
+                    change_of_ends(ui, t, files, world, play, [h, a], pitch);
+                }
             }
             ui.add_space(if corner { 10.0 } else { 4.0 });
         }
@@ -618,6 +621,25 @@ fn lineups_button(t: &Translator, world: &World, m: MatchId) -> String {
 }
 
 const STAT_HEIGHT: f32 = 34.0;
+
+/// Not in the original: the notice that the sides changed ends, for a moment at the start of the
+/// second half, each crest on the side its club has now.
+fn change_of_ends(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, play: &PitchPlay, clubs: [ClubId; 2], pitch: Rect) {
+    let shown = play.change_of_ends();
+    if shown <= 0.0 {
+        return;
+    }
+    let notice = Rect::from_center_size(pitch.center(), vec2(330.0_f32.min(pitch.width() - 20.0), 64.0));
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(notice));
+    ui.set_opacity(shown);
+    ui.painter().rect_filled(notice, 12.0, theme::HEADER.gamma_multiply(0.94));
+    let text = |y: f32, key: &str, font: egui::FontId, color: Color32| ui.painter().text(notice.center() + vec2(0.0, y), egui::Align2::CENTER_CENTER, t.text(key, None), font, color);
+    text(-11.0, "live-round-second-half", theme::bold(17.0), Color32::WHITE);
+    text(12.0, "live-round-sides-changed", theme::regular(13.0), theme::TEXT);
+    for (club, x) in clubs.into_iter().zip([notice.right() - 30.0, notice.left() + 30.0]) {
+        paint_crest(&mut ui, files, world, club, Rect::from_center_size(pos2(x, notice.center().y), vec2(32.0, 32.0)));
+    }
+}
 
 /// A comparison bar: the home share from the left in the accent, the away share in grey.
 fn stat_bar(ui: &mut egui::Ui, label: &str, home: i32, away: i32, percent: bool) {

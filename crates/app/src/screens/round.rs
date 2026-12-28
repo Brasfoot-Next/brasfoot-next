@@ -580,11 +580,11 @@ fn club_name(ui: &mut egui::Ui, t: &Translator, room: Rect, side: usize, name: &
     let color = if places > 0 { theme::GOOD } else { theme::RATING_LOW };
     let number = (places != 0).then(|| ui.painter().layout_no_wrap(places.abs().to_string(), theme::bold(11.0), color));
     let mark = number.as_ref().map_or(0.0, |n| ARROW.x + 3.0 + n.size().x);
-    let name = ui.painter().layout_no_wrap(name.to_owned(), theme::regular(13.0), theme::TEXT);
-    let width = name.size().x.min(room.width() - if places != 0 { mark + GAP } else { 0.0 });
-    let area = span(0.0, width);
-    let x = if side == 0 { area.right() - name.size().x } else { area.left() };
-    ui.painter().with_clip_rect(area.intersect(ui.clip_rect())).galley(pos2(x, y - name.size().y / 2.0), name, theme::TEXT);
+    let most = room.width() - if places != 0 { mark + GAP } else { 0.0 };
+    let name = widgets::fit_text(ui.painter(), name, theme::regular(13.0), most);
+    let name = ui.painter().layout_no_wrap(name, theme::regular(13.0), theme::TEXT);
+    let width = name.size().x;
+    ui.painter().galley(pos2(span(0.0, width).left(), y - name.size().y / 2.0), name, theme::TEXT);
     let Some(number) = number else { return };
     let arrow = Rect::from_center_size(span(width + GAP, ARROW.x).center(), ARROW);
     let points = if places > 0 { vec![arrow.left_bottom(), arrow.center_top(), arrow.right_bottom()] } else { vec![arrow.left_top(), arrow.right_top(), arrow.center_bottom()] };

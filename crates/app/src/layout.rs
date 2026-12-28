@@ -1,5 +1,5 @@
 //! Not in the original: how the game's screens are arranged, chosen in the preferences. The
-//! classic layout is the default and the modern one is opt-in. It is the player's taste and not
+//! modern layout is the default and the classic one stays as a choice. It is the player's taste and not
 //! part of the career, so it is kept on this computer (`<data dir>/layout.json` on the desktop,
 //! `localStorage` in the browser) and not in the save.
 
@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Layout {
-    #[default]
     Classic,
+    #[default]
     Modern,
 }
 
@@ -46,7 +46,7 @@ pub fn set(layout: Layout) {
     save(layout);
 }
 
-/// The stored choice; a file that cannot be read, or a layout this version does not know, is the classic.
+/// The stored choice; a file that cannot be read, or a layout this version does not know, is the modern.
 fn parse(text: &str) -> Layout {
     serde_json::from_str::<Stored>(text).unwrap_or_default().layout
 }
@@ -101,9 +101,9 @@ mod tests {
     }
 
     #[test]
-    fn anything_unreadable_is_the_classic_layout() {
+    fn anything_unreadable_is_the_modern_layout() {
         for text in ["", "{}", "not json", r#"{"layout":"from-the-future"}"#] {
-            assert_eq!(parse(text), Layout::Classic);
+            assert_eq!(parse(text), Layout::Modern);
         }
     }
 

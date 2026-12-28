@@ -29,13 +29,24 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
         s.career.job_offers.clear();
         return;
     }
-    // the day's own screens come first: the round he was sacked after, the season's end
-    if s.round_open || s.awards.is_some() || s.summary.is_some() {
+    // the day's own screens come first: the round he was sacked after, the season's end, and
+    // any player offer already on screen
+    if s.round_open || s.awards.is_some() || s.summary.is_some() || !s.career.systems.squad_offers.is_empty() {
         return;
     }
     if let Some(sacking) = s.career.runtime.sackings.first().cloned() {
         sacked_window(s, &sacking, ctx, t, files);
-    } else if let Some(offer) = s.career.job_offers.first().cloned() {
+        return;
+    }
+    // drop clubs already taken by another human coach (or empty offers) before showing the dialog
+    while let Some(offer) = s.career.job_offers.first_mut() {
+        offer.clubs.retain(|&c| !s.career.world.club(c).human);
+        if !offer.clubs.is_empty() {
+            break;
+        }
+        s.career.job_offers.remove(0);
+    }
+    if let Some(offer) = s.career.job_offers.first().cloned() {
         offers_window(s, &offer, ctx, t, files);
     }
 }
@@ -129,9 +140,10 @@ fn offers_window(s: &mut CareerScreen, offer: &JobOffer, ctx: &egui::Context, t:
     if let Some(club) = taken {
         s.career.job_offers.remove(0);
         if s.career.take_job(offer.coach, club) {
-            s.club = s.career.human_club().unwrap_or(club);
+            s.club = club;
             s.selected_player = None;
             s.lineup_state = None;
+            s.lineup_open = false;
         }
     } else if refused {
         s.career.job_offers.remove(0);

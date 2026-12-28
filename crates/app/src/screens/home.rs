@@ -79,6 +79,23 @@ fn cash(ui: &mut egui::Ui, amount: &str, text: Color32, tip: Option<String>) -> 
     response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
 }
 
+/// What a click on the next match opens.
+#[derive(Clone, Copy)]
+enum Opens {
+    HeadToHead,
+    Rival(ClubId),
+}
+
+/// Makes `response` a button that says what it opens; `under` is the shape kept before its content
+/// for the light under the mouse. True when clicked. Not in the original, where only the toolbar
+/// opens the teams and the tables.
+fn link(ui: &egui::Ui, under: egui::layers::ShapeIdx, response: egui::Response, tip: String) -> bool {
+    let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
+    ui.painter().set(under, egui::Shape::rect_filled(response.rect.expand2(egui::vec2(4.0, 1.0)), 4.0, theme::PANEL_HIGH.gamma_multiply(hover)));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
+}
+
 fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, text: Color32, back: Color32) {
     // a short window takes its height from the gaps, or the player's card would be cut
     let tight = ui.available_height() < COMFORTABLE;
@@ -88,6 +105,7 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     }
     let mut open_messages = false;
     let (mut open_record, mut open_loans, mut open_finances) = (false, false, false);
+    let mut open_table = None;
     let world = &s.career.world;
     let club = world.club(s.club);
     // `Fq`, `ug`, `a_`: the crest, the club's name and the coach's
@@ -131,10 +149,17 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     {
         let name = widgets::competition_name(t, world, c);
         let line = match view::shown_place(world, world.game_match(m).stage, s.club) {
-            Some(place) => t.text("home-league-place", Some(&args([("competition", name), ("place", place.to_string())]))),
-            None => name,
+            Some(place) => t.text("home-league-place", Some(&args([("competition", name.clone()), ("place", place.to_string())]))),
+            None => name.clone(),
         };
-        ui.label(egui::RichText::new(line).font(theme::regular(12.0)).color(text));
+        let under = ui.painter().add(egui::Shape::Noop);
+        let label = ui.label(egui::RichText::new(line).font(theme::regular(12.0)).color(text));
+        if view::competitions(world).contains(&c) {
+            let response = ui.interact(label.rect, ui.scope_id().with("competition"), egui::Sense::click());
+            if link(ui, under, response, t.text("home-open-table", Some(&args([("competition", name)])))) {
+                open_table = Some(c);
+            }
+        }
     }
     ui.add_space(8.0 * gap);
     if let Some(coach) = club.coach {
@@ -150,13 +175,18 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
     if open_finances {
         s.finances = Some(super::finances::FinancesState::new(0));
     }
+    if open_table.is_some() {
+        s.open_table(open_table);
+    }
     if open_messages {
         s.messages_state = Default::default();
         s.messages_open = true;
     }
     ui.add_space(10.0 * gap);
-    if next_match(s, ui, t, files, text, back) {
-        s.open_head_to_head();
+    match next_match(s, ui, t, files, text, back) {
+        Some(Opens::HeadToHead) => s.open_head_to_head(),
+        Some(Opens::Rival(c)) => s.open_club(c),
+        None => {}
     }
     ui.add_space(8.0 * gap);
     s.play_button(ui, t, files);
@@ -207,13 +237,13 @@ fn club_panel(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &G
 }
 
 /// The `Próximo Jogo` strip, the rival and the round (`vz`, `yt`, `vw`, `Bj`, `zb`).
-/// True when the head-to-head icon (`zb`) was clicked.
-fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, text: Color32, back: Color32) -> bool {
-    let mut open_head_to_head = false;
+/// What was clicked: the head-to-head icon (`zb`) or the rest of the rival's block.
+fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, text: Color32, back: Color32) -> Option<Opens> {
+    let mut opens = None;
     let world = &s.career.world;
     let Some(m) = view::next_match(world, s.club) else {
         ui.label(egui::RichText::new(t.text("home-no-next-match", None)).color(text));
-        return false;
+        return None;
     };
     let g = world.game_match(m);
     let home = g.home == Some(s.club);
@@ -229,33 +259,42 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, t.text(key, None), theme::bold(11.0), text);
     ui.add_space(ui.spacing().item_spacing.y * 2.0);
     let rival = if home { g.away } else { g.home };
-    ui.horizontal(|ui| {
-        if let Some(r) = rival {
-            if files.crest(ui.ctx(), &world.club(r).file_ref).is_some() || widgets::designed_crest(world, r).is_some() {
-                crest(ui, files, world, r, 50.0);
+    let under = ui.painter().add(egui::Shape::Noop);
+    let sense = if rival.is_some() { egui::Sense::click() } else { egui::Sense::hover() };
+    let block = ui.scope_builder(egui::UiBuilder::new().id_salt("rival-block").sense(sense), |ui| {
+        ui.horizontal(|ui| {
+            if let Some(r) = rival {
+                if files.crest(ui.ctx(), &world.club(r).file_ref).is_some() || widgets::designed_crest(world, r).is_some() {
+                    crest(ui, files, world, r, 50.0);
+                }
+                ui.vertical(|ui| {
+                    let name = match view::shown_place(world, g.stage, r) {
+                        Some(p) => t.text("home-rival-place", Some(&args([("club", world.club(r).name.clone()), ("place", p.to_string())]))),
+                        None => world.club(r).name.clone(),
+                    };
+                    ui.label(egui::RichText::new(name).font(theme::regular(13.0)).color(text));
+                    ui.label(egui::RichText::new(widgets::match_round_text(t, world, m)).font(theme::regular(12.0)).color(text));
+                    // not in the game: the match's kick-off slot
+                    let clock = &s.career.runtime.clock;
+                    if let (Some(k), Some(day)) = (crate::kickoff::Kickoffs::new(world).of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
+                        ui.label(egui::RichText::new(format::kickoff_with_date(t, clock, day.date, k)).font(theme::regular(11.0)).color(theme::MUTED));
+                    }
+                });
             }
-            ui.vertical(|ui| {
-                let name = match view::shown_place(world, g.stage, r) {
-                    Some(p) => t.text("home-rival-place", Some(&args([("club", world.club(r).name.clone()), ("place", p.to_string())]))),
-                    None => world.club(r).name.clone(),
-                };
-                ui.label(egui::RichText::new(name).font(theme::regular(13.0)).color(text));
-                ui.label(egui::RichText::new(widgets::match_round_text(t, world, m)).font(theme::regular(12.0)).color(text));
-                // not in the game: the match's kick-off slot
-                let clock = &s.career.runtime.clock;
-                if let (Some(k), Some(day)) = (crate::kickoff::Kickoffs::new(world).of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
-                    ui.label(egui::RichText::new(format::kickoff_with_date(t, clock, day.date, k)).font(theme::regular(11.0)).color(theme::MUTED));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                // zb: the head-to-head with this opponent
+                if widgets::icon_button(ui, glyphs::HEAD_TO_HEAD, 18.0, theme::ACCENT, true).on_hover_text(t.text("history-menu-head-to-head", None)).clicked() {
+                    opens = Some(Opens::HeadToHead);
                 }
             });
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            // zb: the head-to-head with this opponent
-            if widgets::icon_button(ui, glyphs::HEAD_TO_HEAD, 18.0, theme::ACCENT, true).on_hover_text(t.text("history-menu-head-to-head", None)).clicked() {
-                open_head_to_head = true;
-            }
         });
-    });
-    open_head_to_head
+    }).response;
+    if let Some(r) = rival
+        && link(ui, under, block, t.text("home-open-club", Some(&args([("club", world.club(r).name.clone())]))))
+    {
+        opens = Some(Opens::Rival(r));
+    }
+    opens
 }
 
 /// `components.m`: the selected player.

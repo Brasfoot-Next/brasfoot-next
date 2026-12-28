@@ -262,6 +262,8 @@ home-next-home-derby = Próximo Jogo - Casa - clássico
 home-next-away-derby = Próximo Jogo - Fora - clássico
 home-pick-team = Escalar Time
 home-messages = Mensagens
+home-open-club = Abrir Times: { $club }
+home-open-table = Abrir Tabelas: { $competition }
 home-back-to-my-club = Voltar ao meu time
 home-no-next-match = Sem jogos marcados nesta temporada.
 

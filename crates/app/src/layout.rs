@@ -15,14 +15,27 @@ pub enum Layout {
     Modern,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+/// Where the match on the round's screen shows its score.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MatchScore {
+    /// Over the pitch, with the clubs' names.
+    #[default]
+    Above,
+    /// On the pitch's top left corner, with the crests and a round clock: the pitch is larger.
+    Corner,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Stored {
     #[serde(default)]
     layout: Layout,
+    #[serde(default)]
+    match_score: MatchScore,
 }
 
-/// The layout in use, read from the disk once.
-static CURRENT: Mutex<Option<Layout>> = Mutex::new(None);
+/// The choices in use, read from the disk once.
+static CURRENT: Mutex<Option<Stored>> = Mutex::new(None);
 
 #[cfg(target_arch = "wasm32")]
 const STORAGE_KEY: &str = "brasfoot-next-layout";
@@ -32,35 +45,56 @@ fn path() -> std::path::PathBuf {
     crate::game_files::data_dir().join("layout.json")
 }
 
-/// The layout the player chose.
-pub fn current() -> Layout {
-    let Ok(mut current) = CURRENT.lock() else { return Layout::default() };
+fn choices() -> Stored {
+    let Ok(mut current) = CURRENT.lock() else { return Stored::default() };
     *current.get_or_insert_with(load)
 }
 
-/// Changes the layout at once and keeps the choice for the next time.
-pub fn set(layout: Layout) {
+/// Changes a choice at once and keeps it for the next time.
+fn change(edit: impl FnOnce(&mut Stored)) {
+    let mut stored = choices();
+    edit(&mut stored);
     if let Ok(mut current) = CURRENT.lock() {
-        *current = Some(layout);
+        *current = Some(stored);
     }
-    save(layout);
+    save(stored);
+}
+
+/// The layout the player chose.
+pub fn current() -> Layout {
+    choices().layout
+}
+
+pub fn set(layout: Layout) {
+    change(|s| s.layout = layout);
+}
+
+/// Where the player wants the match's score.
+pub fn match_score() -> MatchScore {
+    choices().match_score
+}
+
+pub fn set_match_score(match_score: MatchScore) {
+    change(|s| s.match_score = match_score);
 }
 
 /// The stored choice; a file that cannot be read, or a layout this version does not know, is the modern.
-fn parse(text: &str) -> Layout {
-    serde_json::from_str::<Stored>(text).unwrap_or_default().layout
+fn parse(text: &str) -> Stored {
+    serde_json::from_str(text).unwrap_or_default()
 }
 
-fn load() -> Layout {
-    // development: BF_LAYOUT=classic|modern fixes the layout the game starts with
+fn load() -> Stored {
+    // development: BF_LAYOUT=classic|modern fixes the layout the game starts with, and with it
+    // BF_MATCH_SCORE=corner the place of the match's score
+    let match_score = if std::env::var("BF_MATCH_SCORE").as_deref() == Ok("corner") { MatchScore::Corner } else { MatchScore::Above };
     match std::env::var("BF_LAYOUT").as_deref() {
-        Ok("classic") => return Layout::Classic,
-        Ok("modern") => return Layout::Modern,
+        Ok("classic") => return Stored { layout: Layout::Classic, match_score },
+        Ok("modern") => return Stored { layout: Layout::Modern, match_score },
         _ => {}
     }
     // tests and screenshots: nothing remembered, nothing written
     if cfg!(test) || std::env::var_os("BF_SCREENSHOT").is_some() {
-        return Layout::default();
+        return Stored::default();
     }
     #[cfg(not(target_arch = "wasm32"))]
     let text = std::fs::read_to_string(path()).ok();
@@ -69,11 +103,11 @@ fn load() -> Layout {
     text.map(|t| parse(&t)).unwrap_or_default()
 }
 
-fn save(layout: Layout) {
+fn save(stored: Stored) {
     if cfg!(test) || std::env::var_os("BF_SCREENSHOT").is_some() {
         return;
     }
-    let Ok(text) = serde_json::to_string(&Stored { layout }) else { return };
+    let Ok(text) = serde_json::to_string(&stored) else { return };
     #[cfg(not(target_arch = "wasm32"))]
     {
         let path = path();
@@ -95,16 +129,23 @@ mod tests {
     #[test]
     fn the_stored_choice_comes_back() {
         for layout in [Layout::Classic, Layout::Modern] {
-            let text = serde_json::to_string(&Stored { layout }).unwrap();
-            assert_eq!(parse(&text), layout);
+            for match_score in [MatchScore::Above, MatchScore::Corner] {
+                let stored = Stored { layout, match_score };
+                assert_eq!(parse(&serde_json::to_string(&stored).unwrap()), stored);
+            }
         }
     }
 
     #[test]
     fn anything_unreadable_is_the_modern_layout() {
         for text in ["", "{}", "not json", r#"{"layout":"from-the-future"}"#] {
-            assert_eq!(parse(text), Layout::Modern);
+            assert_eq!(parse(text), Stored::default());
         }
+    }
+
+    #[test]
+    fn a_file_without_the_match_score_keeps_its_layout() {
+        assert_eq!(parse(r#"{"layout":"modern"}"#), Stored { layout: Layout::Modern, match_score: MatchScore::Above });
     }
 
     #[test]

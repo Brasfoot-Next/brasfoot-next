@@ -9,7 +9,7 @@ use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::glyphs;
-use crate::layout::{self, Layout};
+use crate::layout::{self, Layout, MatchScore};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
 use crate::screens::new_game::country_name;
@@ -93,6 +93,14 @@ fn layout_choice(ui: &mut egui::Ui, t: &Translator) {
     }
 }
 
+/// Not in the original: where the match on the round's screen shows its score, kept with the layout.
+fn match_score_choice(ui: &mut egui::Ui, t: &Translator) {
+    let choices = [t.text("preferences-match-score-above", None), t.text("preferences-match-score-corner", None)];
+    if let Some(i) = controls::segmented(ui, &choices, if layout::match_score() == MatchScore::Corner { 1 } else { 0 }) {
+        layout::set_match_score(if i == 1 { MatchScore::Corner } else { MatchScore::Above });
+    }
+}
+
 fn toggle(ui: &mut egui::Ui, text: &str, value: &mut bool) {
     ui.horizontal(|ui| {
         let r = menu::check(ui, *value, true);
@@ -110,8 +118,18 @@ fn game_options(ui: &mut egui::Ui, t: &Translator, world: &mut World) {
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         menu::panel_title(ui, &t.text("preferences-section-game", None), |_| {});
-        menu::field_label(ui, &t.text("preferences-label-layout", None));
-        layout_choice(ui, t);
+        // side by side: the window has no height to spare
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                menu::field_label(ui, &t.text("preferences-label-layout", None));
+                layout_choice(ui, t);
+            });
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                menu::field_label(ui, &t.text("preferences-label-match-score", None));
+                match_score_choice(ui, t);
+            });
+        });
         ui.add_space(8.0);
         menu::field_label(ui, &t.text("preferences-label-autosave", None));
         combo(ui, "pref-autosave", t, &AUTOSAVE, &mut g.autosave);

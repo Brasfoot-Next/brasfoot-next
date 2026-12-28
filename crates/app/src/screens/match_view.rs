@@ -170,7 +170,20 @@ pub struct PitchPlay {
     /// Goals the screen has reached that the pitch has not scored yet: the event, its side and
     /// when the ball goes in. The score waits for them.
     pending: Vec<(usize, usize, f32)>,
+    /// The narration so far, a line a minute at most.
+    told: Vec<Told>,
 }
+
+/// A line of the narration that was on screen: its half and minute, the side with the ball and
+/// which of [`PLAYS`].
+struct Told {
+    at: (i32, i32),
+    team: usize,
+    play: usize,
+}
+
+/// The lines on the play, from the own goal to the other.
+const PLAYS: [&str; 4] = ["match-view-defending", "match-view-midfield", "match-view-attacking", "match-view-danger"];
 
 /// What the round screen says about the match this frame.
 pub struct Live {
@@ -184,6 +197,8 @@ pub struct Live {
     pub live_numbers: bool,
     /// How much faster than real time the play runs (the screen's speed).
     pub speed: f32,
+    /// The width the score takes on the pitch's top left corner; 0 when it is over the pitch.
+    pub board: f32,
 }
 
 impl PitchPlay {
@@ -203,6 +218,7 @@ impl PitchPlay {
             captions: Vec::new(),
             named: None,
             pending: Vec::new(),
+            told: Vec::new(),
         }
     }
 
@@ -553,6 +569,51 @@ impl PitchPlay {
             self.key = Some(live.minute);
         }
         self.advance();
+        if live.running {
+            self.tell(live);
+        }
+    }
+
+    /// The side with the ball and which of [`PLAYS`] it is at.
+    fn now(&self) -> (usize, usize) {
+        let (ball, team) = self.ball();
+        let progress = progress_of(team, ball.x);
+        let play = if progress > 0.8 && (ball.y - 0.5).abs() < 0.32 {
+            3
+        } else if progress > 0.62 {
+            2
+        } else if progress > 0.36 {
+            1
+        } else {
+            0
+        };
+        (team, play)
+    }
+
+    /// Keeps the line on screen: of each minute the one nearest to a goal, and none that says
+    /// the same as the one before.
+    fn tell(&mut self, live: &Live) {
+        if !live.playing || live.minute.1 == 0 {
+            return;
+        }
+        let (team, play) = self.now();
+        let line = Told { at: live.minute, team, play };
+        let same = |a: &Told, b: &Told| (a.team, a.play) == (b.team, b.play);
+        let count = self.told.len();
+        match self.told.last() {
+            Some(last) if last.at == line.at => {
+                if play > last.play && !(count > 1 && same(&self.told[count - 2], &line)) {
+                    self.told[count - 1] = line;
+                }
+            }
+            Some(last) if same(last, &line) => {}
+            _ => self.told.push(line),
+        }
+    }
+
+    /// The narration so far, in order: the half and minute, the side and the catalog key.
+    pub fn told(&self) -> impl Iterator<Item = ((i32, i32), usize, &'static str)> + '_ {
+        self.told.iter().map(|l| (l.at, l.team, PLAYS[l.play]))
     }
 
     /// The segments done by now.
@@ -625,10 +686,8 @@ fn paint_field(p: &egui::Painter, rect: Rect, field: Rect) {
 /// The pitch with the play: the third where the ball is in the color of the side that has it,
 /// the players, the ball, the names and the goal, and under it a line on who has the ball.
 /// [`PitchPlay::step`] has to run first in the frame.
-pub fn pitch(ui: &mut egui::Ui, t: &Translator, world: &World, play: &mut PitchPlay, live: &Live, size: egui::Vec2) {
+pub fn pitch(ui: &mut egui::Ui, t: &Translator, world: &World, play: &mut PitchPlay, live: &Live, size: egui::Vec2) -> Rect {
     let m = play.game_match;
-    let g = world.game_match(m);
-    let (Some(h), Some(a)) = (g.home, g.away) else { return };
     let sides = Sides::of(world, m);
 
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -714,30 +773,35 @@ pub fn pitch(ui: &mut egui::Ui, t: &Translator, world: &World, play: &mut PitchP
             p.text(field.center() + vec2(0.0, 22.0), egui::Align2::CENTER_CENTER, &c.text, theme::bold(14.0), theme::STAR.gamma_multiply(fade));
         } else {
             let galley = p.layout_no_wrap(c.text.clone(), theme::bold(12.0), Color32::WHITE);
-            let pill = Rect::from_center_size(pos2(field.center().x, field.top() + 16.0), galley.size() + vec2(16.0, 6.0));
+            // centered on what the score leaves free
+            let left = if live.board > 0.0 { rect.left() + live.board } else { field.left() };
+            let pill = Rect::from_center_size(pos2((left + field.right()) / 2.0, field.top() + 16.0), galley.size() + vec2(16.0, 6.0));
             p.rect_filled(pill, 8.0, Color32::from_black_alpha((200.0 * fade) as u8));
             p.galley(pill.min + vec2(8.0, 3.0), galley, Color32::WHITE.gamma_multiply(fade));
         }
     }
 
-    // the line under it: who has the ball and where
+    // under it, the line on who has the ball; with the score on the corner the screen puts it
+    // elsewhere
+    if live.board == 0.0 {
+        let (line, _) = ui.allocate_exact_size(vec2(size.x, 22.0), egui::Sense::hover());
+        narration(ui, t, world, play, live, line);
+    }
+    rect
+}
+
+/// The line on the play, in the middle of `line`: who has the ball and where.
+pub fn narration(ui: &egui::Ui, t: &Translator, world: &World, play: &PitchPlay, live: &Live, line: Rect) {
+    let g = world.game_match(play.game_match);
+    let (Some(h), Some(a)) = (g.home, g.away) else { return };
+    let (team, now) = play.now();
     let club = world.club(if team == 0 { h } else { a }).name.clone();
-    let progress = progress_of(team, ball.x);
-    let key = if !live.playing {
-        None
-    } else if progress > 0.8 && (ball.y - 0.5).abs() < 0.32 {
-        Some("match-view-danger")
-    } else if progress > 0.62 {
-        Some("match-view-attacking")
-    } else if progress > 0.36 {
-        Some("match-view-midfield")
-    } else {
-        Some("match-view-defending")
-    };
-    let (line, _) = ui.allocate_exact_size(vec2(size.x, 22.0), egui::Sense::hover());
+    let key = live.playing.then(|| PLAYS[now]);
     if let Some(key) = key {
         let text = t.text(key, Some(&args([("club", club)])));
-        let galley = ui.painter().layout_no_wrap(text, theme::regular(12.0), theme::TEXT);
+        let mut job = egui::text::LayoutJob::simple_singleline(text, theme::regular(12.0), theme::TEXT);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(line.width() - 28.0);
+        let galley = ui.painter().layout_job(job);
         let x = line.center().x - (galley.size().x + 14.0) / 2.0;
         ui.painter().circle_filled(pos2(x + 4.0, line.center().y), 4.0, SIDE_COLORS[team]);
         ui.painter().galley(pos2(x + 14.0, line.center().y - galley.size().y / 2.0), galley, theme::TEXT);
@@ -857,5 +921,27 @@ fn rating_row(ui: &mut egui::Ui, t: &Translator, world: &World, g: &Match, p: Pl
                 ui.label(egui::RichText::new(event_text(t, world, e)).font(theme::regular(12.0)));
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_narration_keeps_the_nearest_to_a_goal_of_each_minute() {
+        let mut play = PitchPlay::new(MatchId(0));
+        let mut at = |minute: i32, x: f32| {
+            play.from = pos2(x, 0.5);
+            play.tell(&Live { running: true, minute: (1, minute), playing: true, live_numbers: true, speed: 1.0, board: 0.0 });
+        };
+        at(1, 0.2);
+        at(1, 0.9);
+        at(1, 0.5);
+        // the same line as the minute before is not told again
+        at(2, 0.9);
+        at(3, 0.5);
+        let told: Vec<_> = play.told().collect();
+        assert_eq!(told, [((1, 1), 0, "match-view-danger"), ((1, 3), 0, "match-view-midfield")]);
     }
 }

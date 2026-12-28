@@ -101,7 +101,7 @@ fn flag(ui: &mut egui::Ui, files: &GameFiles, id: i32, size: f32) {
 /// A crest by team file, or a blank place of its size.
 fn crest_of(ui: &mut egui::Ui, files: &GameFiles, file_ref: &str, size: f32) {
     if let Some(uri) = files.crest(ui.ctx(), file_ref) {
-        ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(size, size)));
+        ui.add(crate::screens::crest_volume::image(ui.ctx(), uri, size).fit_to_exact_size(egui::vec2(size, size)));
     } else {
         ui.add_space(size);
     }

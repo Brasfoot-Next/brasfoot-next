@@ -261,6 +261,9 @@ home-next-away = Próximo Jogo - Fora
 home-next-home-derby = Próximo Jogo - Casa - clássico
 home-next-away-derby = Próximo Jogo - Fora - clássico
 home-pick-team = Escalar Time
+home-messages = Mensagens
+home-open-club = Abrir Times: { $club }
+home-open-table = Abrir Tabelas: { $competition }
 home-back-to-my-club = Voltar ao meu time
 home-no-next-match = Sem jogos marcados nesta temporada.
 
@@ -292,10 +295,16 @@ squad-column-for-sale = V
 squad-column-for-loan = E
 
 # Player (components.m, a.dk)
-player-line-long = { $position } - Lado { $side } - { $age } anos
+player-card-side-age = { $side } - { $age } anos
 player-card-season = Temporada
 player-card-career = Carreira
-player-card-competition = Competição atual
+player-card-competition = Competição
+player-card-energy-tip =
+    Energia: { $value }%
+    Cai nas partidas e volta com o descanso
+player-card-overall-tip =
+    Overall: { $value }
+    A força do jogador na melhor função da posição dele
 player-card-games = Jogos:
 player-card-goals = Gols:
 player-card-assists = Assistências:
@@ -317,8 +326,20 @@ player-season = Temporada:
 player-career = Carreira:
 player-totals = { $games } jogos, { $goals } gols, { $assists } assistências
 player-injured-until = Fim contusão: { $date }
+player-status-suspended = { $count ->
+    [one] Suspenso por 1 jogo na competição do próximo jogo
+   *[other] Suspenso por { $count } jogos na competição do próximo jogo
+}
+player-status-yellows = { $count ->
+    [one] 1 cartão amarelo na competição do próximo jogo (com 3, fica suspenso)
+   *[other] { $count } cartões amarelos na competição do próximo jogo (com 3, fica suspenso)
+}
+player-status-on-loan = Emprestado ao clube
+player-status-for-loan = Disponível para empréstimo
+player-status-for-sale = À venda
 player-contract-until = Contrato até: { $date }
 player-contract = Contrato até:
+player-injured = Fim contusão:
 player-traits = Características:
 player-rating-mod = Overall:
 player-no-club = Sem clube

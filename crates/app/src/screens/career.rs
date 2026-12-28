@@ -701,6 +701,20 @@ impl CareerScreen {
         self.awards = Some(awards::AwardsState::new(&self.career.world, season, false, awards::Tab::Winners));
     }
 
+    /// Opens the tables at a competition, on the stage being played.
+    pub(crate) fn open_table(&mut self, competition: Option<CompetitionId>) {
+        self.standings_competition = competition;
+        self.standings_stage = competition.map(|c| standings::default_stage_index(&self.career.world, c)).unwrap_or(0);
+        self.tables_open = true;
+    }
+
+    /// Opens the teams window at a club.
+    pub(crate) fn open_club(&mut self, club: ClubId) {
+        self.viewed_club = Some(club);
+        self.teams_selected_player = None;
+        self.teams_open = true;
+    }
+
     /// `eg.rh()`: the head-to-head of the club and its next opponent.
     pub fn open_head_to_head(&mut self) {
         let world = &self.career.world;
@@ -757,14 +771,10 @@ impl CareerScreen {
             divider(ui);
             // group 2: the football world
             if tool_button(ui, t, files, "toolbar-tables", glyphs::TABLES, true, "").clicked() {
-                self.standings_competition = view::next_match(&self.career.world, self.club)
+                let competition = view::next_match(&self.career.world, self.club)
                     .and_then(|m| self.career.world.game_match(m).competition)
                     .or_else(|| view::league_place(&self.career.world, self.club).map(|(c, _)| c));
-                self.standings_stage = self
-                    .standings_competition
-                    .map(|c| standings::default_stage_index(&self.career.world, c))
-                    .unwrap_or(0);
-                self.tables_open = true;
+                self.open_table(competition);
             }
             if tool_button(ui, t, files, "toolbar-teams", glyphs::TEAMS, true, "").clicked() {
                 self.teams_open = true;

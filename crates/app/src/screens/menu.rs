@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 use brasfoot_i18n::Translator;
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
+use crate::layout::{self, Layout};
 use crate::theme;
 
 /// The icons of the menu rows, drawn in code.
@@ -76,8 +77,10 @@ fn backdrop(p: &Painter, rect: Rect) {
 pub fn brand(ui: &mut egui::Ui, t: &Translator, subtitle: Option<&str>) {
     ui.vertical_centered(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(64.0, 64.0), egui::Sense::hover());
-        ui.painter().circle_filled(rect.center(), 32.0, theme::ACCENT.gamma_multiply(0.18));
-        glyph(ui.painter(), rect.shrink(14.0), Glyph::Ball, theme::TEXT);
+        if !modern_picture(ui.painter(), rect, picture(Glyph::Ball), true) {
+            ui.painter().circle_filled(rect.center(), 32.0, theme::ACCENT.gamma_multiply(0.18));
+            glyph(ui.painter(), rect.shrink(14.0), Glyph::Ball, theme::TEXT);
+        }
         ui.add_space(10.0);
         ui.label(egui::RichText::new(t.text("app-title", None)).font(theme::bold(34.0)).color(theme::TEXT));
         if let Some(s) = subtitle {
@@ -108,9 +111,11 @@ pub fn row(ui: &mut egui::Ui, glyph_kind: Glyph, title: &str, detail: &str, prim
     }
     let ink = if enabled { if primary { Color32::WHITE } else { theme::TEXT } } else { theme::MUTED };
     let badge = Rect::from_center_size(pos2(rect.left() + 34.0, rect.center().y), vec2(36.0, 36.0));
-    let badge_fill = if primary { Color32::from_white_alpha(36) } else { theme::ACCENT.gamma_multiply(if enabled { 0.22 } else { 0.08 }) };
-    p.rect_filled(badge, 8.0, badge_fill);
-    glyph(p, badge.shrink(9.0), glyph_kind, ink);
+    if !modern_picture(p, badge.shrink(2.0), picture(glyph_kind), enabled) {
+        let badge_fill = if primary { Color32::from_white_alpha(36) } else { theme::ACCENT.gamma_multiply(if enabled { 0.22 } else { 0.08 }) };
+        p.rect_filled(badge, 8.0, badge_fill);
+        glyph(p, badge.shrink(9.0), glyph_kind, ink);
+    }
     let x = badge.right() + 14.0;
     let room = rect.right() - 16.0 - x;
     if detail.is_empty() {
@@ -155,6 +160,46 @@ fn one_line(p: &Painter, left_center: Pos2, text: &str, font: egui::FontId, colo
 fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     let mix = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     Color32::from_rgba_unmultiplied(mix(a.r(), b.r()), mix(a.g(), b.g()), mix(a.b(), b.b()), mix(a.a(), b.a()))
+}
+
+/// A picture built into the app: its egui URI and its bytes.
+pub type Picture = (&'static str, &'static [u8]);
+
+/// The picture of a menu row's icon in the modern layout (`assets/opening`).
+fn picture(kind: Glyph) -> Option<Picture> {
+    macro_rules! picture {
+        ($name:literal) => {
+            Some((concat!("bytes://opening/", $name, ".png"), &include_bytes!(concat!("../../assets/opening/", $name, ".png"))[..]))
+        };
+    }
+    match kind {
+        Glyph::Ball => picture!("ball"),
+        Glyph::Play => picture!("play"),
+        Glyph::Folder => picture!("folder"),
+        Glyph::Import => picture!("import"),
+        Glyph::Power => picture!("power"),
+        Glyph::Layers => picture!("layers"),
+        Glyph::Edit => picture!("edit"),
+        Glyph::Help => picture!("help"),
+        Glyph::Users => picture!("users"),
+        Glyph::File => None,
+    }
+}
+
+/// Paints the picture in the modern layout; false when the drawn icon is the one to show.
+pub fn modern_picture(p: &Painter, rect: Rect, picture: Option<Picture>, enabled: bool) -> bool {
+    let Some((uri, bytes)) = picture.filter(|_| layout::current() == Layout::Modern) else { return false };
+    match egui::Image::from_bytes(uri, bytes).load_for_size(p.ctx(), rect.size()) {
+        Ok(poll) => {
+            // nothing for the frame or two it takes to load, not a flash of the other icon
+            if let Some(texture) = poll.texture_id() {
+                let tint = if enabled { Color32::WHITE } else { Color32::WHITE.gamma_multiply(0.35) };
+                p.image(texture, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
+            }
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 /// Draws an icon inside `rect` (a square) with `color`.

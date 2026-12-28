@@ -20,6 +20,7 @@ use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
 use crate::glyphs;
+use crate::live_table::{LiveTables, Score};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu::{self, Glyph};
 use crate::screens::match_view::{self, Live, PitchPlay, SIDE_COLORS};
@@ -53,6 +54,8 @@ pub struct RoundState {
     pub window_asked: bool,
     /// Online, on a player's screen: the player the host's round waits for, if another.
     pub remote_wait: Option<String>,
+    /// The day's tables before its matches, for the places each club is winning or losing.
+    tables: Option<LiveTables>,
 }
 
 /// `a.cD`: the two sides of a match, the one shown and the human's moves.
@@ -73,7 +76,7 @@ struct SubstitutionsWindow {
 
 impl RoundState {
     pub fn new(round: LiveRound) -> Self {
-        let mut state = RoundState { round, paused: false, last_tick: Instant::now(), featured: None, history: Vec::new(), pitch: None, substitutions: None, window_asked: false, remote_wait: None, penalties: Default::default() };
+        let mut state = RoundState { round, paused: false, last_tick: Instant::now(), featured: None, history: Vec::new(), pitch: None, substitutions: None, window_asked: false, remote_wait: None, tables: None, penalties: Default::default() };
         state.after_step(false);
         state
     }
@@ -196,6 +199,10 @@ fn speed_index(world: &World, state: &RoundState) -> usize {
 }
 
 fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, open: &mut bool) {
+    // the day's results get to the tables when the round ends, so they are kept from its start
+    if state.tables.is_none() && state.round.on {
+        state.tables = Some(LiveTables::of_today(&s.career.world));
+    }
     // the timer (`dV.GO`): one tick per interval while nothing else is on screen
     let human = state.round.rows().iter().any(|r| r.human);
     let interval = Duration::from_millis(if human { HUMAN_SPEEDS } else { OTHER_SPEEDS }[speed_index(&s.career.world, state)]);
@@ -578,17 +585,84 @@ fn event_line(ui: &mut egui::Ui, t: &Translator, world: &World, e: &MatchEvent, 
     });
 }
 
+/// The height of a match in the list.
+const LIST_ROW: f32 = 50.0;
+
+/// A club's name in the list of matches, next to its crest. Not in the original: the places it is
+/// winning or losing in the table with the scores of now, on the name's outer side, the arrow
+/// next to the name.
+fn club_name(ui: &mut egui::Ui, t: &Translator, room: Rect, side: usize, name: &str, places: i32, id: egui::Id) {
+    const ARROW: egui::Vec2 = vec2(8.0, 7.0);
+    const GAP: f32 = 7.0;
+    // from the crest outwards: to the left for the home club
+    let span = |from: f32, width: f32| {
+        let x = if side == 0 { room.right() - from - width } else { room.left() + from };
+        Rect::from_min_size(pos2(x, room.top()), vec2(width, room.height()))
+    };
+    let y = room.center().y;
+    let color = if places > 0 { theme::GOOD } else { theme::RATING_LOW };
+    let number = (places != 0).then(|| ui.painter().layout_no_wrap(places.abs().to_string(), theme::bold(11.0), color));
+    let mark = number.as_ref().map_or(0.0, |n| ARROW.x + 3.0 + n.size().x);
+    let most = room.width() - if places != 0 { mark + GAP } else { 0.0 };
+    let name = widgets::fit_text(ui.painter(), name, theme::regular(13.0), most);
+    let name = ui.painter().layout_no_wrap(name, theme::regular(13.0), theme::TEXT);
+    let width = name.size().x;
+    ui.painter().galley(pos2(span(0.0, width).left(), y - name.size().y / 2.0), name, theme::TEXT);
+    let Some(number) = number else { return };
+    let arrow = Rect::from_center_size(span(width + GAP, ARROW.x).center(), ARROW);
+    let points = if places > 0 { vec![arrow.left_bottom(), arrow.center_top(), arrow.right_bottom()] } else { vec![arrow.left_top(), arrow.right_top(), arrow.center_bottom()] };
+    ui.painter().add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+    let number_x = span(width + GAP + ARROW.x + 3.0, number.size().x).left();
+    ui.painter().galley(pos2(number_x, y - number.size().y / 2.0), number, color);
+    let key = if places > 0 { "live-round-places-up" } else { "live-round-places-down" };
+    ui.interact(span(width + GAP, mark), id, egui::Sense::hover()).on_hover_text(t.text(key, Some(&args([("places", places.abs())]))));
+}
+
+/// Not in the original: the match's crowd over its income, in the row's bottom-right corner.
+/// Returns where they start.
+fn crowd_and_income(ui: &egui::Ui, t: &Translator, row: Rect, crowd: i32, income: i32) -> f32 {
+    const WIDTH: f32 = 78.0;
+    if crowd <= 0 {
+        return row.right();
+    }
+    // clear of the list's scroll bar
+    let right = row.right() - 16.0;
+    // cut, not rounded, as `format::money` does under the pitch
+    let income = income as i64;
+    let income = income - income % if income >= 1_000_000 { 100_000 } else { 1_000 };
+    let lines = [(20.0, "live-round-list-crowd", crate::format::thousands(t, crowd as i64)), (8.5, "live-round-list-income", crate::format::money_short(t, income))];
+    for (up, key, value) in lines {
+        let y = row.bottom() - up;
+        ui.painter().text(pos2(right - WIDTH, y), egui::Align2::LEFT_CENTER, t.text(key, None), theme::regular(10.0), theme::MUTED);
+        ui.painter().text(pos2(right, y), egui::Align2::RIGHT_CENTER, value, theme::regular(10.0), theme::TEXT);
+    }
+    right - WIDTH
+}
+
 /// `dV.Hs`: the matches of the group by competition. A click puts a match on top, a double
 /// click opens its window (`dV.ef`). Returns the match to open.
 fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clock: &brasfoot_model::clock::Clock, height: f32) -> Option<MatchId> {
     let mut open = None;
     let kickoffs = crate::kickoff::Kickoffs::new(world);
+    let rows = state.shown_rows();
+    // the match on the pitch shows its goals once they are in there
+    let shown_goals = |state: &RoundState, row: &LiveRow, m: MatchId| {
+        let to_come = state.pitch.as_ref().filter(|p| p.game_match() == m && state.round.on).map(|p| p.goals_to_come()).unwrap_or_default();
+        [row.goals[0] - to_come[0], row.goals[1] - to_come[1]]
+    };
+    let score = |row: &LiveRow| {
+        let m = row.game_match?;
+        let g = world.game_match(m);
+        Some(Score { stage: g.stage?, clubs: [g.home?, g.away?], goals: shown_goals(state, row, m) })
+    };
+    let scores: Vec<Score> = rows.iter().filter_map(score).collect();
+    let moves = state.tables.as_ref().map(|tables| tables.moves(&scores)).unwrap_or_default();
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.set_min_height(height - 32.0);
         egui::ScrollArea::vertical().id_salt("round-matches").auto_shrink([false, false]).max_height(height - 32.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            for row in state.shown_rows() {
+            for row in &rows {
                 let Some(m) = row.game_match else {
                     if let Some(c) = row.competition {
                         ui.add_space(4.0);
@@ -599,11 +673,9 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                 };
                 let g = world.game_match(m);
                 let (Some(h), Some(a)) = (g.home, g.away) else { continue };
-                // the match on the pitch shows its goals once they are in there
                 let pitch = state.pitch.as_ref().filter(|p| p.game_match() == m && state.round.on);
-                let to_come = pitch.map(|p| p.goals_to_come()).unwrap_or_default();
-                let goals = [row.goals[0] - to_come[0], row.goals[1] - to_come[1]];
-                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
+                let goals = shown_goals(state, row, m);
+                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW), egui::Sense::click());
                 if response.clicked() {
                     state.featured = Some(m);
                 }
@@ -627,9 +699,10 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     let crest_center = if side == 0 { pos2(score.left() - 16.0, score.center().y) } else { pos2(score.right() + 16.0, score.center().y) };
                     paint_crest(ui, files, world, club, Rect::from_center_size(crest_center, vec2(20.0, 20.0)));
                     let room = if side == 0 { Rect::from_x_y_ranges(rect.left() + 8.0..=crest_center.x - 16.0, score.y_range()) } else { Rect::from_x_y_ranges(crest_center.x + 16.0..=rect.right() - 8.0, score.y_range()) };
-                    let (anchor, align) = if side == 0 { (room.right_center(), egui::Align2::RIGHT_CENTER) } else { (room.left_center(), egui::Align2::LEFT_CENTER) };
-                    ui.painter().with_clip_rect(room).text(anchor, align, &world.club(club).name, theme::regular(13.0), theme::TEXT);
+                    let places = g.stage.and_then(|stage| moves.get(&(stage, club))).copied().unwrap_or(0);
+                    club_name(ui, t, room, side, &world.club(club).name, places, response.id.with(side));
                 }
+                let crowd_left = crowd_and_income(ui, t, rect, g.attendance.iter().sum(), g.income);
                 // not in the game: the kick-off slot, in the bottom-left corner
                 if let (Some(k), Some(day)) = (kickoffs.of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
                     ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 11.0), egui::Align2::LEFT_CENTER, crate::format::kickoff(t, clock, day.date, k), theme::regular(10.0), theme::MUTED.gamma_multiply(0.8));
@@ -640,7 +713,8 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     let text = event_text(t, world, e);
                     let galley = ui.painter().layout_no_wrap(text, theme::regular(11.0), theme::MUTED);
                     let width = galley.size().x + 20.0;
-                    let x = rect.center().x - width / 2.0;
+                    // in the middle, or as far to the left as the crowd needs
+                    let x = (rect.center().x - width / 2.0).min(crowd_left - 8.0 - width);
                     paint_event_icon(ui.painter(), Rect::from_min_size(pos2(x, rect.bottom() - 18.0), vec2(14.0, 14.0)), e);
                     ui.painter().galley(pos2(x + 20.0, rect.bottom() - 18.0), galley, theme::MUTED);
                 }

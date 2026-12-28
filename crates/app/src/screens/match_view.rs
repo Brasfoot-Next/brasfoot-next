@@ -170,6 +170,8 @@ pub struct PitchPlay {
     /// Goals the screen has reached that the pitch has not scored yet: the event, its side and
     /// when the ball goes in. The score waits for them.
     pending: Vec<(usize, usize, f32)>,
+    /// The seconds the notice that the sides changed ends still has.
+    notice: f32,
     /// The narration so far, a line a minute at most.
     told: Vec<Told>,
 }
@@ -184,6 +186,9 @@ struct Told {
 
 /// The lines on the play, from the own goal to the other.
 const PLAYS: [&str; 4] = ["match-view-defending", "match-view-midfield", "match-view-attacking", "match-view-danger"];
+
+/// The seconds the notice of the second half stays, whatever the round's speed.
+const NOTICE: f32 = 3.0;
 
 /// What the round screen says about the match this frame.
 pub struct Live {
@@ -218,8 +223,14 @@ impl PitchPlay {
             captions: Vec::new(),
             named: None,
             pending: Vec::new(),
+            notice: 0.0,
             told: Vec::new(),
         }
+    }
+
+    /// How visible the notice that the sides changed ends is (0 to 1). A goal goes over it.
+    pub fn change_of_ends(&self) -> f32 {
+        if self.captions.iter().any(|c| c.goal && c.at <= self.clock) { 0.0 } else { (self.notice / 0.3).clamp(0.0, 1.0) }
     }
 
     pub fn game_match(&self) -> MatchId {
@@ -559,11 +570,16 @@ impl PitchPlay {
     /// shows it before the ball is in.
     pub fn step(&mut self, ctx: &egui::Context, t: &Translator, world: &World, live: &Live) {
         if live.running {
-            self.clock += ctx.input(|i| i.stable_dt).min(0.1) * live.speed;
+            let seconds = ctx.input(|i| i.stable_dt).min(0.1);
+            self.clock += seconds * live.speed;
+            self.notice = (self.notice - seconds).max(0.0);
             ctx.request_repaint();
         }
         let g = world.game_match(self.game_match);
         if g.home.is_some() && g.away.is_some() && live.playing && self.key != Some(live.minute) {
+            if live.minute.0 == 2 && self.key.is_some_and(|(half, _)| half == 1) {
+                self.notice = NOTICE;
+            }
             let sides = Sides::of(world, self.game_match);
             self.plan(t, world, g, &sides, live);
             self.key = Some(live.minute);
@@ -694,20 +710,28 @@ pub fn pitch(ui: &mut egui::Ui, t: &Translator, world: &World, play: &mut PitchP
     let field = rect.shrink2(vec2(14.0, 10.0));
     let p = ui.painter_at(rect.expand(2.0));
     paint_field(&p, rect, field);
-    let at = |s: Spot| pos2(field.left() + s.x * field.width(), field.top() + s.y * field.height());
+    // the sides change ends in the second half: the pitch is seen from its other touchline, and
+    // only here; the play keeps the home goal at 0
+    let turned = live.minute.0 == 2;
+    let at = |s: Spot| {
+        let s = if turned { pos2(1.0 - s.x, 1.0 - s.y) } else { s };
+        pos2(field.left() + s.x * field.width(), field.top() + s.y * field.height())
+    };
 
     let (ball, team) = play.ball();
     // the third of the ball, lit for the side that has it
     let third = (ball.x * 3.0).floor().clamp(0.0, 2.0);
+    let third = if turned { 2.0 - third } else { third };
     let zone = Rect::from_x_y_ranges(field.left() + field.width() * third / 3.0..=field.left() + field.width() * (third + 1.0) / 3.0, field.y_range());
     p.rect_filled(zone, 0.0, SIDE_COLORS[team].gamma_multiply(0.16));
     // which way it goes
     let dir = if team == 0 { 1.0 } else { -1.0 };
+    let arrow = if turned { -dir } else { dir };
     for k in 0..3 {
-        let c = pos2(zone.center().x + dir * (k as f32 - 1.0) * 12.0, field.bottom() - 9.0);
-        let tip = c + vec2(dir * 5.0, 0.0);
-        p.line_segment([c + vec2(-dir * 2.0, -5.0), tip], Stroke::new(2.0, SIDE_COLORS[team].gamma_multiply(0.8)));
-        p.line_segment([c + vec2(-dir * 2.0, 5.0), tip], Stroke::new(2.0, SIDE_COLORS[team].gamma_multiply(0.8)));
+        let c = pos2(zone.center().x + arrow * (k as f32 - 1.0) * 12.0, field.bottom() - 9.0);
+        let tip = c + vec2(arrow * 5.0, 0.0);
+        p.line_segment([c + vec2(-arrow * 2.0, -5.0), tip], Stroke::new(2.0, SIDE_COLORS[team].gamma_multiply(0.8)));
+        p.line_segment([c + vec2(-arrow * 2.0, 5.0), tip], Stroke::new(2.0, SIDE_COLORS[team].gamma_multiply(0.8)));
     }
 
     // the players

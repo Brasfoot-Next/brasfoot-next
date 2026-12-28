@@ -9,6 +9,7 @@ use eframe::egui;
 use crate::Navigation;
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
+use crate::layout::{self, Layout};
 use crate::screens::{
     assets, awards, calendar, champions, friendlies, season_summary, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, job_offers, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
 };
@@ -1119,14 +1120,47 @@ fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str,
     // on a narrow window the buttons come closer, the icons keep their size
     let icon_size = (width * 0.7).min(35.0);
     let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0 - 2.0 * hover), egui::vec2(icon_size, icon_size) * pressed);
-    // the icon (Phosphor) in the text color, the accent under the mouse; the screens not ported
-    // yet are dimmed and their tooltip says so
-    let tint = if enabled { motion::mix(theme::TEXT, theme::ACCENT, hover) } else { theme::MUTED.gamma_multiply(0.7) };
-    widgets::paint_icon(ui.painter(), icon_rect.shrink(icon_size * 0.08), glyph, tint);
+    // the icon (Phosphor) in the text color, the accent under the mouse, or its picture in the
+    // modern layout; the screens not ported yet are dimmed and their tooltip says so
+    if layout::current() == Layout::Modern && let Some((uri, bytes)) = menu_picture(glyph) {
+        let tint = if enabled { egui::Color32::WHITE } else { egui::Color32::WHITE.gamma_multiply(0.35) };
+        egui::Image::from_bytes(uri, bytes).tint(tint).paint_at(ui, icon_rect);
+    } else {
+        let tint = if enabled { motion::mix(theme::TEXT, theme::ACCENT, hover) } else { theme::MUTED.gamma_multiply(0.7) };
+        widgets::paint_icon(ui.painter(), icon_rect.shrink(icon_size * 0.08), glyph, tint);
+    }
     let color = if enabled { theme::TEXT } else { theme::MUTED };
     let size = if width < 58.0 { 10.0 } else { 11.0 };
     ui.painter().with_clip_rect(rect).text(egui::pos2(rect.center().x, rect.bottom() - 9.0), egui::Align2::CENTER_CENTER, t.text(key, None), theme::regular(size), color);
     if enabled { response } else { response.on_hover_text(not_ported) }
+}
+
+/// The picture of a toolbar icon in the modern layout (`assets/menu`), its egui URI and its bytes.
+fn menu_picture(glyph: &str) -> Option<(&'static str, &'static [u8])> {
+    macro_rules! picture {
+        ($name:literal) => {
+            Some((concat!("bytes://menu/", $name, ".png"), &include_bytes!(concat!("../../assets/menu/", $name, ".png"))[..]))
+        };
+    }
+    match glyph {
+        glyphs::CALENDAR => picture!("calendar"),
+        glyphs::TRAINING => picture!("training"),
+        glyphs::YOUTH => picture!("youth"),
+        glyphs::STADIUM => picture!("stadium"),
+        glyphs::SATELLITES => picture!("satellites"),
+        glyphs::MANAGEMENT => picture!("management"),
+        glyphs::FINANCES => picture!("finances"),
+        glyphs::TABLES => picture!("tables"),
+        glyphs::TEAMS => picture!("teams"),
+        glyphs::SEARCH => picture!("search"),
+        glyphs::COACHES => picture!("coaches"),
+        glyphs::MARKET => picture!("market"),
+        glyphs::AWARDS => picture!("awards"),
+        glyphs::NEWSPAPER => picture!("newspaper"),
+        glyphs::HISTORY => picture!("history"),
+        glyphs::OPTIONS => picture!("options"),
+        _ => None,
+    }
 }
 
 /// The entries of the history menu that open a screen already ported.

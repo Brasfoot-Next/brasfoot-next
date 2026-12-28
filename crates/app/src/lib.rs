@@ -5,6 +5,7 @@ pub mod format;
 pub mod game_files;
 pub mod glyphs;
 pub mod kickoff;
+pub mod layout;
 pub mod motion;
 pub mod notices;
 pub mod online;

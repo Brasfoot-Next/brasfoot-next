@@ -9,6 +9,7 @@ use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::glyphs;
+use crate::layout::{self, Layout};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
 use crate::screens::new_game::country_name;
@@ -84,6 +85,14 @@ fn yes_no(ui: &mut egui::Ui, t: &Translator, value: &mut i32) {
     }
 }
 
+/// Not in the original: how the screens are arranged, kept on this computer and not in the save.
+fn layout_choice(ui: &mut egui::Ui, t: &Translator) {
+    let choices = [t.text("preferences-layout-classic", None), t.text("preferences-layout-modern", None)];
+    if let Some(i) = controls::segmented(ui, &choices, if layout::current() == Layout::Modern { 1 } else { 0 }) {
+        layout::set(if i == 1 { Layout::Modern } else { Layout::Classic });
+    }
+}
+
 fn toggle(ui: &mut egui::Ui, text: &str, value: &mut bool) {
     ui.horizontal(|ui| {
         let r = menu::check(ui, *value, true);
@@ -101,6 +110,9 @@ fn game_options(ui: &mut egui::Ui, t: &Translator, world: &mut World) {
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
         menu::panel_title(ui, &t.text("preferences-section-game", None), |_| {});
+        menu::field_label(ui, &t.text("preferences-label-layout", None));
+        layout_choice(ui, t);
+        ui.add_space(8.0);
         menu::field_label(ui, &t.text("preferences-label-autosave", None));
         combo(ui, "pref-autosave", t, &AUTOSAVE, &mut g.autosave);
         ui.add_space(8.0);

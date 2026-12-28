@@ -7,7 +7,7 @@ use brasfoot_next::game_files::GameFiles;
 use brasfoot_next::{App, theme};
 use eframe::egui;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 fn harness() -> Harness<'static, App> {
     let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../simulation/tests/fixtures/human-start.s22");
@@ -80,6 +80,29 @@ fn the_clubs_cash_opens_the_finances() {
     harness.get_by_role_and_label(egui::Role::Button, "Finanças").click();
     harness.run_steps(3);
     assert!(harness.state_mut().career_screen().expect("in a career").finances.is_some());
+}
+
+#[test]
+fn the_rival_opens_the_teams_and_the_competition_the_tables() {
+    let mut harness = harness();
+    let screen = harness.state_mut().career_screen().expect("in a career");
+    let world = &screen.career.world;
+    let next = world.game_match(brasfoot_next::view::next_match(world, screen.club).expect("a next match"));
+    let rival = if next.home == Some(screen.club) { next.away } else { next.home }.expect("a rival");
+    let competition = next.competition.expect("a competition");
+    let tip = format!("Abrir Times: {}", world.club(rival).name);
+    harness.get_by_role_and_label(egui::Role::Button, &tip).click();
+    harness.run_steps(3);
+    let screen = harness.state_mut().career_screen().expect("in a career");
+    assert!(screen.teams_open);
+    assert_eq!(screen.viewed_club, Some(rival));
+    screen.teams_open = false;
+    harness.run_steps(30);
+    harness.get_all_by_role(egui::Role::Button).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Abrir Tabelas: "))).expect("the competition's button").click();
+    harness.run_steps(3);
+    let screen = harness.state_mut().career_screen().expect("in a career");
+    assert!(screen.tables_open);
+    assert_eq!(screen.standings_competition, Some(competition));
 }
 
 #[test]

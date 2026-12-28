@@ -505,17 +505,22 @@ pub(crate) fn event_text(t: &Translator, world: &World, e: &MatchEvent) -> Strin
 /// triangles for a substitution, a crossed ball for a missed penalty; their pictures in the
 /// modern layout.
 pub(crate) fn paint_event_icon(p: &egui::Painter, rect: Rect, e: &MatchEvent) {
-    if menu::modern_picture(p, rect, event_picture(e.kind), true) {
+    paint_event_kind(p, rect, e.kind);
+}
+
+/// `paint_event_icon` without an event: the icon of its kind.
+pub(crate) fn paint_event_kind(p: &egui::Painter, rect: Rect, kind: i32) {
+    if menu::modern_picture(p, rect, event_picture(kind), true) {
         return;
     }
     let c = rect.center();
-    match e.kind {
+    match kind {
         event_kind::GOAL => menu::glyph(p, rect.shrink(1.0), Glyph::Ball, Color32::WHITE),
         event_kind::YELLOW => {
             p.rect_filled(Rect::from_center_size(c, vec2(9.0, 13.0)), 2.0, Color32::from_rgb(0xf2, 0xc9, 0x1d));
         }
         event_kind::SECOND_YELLOW | event_kind::RED => {
-            if e.kind == event_kind::SECOND_YELLOW {
+            if kind == event_kind::SECOND_YELLOW {
                 p.rect_filled(Rect::from_center_size(c + vec2(-3.0, -1.0), vec2(9.0, 13.0)), 2.0, Color32::from_rgb(0xf2, 0xc9, 0x1d));
             }
             p.rect_filled(Rect::from_center_size(c + vec2(2.0, 1.0), vec2(9.0, 13.0)), 2.0, Color32::from_rgb(0xe0, 0x3b, 0x3b));

@@ -351,8 +351,10 @@ fn draw(ctx: &egui::Context, t: &Translator, notice: &Notice, serial: u64, offse
                 ui.set_width(WIDTH);
                 ui.horizontal_top(|ui| {
                     let (badge, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter().rect_filled(badge, 9.0, color.gamma_multiply(0.22));
-                    widgets::paint_icon(ui.painter(), badge.shrink(7.0), notice.kind.glyph(), color);
+                    if !widgets::paint_icon_picture(ui.painter(), badge.shrink(2.0), notice.kind.glyph(), color) {
+                        ui.painter().rect_filled(badge, 9.0, color.gamma_multiply(0.22));
+                        widgets::paint_glyph(ui.painter(), badge.shrink(7.0), notice.kind.glyph(), color);
+                    }
                     ui.add_space(6.0);
                     ui.vertical(|ui| {
                         ui.set_width(WIDTH - 34.0 - 6.0 - 38.0);

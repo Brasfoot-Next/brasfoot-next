@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::glyphs;
+use crate::layout::{self, Layout};
 use crate::screens::career::CareerScreen;
 use crate::screens::{contract, offer, youth};
 use crate::screens::widgets::{self, crest, flag};
@@ -112,7 +113,9 @@ fn left_column(
         let cash = s.career.world.club(human_club).cash;
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if let Some(uri) = files.jar_image(ui.ctx(), "aicons/iconmoneys.png") {
+            if layout::current() == Layout::Modern {
+                widgets::icon_glyph(ui, glyphs::CASH, 16.0, theme::GOOD);
+            } else if let Some(uri) = files.jar_image(ui.ctx(), "aicons/iconmoneys.png") {
                 ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(16.0, 16.0)));
             }
             ui.label(
@@ -772,10 +775,7 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             let w_v = widths[col_idx];
             let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_v, rect.height()));
             if pl.listed_for_sale {
-                if let Some(uri) = files.jar_image(&ctx, "aicons/iconchecked.png") {
-                    let icon_rect = egui::Rect::from_center_size(cell.center(), egui::vec2(12.0, 12.0));
-                    egui::Image::new(uri).paint_at(ui, icon_rect);
-                }
+                widgets::paint_check(ui, files, egui::Rect::from_center_size(cell.center(), egui::vec2(12.0, 12.0)));
             }
             cur_x += w_v;
             col_idx += 1;
@@ -784,10 +784,7 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             let w_e = widths[col_idx];
             let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_e, rect.height()));
             if pl.listed_for_loan {
-                if let Some(uri) = files.jar_image(&ctx, "aicons/iconchecked.png") {
-                    let icon_rect = egui::Rect::from_center_size(cell.center(), egui::vec2(12.0, 12.0));
-                    egui::Image::new(uri).paint_at(ui, icon_rect);
-                }
+                widgets::paint_check(ui, files, egui::Rect::from_center_size(cell.center(), egui::vec2(12.0, 12.0)));
             }
         }
     });

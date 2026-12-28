@@ -546,7 +546,7 @@ pub(crate) fn paint_event_kind(p: &egui::Painter, rect: Rect, kind: i32) {
 }
 
 /// The picture of an event in the modern layout (`assets/events`).
-fn event_picture(kind: i32) -> Option<menu::Picture> {
+pub(crate) fn event_picture(kind: i32) -> Option<menu::Picture> {
     macro_rules! picture {
         ($name:literal) => {
             Some((concat!("bytes://events/", $name, ".png"), &include_bytes!(concat!("../../assets/events/", $name, ".png"))[..]))

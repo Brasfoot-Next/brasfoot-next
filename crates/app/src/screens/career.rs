@@ -1136,7 +1136,7 @@ fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str,
 }
 
 /// The picture of a toolbar icon in the modern layout (`assets/menu`), its egui URI and its bytes.
-fn menu_picture(glyph: &str) -> Option<(&'static str, &'static [u8])> {
+pub(crate) fn menu_picture(glyph: &str) -> Option<super::menu::Picture> {
     macro_rules! picture {
         ($name:literal) => {
             Some((concat!("bytes://menu/", $name, ".png"), &include_bytes!(concat!("../../assets/menu/", $name, ".png"))[..]))

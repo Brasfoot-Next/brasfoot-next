@@ -16,6 +16,7 @@ use crate::screens::findings;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, Cell, GOLD, GOLD_DARK};
 use crate::screens::widgets;
+use crate::layout::{self, Layout};
 use crate::{format, motion, theme};
 use crate::screens::controls;
 
@@ -210,13 +211,19 @@ fn finding_card(ui: &mut egui::Ui, t: &Translator, kind: Kind, title: &str, text
         ui.set_width(ui.available_width());
         let mut job = egui::text::LayoutJob::default();
         // the original's lock emoji, as the app's icon
+        let picture = locked && layout::current() == Layout::Modern;
         if locked {
-            job.append(crate::glyphs::LOCK, 0.0, egui::TextFormat::simple(theme::icon_font(12.0), color));
+            // the picture is painted over the place the glyph keeps for it
+            let ink = if picture { Color32::TRANSPARENT } else { color };
+            job.append(crate::glyphs::LOCK, 0.0, egui::TextFormat::simple(theme::icon_font(12.0), ink));
             job.append(" ", 0.0, egui::TextFormat::simple(theme::bold(12.0), color));
         }
         job.append(&tag, 0.0, egui::TextFormat::simple(theme::bold(12.0), color));
         job.append(title, 10.0, egui::TextFormat::simple(theme::bold(12.0), if locked { theme::MUTED } else { Color32::WHITE }));
-        ui.add(egui::Label::new(job).wrap());
+        let line = ui.add(egui::Label::new(job).wrap());
+        if picture {
+            super::widgets::paint_icon(ui.painter(), egui::Rect::from_min_size(line.rect.min + vec2(-1.0, 0.0), vec2(14.0, 14.0)), crate::glyphs::LOCK, theme::TEXT);
+        }
         ui.add_space(2.0);
         modkit::text(ui, text, 11.0, if locked { theme::MUTED } else { theme::TEXT });
     });

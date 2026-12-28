@@ -84,7 +84,7 @@ fn club_card(ui: &mut egui::Ui, t: &Translator, world: &World, files: &GameFiles
                 Some((_, Some(uri))) => {
                     ui.put(rect, egui::Image::new(uri).max_size(rect.size()));
                 }
-                _ => widgets::paint_jar_image(ui, files, "aicons/trgen.png", rect),
+                _ => widgets::paint_generic_cup(ui, files, rect),
             }
             ui.vertical(|ui| {
                 let name = if card.super_mundial {

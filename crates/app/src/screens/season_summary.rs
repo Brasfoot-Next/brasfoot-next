@@ -258,7 +258,7 @@ fn hero(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, sta
             let galley = ui.painter().layout_no_wrap(name, theme::bold(12.0), Color32::from_rgb(0x2a, 0x20, 0x05));
             let chip = egui::Rect::from_min_size(egui::pos2(tx - galley.size().x - 34.0, rect.center().y - 13.0), vec2(galley.size().x + 34.0, 26.0));
             ui.painter().rect_filled(chip, 13.0, GOLD);
-            widgets::paint_icon(ui.painter(), egui::Rect::from_min_size(chip.min + vec2(8.0, 4.0), vec2(18.0, 18.0)), glyphs::TROPHY, Color32::from_rgb(0x2a, 0x20, 0x05));
+            widgets::paint_glyph(ui.painter(), egui::Rect::from_min_size(chip.min + vec2(8.0, 4.0), vec2(18.0, 18.0)), glyphs::TROPHY, Color32::from_rgb(0x2a, 0x20, 0x05));
             ui.painter().galley(egui::pos2(chip.left() + 28.0, chip.center().y - galley.size().y / 2.0), galley, Color32::BLACK);
             tx = chip.left() - 8.0;
         }

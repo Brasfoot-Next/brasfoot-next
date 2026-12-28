@@ -200,8 +200,10 @@ fn build_panel(ui: &mut egui::Ui, t: &Translator) {
 
 fn icon_badge(ui: &mut egui::Ui, glyph: &str, color: Color32, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), egui::Sense::hover());
-    ui.painter().rect_filled(rect, size * 0.25, color.gamma_multiply(0.18));
-    widgets::paint_icon(ui.painter(), rect.shrink(size * 0.22), glyph, color);
+    if !widgets::paint_icon_picture(ui.painter(), rect.shrink(size * 0.08), glyph, color) {
+        ui.painter().rect_filled(rect, size * 0.25, color.gamma_multiply(0.18));
+        widgets::paint_glyph(ui.painter(), rect.shrink(size * 0.22), glyph, color);
+    }
 }
 
 fn chip(ui: &mut egui::Ui, text: &str) {

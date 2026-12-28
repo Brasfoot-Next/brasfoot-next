@@ -3,6 +3,7 @@
 //! accent mark, double click to open the player and, when asked, a check box column for picking
 //! several players at once (not in the game: the original tables select one row).
 
+use brasfoot_engine::simulate::event_kind;
 use brasfoot_i18n::Translator;
 use brasfoot_model::ids::PlayerId;
 use brasfoot_model::player::attribute;
@@ -10,7 +11,7 @@ use brasfoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
-use crate::screens::widgets;
+use crate::screens::{menu, round, widgets};
 use crate::{format, motion, theme};
 
 /// The row height of the main screen's table.
@@ -48,8 +49,8 @@ pub enum Cell {
     Name { text: String, color: Color32, bold: bool, star: bool, world_class: bool },
     /// The energy bar.
     Energy(i32),
-    /// An image of the game's jar, centred.
-    Icon(&'static str),
+    /// The cross of an injured player.
+    Injured,
     /// The red card of a suspended player.
     Suspended,
 }
@@ -318,12 +319,19 @@ fn paint_cell(ui: &egui::Ui, files: &GameFiles, ctx: &egui::Context, cell: egui:
             painter.text(egui::pos2(tx, cell.center().y), egui::Align2::LEFT_CENTER, text, font, color);
         }
         Cell::Energy(fitness) => widgets::paint_energy_bar(ui.painter(), cell, fitness),
-        Cell::Icon(path) => {
-            if let Some(icon) = files.jar_image(ctx, path) {
-                egui::Image::new(icon).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
+        Cell::Injured => {
+            let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0));
+            if !menu::modern_picture(ui.painter(), rect, round::event_picture(event_kind::INJURY), true) {
+                if let Some(icon) = files.jar_image(ctx, "aicons/icontusao.png") {
+                    egui::Image::new(icon).paint_at(ui, rect);
+                }
             }
         }
         Cell::Suspended => {
+            let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(15.0, 15.0));
+            if menu::modern_picture(ui.painter(), rect, round::event_picture(event_kind::RED), true) {
+                return;
+            }
             let card = egui::Rect::from_center_size(cell.center(), egui::vec2(9.0, 13.0));
             ui.painter().rect_filled(card, 1.5, theme::BAD);
             ui.painter().rect_stroke(card, 1.5, Stroke::new(0.8, Color32::from_white_alpha(180)), egui::StrokeKind::Inside);
@@ -400,7 +408,7 @@ impl Standard {
         match self {
             Standard::Marker => {
                 let cell = if x.is_injured(context.today) {
-                    Cell::Icon("aicons/icontusao.png")
+                    Cell::Injured
                 } else if context.next_competition.is_some() && x.competition_stats.iter().find(|h| h.competition_id == context.next_competition).is_some_and(|h| h.is_suspended()) {
                     Cell::Suspended
                 } else {

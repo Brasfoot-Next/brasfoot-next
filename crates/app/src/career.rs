@@ -42,6 +42,16 @@ pub struct Career {
     pub me: Option<brasfoot_model::ids::CoachId>,
     /// The online room this career belongs to (`docs/online.md`).
     pub online: Option<brasfoot_persistence::native::OnlineMeta>,
+    /// Clubs that want a human coach, waiting for his answer (`a.gO`). Not saved: the clubs
+    /// ask an unemployed coach again after the next league day.
+    pub job_offers: Vec<JobOffer>,
+}
+
+/// The clubs one human coach may choose from in `a.gO`.
+#[derive(Clone, Debug)]
+pub struct JobOffer {
+    pub coach: brasfoot_model::ids::CoachId,
+    pub clubs: Vec<ClubId>,
 }
 
 /// The fields of `best.f` the autosave of `f.ap()` keeps, all transient.
@@ -87,6 +97,7 @@ impl Career {
             autosave: Autosave::default(),
             me: None,
             online: None,
+            job_offers: Vec::new(),
         }
     }
 
@@ -108,6 +119,7 @@ impl Career {
             autosave: Autosave::default(),
             me: None,
             online: None,
+            job_offers: Vec::new(),
         }
     }
 
@@ -465,6 +477,20 @@ impl Career {
         self.add_human_coach(club, name, nationality);
     }
 
+    /// Development (`BF_TAB=sacked|job-offers`): the board sacks the human coach now, and with
+    /// `offers` the clubs that want him ask at once.
+    pub(crate) fn pretend_sacked(&mut self, offers: bool) {
+        let Some(club) = self.human_club() else { return };
+        let Some(coach) = self.world.club(club).coach else { return };
+        let successor = self.sim().replace_coach(club);
+        if offers {
+            let clubs = self.sim().job_offers(coach, false);
+            self.job_offers.push(JobOffer { coach, clubs });
+        } else {
+            self.runtime.sackings.push(brasfoot_model::runtime::Sacking { coach, successor, club, reason: 2 });
+        }
+    }
+
     fn sim(&mut self) -> Sim<'_> {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }
     }
@@ -529,7 +555,9 @@ impl Career {
     /// does in the original: there is no snapshot to go back to, since copying the world cost
     /// about a third of a second every day.
     pub fn advance(&mut self) -> Result<(), CareerError> {
-        let result = catch_unwind(AssertUnwindSafe(|| brasfoot_simulation::advance(&mut self.world, &mut self.runtime, &mut self.systems)));
+        let mut screen = ScreenDecisions::unattended();
+        let result = catch_unwind(AssertUnwindSafe(|| brasfoot_simulation::advance_with(&mut self.world, &mut self.runtime, &mut self.systems, &mut screen)));
+        self.job_offers.append(&mut screen.job_offers);
         result.map_err(|panic| {
             let what = panic
                 .downcast_ref::<String>()
@@ -584,6 +612,7 @@ impl Career {
     pub fn step_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) -> Option<(MatchId, bool)> {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
+        self.job_offers.append(&mut screen.job_offers);
         screen.substitutions
     }
 
@@ -591,6 +620,7 @@ impl Career {
     pub fn answer_penalty_taker(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, taker: Option<PlayerId>) -> Option<(MatchId, bool)> {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_penalty_taker(round, taker);
+        self.job_offers.append(&mut screen.job_offers);
         screen.substitutions
     }
 
@@ -598,6 +628,7 @@ impl Career {
     pub fn answer_shootout_order(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, order: Vec<PlayerId>) -> Option<(MatchId, bool)> {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_shootout_order(round, order);
+        self.job_offers.append(&mut screen.job_offers);
         screen.substitutions
     }
 
@@ -605,7 +636,7 @@ impl Career {
     /// the engine's taker and the listed order); offline for every human club.
     fn screen_decisions(&self) -> ScreenDecisions {
         let asks = if self.me.is_some() { Asks::Only(self.human_club()) } else { Asks::AnyHuman };
-        ScreenDecisions { substitutions: None, asks }
+        ScreenDecisions { asks, ..ScreenDecisions::unattended() }
     }
 
     /// `a.ji.qW()`: a player of the human's club retires now; true when he did.
@@ -670,9 +701,22 @@ impl Career {
     }
 
     pub fn finish_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) {
+        let mut screen = ScreenDecisions::unattended();
         while round.on {
-            Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.round_tick_step(round);
+            Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         }
+        self.job_offers.append(&mut screen.job_offers);
+    }
+
+    /// `a.gO.rT()`: the coach takes one of the clubs that asked for him, and the main screen
+    /// comes back with the mod's clock. False when the club is no longer the AI's to give.
+    pub fn take_job(&mut self, coach: brasfoot_model::ids::CoachId, club: ClubId) -> bool {
+        if self.world.club(club).human {
+            return false;
+        }
+        self.sim().take_job(coach, club);
+        let _ = self.mod_tick();
+        true
     }
 }
 
@@ -682,6 +726,14 @@ impl Career {
 struct ScreenDecisions {
     substitutions: Option<(MatchId, bool)>,
     asks: Asks,
+    job_offers: Vec<JobOffer>,
+}
+
+impl ScreenDecisions {
+    /// Nobody answers during the day: no question stops it.
+    fn unattended() -> Self {
+        ScreenDecisions { substitutions: None, asks: Asks::Only(None), job_offers: Vec::new() }
+    }
 }
 
 /// The clubs whose penalty taker and shoot-out order the screen asks for.
@@ -700,6 +752,14 @@ impl HumanDecisions for ScreenDecisions {
             Asks::AnyHuman => world.club(club).human,
             Asks::Only(mine) => mine == Some(club),
         }
+    }
+
+    /// Not the original's moment: `a.gO` stops the day in the middle, before the boards sack
+    /// anyone. The screen asks when the day is over, so the answer here is always no and the
+    /// offers wait in `Career::job_offers`. The clubs drawn are the same.
+    fn job_offer(&mut self, _world: &World, coach: brasfoot_model::ids::CoachId, clubs: &[ClubId]) -> Option<ClubId> {
+        self.job_offers.push(JobOffer { coach, clubs: clubs.to_vec() });
+        None
     }
 }
 
@@ -780,4 +840,20 @@ pub fn own_saves() -> Vec<(PathBuf, SaveMeta)> {
 #[cfg(target_arch = "wasm32")]
 pub fn save_stem(path: &Path) -> String {
     path.file_stem().and_then(|s| s.to_str()).unwrap_or("carreira").to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brasfoot_model::ids::CoachId;
+
+    #[test]
+    fn a_job_offered_during_the_day_waits_for_the_screen() {
+        let mut screen = ScreenDecisions::unattended();
+        let clubs = [ClubId(3), ClubId(7)];
+        assert_eq!(screen.job_offer(&World::default(), CoachId(1), &clubs), None);
+        assert_eq!(screen.job_offers.len(), 1);
+        assert_eq!(screen.job_offers[0].coach, CoachId(1));
+        assert_eq!(screen.job_offers[0].clubs, clubs);
+    }
 }

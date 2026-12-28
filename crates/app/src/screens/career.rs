@@ -10,7 +10,7 @@ use crate::Navigation;
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
 use crate::screens::{
-    assets, awards, calendar, champions, friendlies, season_summary, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
+    assets, awards, calendar, champions, friendlies, season_summary, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, job_offers, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
 };
 use crate::{format, glyphs, motion, theme, view};
 
@@ -332,6 +332,7 @@ impl CareerScreen {
             self.contract_open = open;
         }
         squad_offer::window(self, &ctx, t, files);
+        job_offers::window(self, &ctx, t, files);
         let mut open = self.youth_open;
         if open {
             let mut state = self.youth_state.take();
@@ -584,7 +585,7 @@ impl CareerScreen {
             }
         }
         // f.aa(): the pre-season screens before the season's first day
-        if self.career.world.mods.pre_season.is_some() && !self.online.as_ref().is_some_and(|o| o.shown_ready()) {
+        if self.career.world.mods.pre_season.is_some() && !job_offers::waiting(self) && !self.online.as_ref().is_some_and(|o| o.shown_ready()) {
             let mut state = self.pre_season.take().unwrap_or_else(|| friendlies::PreSeasonState::new(&mut self.career, t));
             if !friendlies::pre_season_window(self, &mut state, &ctx, t, files) {
                 self.pre_season = Some(state);
@@ -1006,6 +1007,7 @@ impl CareerScreen {
             || self.friendly.is_some()
             || world.mods.pre_season.is_some()
             || !self.career.systems.squad_offers.is_empty()
+            || job_offers::waiting(self)
             || !world.mods.master_sponsor.offers.is_empty()
             || world.mods.investor.shown.is_some()
             || self.lineup_open

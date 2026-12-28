@@ -1283,3 +1283,21 @@ weekday-short-7 = Sáb
 kickoff-time = { $hour }:{ $minute }
 kickoff-slot = { $weekday } { $time }
 kickoff-slot-dated = { $weekday } { $date } { $time }
+
+# The human coach sacked (a.dm) and the clubs that want him (a.gO)
+job-sacked-title = Você foi demitido
+job-sacked-text = { $coach } não é mais o técnico do { $club }.
+job-sacked-reason-debts = As dívidas do clube pesaram na decisão da diretoria.
+job-sacked-reason-results = A diretoria não ficou satisfeita com os resultados.
+job-sacked-reason-confidence = A diretoria perdeu a confiança no seu trabalho.
+job-sacked-successor = Novo técnico: { $coach }
+job-sacked-next = Continue avançando os dias: os clubes interessados fazem propostas depois das rodadas da liga e do estadual.
+job-sacked-continue = Continuar
+job-offers-title = Propostas de emprego
+job-offers-intro = { $coach }, estes clubes querem você como técnico. Se recusar, novas propostas podem chegar nas próximas rodadas.
+job-offers-intro-employed = { $coach }, estes clubes querem tirar você do { $club }. Se aceitar, você deixa o clube agora.
+job-offers-club = { $league } · { $place }º lugar · Força média: { $strength }
+job-offers-club-no-league = Fora das ligas · Força média: { $strength }
+job-offers-take = Assumir
+job-offers-refuse = Recusar todas
+job-offers-stay = Continuar no { $club }

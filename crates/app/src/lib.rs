@@ -376,6 +376,11 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         limit_window(ui.ctx());
         fit_to_window(ui.ctx());
+        // the database is read in the background: without another frame the crests would only show
+        // up at the next move of the mouse
+        if self.files.patches.busy() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
         let navigation = match &mut self.state {
             State::Opening(screen) => screen.show(ui, &self.t, &self.files),
             State::NewGame(screen) => screen.show(ui, &self.t, &self.files),

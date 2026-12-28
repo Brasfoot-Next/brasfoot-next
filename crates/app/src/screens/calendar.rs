@@ -12,8 +12,9 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
     motion::dialog(ctx, "calendar", open, egui::vec2(736.0, 576.0), frame, |ui, open| {
             // a.eg's Agenda menu: "Jogos Amistosos" (eg.re()), for the human's own club
+            let club = s.calendar_club.unwrap_or(s.club);
             let human = s.career.human_club();
-            let can_mark = human == Some(s.club) && !s.career.world.game.season_over && s.career.world.mods.pre_season.is_none();
+            let can_mark = human == Some(club) && !s.career.world.game.season_over && s.career.world.mods.pre_season.is_none();
             let mut friendlies = false;
             if widgets::dialog_title_with(ui, files, None, &t.text("calendar-title", None), |ui| {
                 if can_mark && crate::screens::controls::compact_button(ui, &t.text("calendar-friendlies", None), crate::screens::controls::Kind::Secondary, true).clicked() {
@@ -46,9 +47,9 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
             }
             let kickoffs = crate::kickoff::Kickoffs::new(world);
             egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
-                for (i, m) in view::club_matches(world, s.club).into_iter().enumerate() {
+                for (i, m) in view::club_matches(world, club).into_iter().enumerate() {
                     let g = world.game_match(m);
-                    let home = g.home == Some(s.club);
+                    let home = g.home == Some(club);
                     let (rect, response) = ui.allocate_exact_size(egui::vec2(736.0, 26.0), egui::Sense::hover());
                     let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
                     let base = if i % 2 == 0 { theme::PANEL } else { theme::ROW_ALT };

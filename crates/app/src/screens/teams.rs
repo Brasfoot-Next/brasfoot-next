@@ -31,11 +31,34 @@ pub(crate) const REPUTATIONS: [&str; 6] = [
     "teams-reputation-5",
 ];
 
+/// The least width of the club's data in its header.
+const CLUB_DATA: f32 = 210.0;
+/// The confidence bars of the club's header, and the space between them and their names.
+const CONFIDENCE_BAR: f32 = 160.0;
+const CONFIDENCE_GAP: f32 = 8.0;
+/// Under the squad: the space and the row of buttons.
+const TABLE_GAP: f32 = 8.0;
+const BUTTONS_HEIGHT: f32 = 32.0;
+
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
     motion::dialog(ctx, "teams", open, egui::vec2(1200.0, 740.0), frame, |ui, open| {
         body(s, ui, t, files, open);
     });
+}
+
+/// A confidence bar with its value at the end of the colored part, or right after it when the
+/// part is too short for the text.
+fn confidence_bar(ui: &mut egui::Ui, bar: egui::Rect, value: i32) {
+    const PADDING: f32 = 8.0;
+    let share = value.clamp(0, 100) as f32 / 100.0;
+    ui.put(bar, egui::ProgressBar::new(share).desired_width(bar.width()).fill(theme::ACCENT));
+    let text = ui.painter().layout_no_wrap(format!("{value}%"), theme::regular(12.0), Color32::WHITE);
+    // the bar never draws less than its round ends
+    let end = bar.left() + (bar.width() * share).max(bar.height());
+    let inside = end - PADDING - text.size().x;
+    let x = if inside >= bar.left() + PADDING { inside } else { end + 6.0 };
+    ui.painter().galley(egui::pos2(x, bar.center().y - text.size().y / 2.0), text, Color32::WHITE);
 }
 
 fn body(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, open: &mut bool) {
@@ -407,13 +430,17 @@ fn right_column(
     open: &mut bool,
 ) {
     // Club Header Panel (`wf`)
+    let mut tool = None;
     egui::Frame::new().fill(theme::PANEL_HIGH).inner_margin(12).corner_radius(6).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         let world = &s.career.world;
         let club = world.club(viewed);
         ui.horizontal(|ui| {
             crest(ui, files, world, viewed, 56.0);
             ui.add_space(10.0);
             ui.vertical(|ui| {
+                // the bars stay in place from one club to the next, unless its data is longer
+                ui.set_min_width(CLUB_DATA);
                 ui.label(egui::RichText::new(&club.name).font(theme::bold(18.0)).color(Color32::WHITE));
                 let coach_name = club.coach.map(|c| world.coach(c).name.clone()).unwrap_or_else(|| t.text("teams-coach-interim", None));
                 ui.label(egui::RichText::new(format!("{} {coach_name}", t.text("teams-coach", None))).font(theme::regular(12.0)).color(theme::MUTED));
@@ -444,64 +471,33 @@ fn right_column(
                 );
             });
 
-            // Confidence Progress Bars on the right of header
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.vertical(|ui| {
-                    let (board, fans) = if let Some(coach) = club.coach {
-                        (world.coach(coach).board_confidence, world.coach(coach).fan_support)
-                    } else {
-                        (90, 80)
-                    };
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(t.text("teams-board-confidence", None)).font(theme::regular(11.0)));
-                        ui.add(egui::ProgressBar::new(board as f32 / 100.0).desired_width(120.0).text(format!("{board}%")).fill(theme::ACCENT));
-                    });
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(t.text("teams-fan-confidence", None)).font(theme::regular(11.0)));
-                        ui.add(egui::ProgressBar::new(fans as f32 / 100.0).desired_width(120.0).text(format!("{fans}%")).fill(theme::ACCENT));
-                    });
-                });
+            // after the club's data, the confidence bars, one under the other, and the club's tools under them
+            let (board, fans) = if let Some(coach) = club.coach {
+                (world.coach(coach).board_confidence, world.coach(coach).fan_support)
+            } else {
+                (90, 80)
+            };
+            let bars = [(t.text("teams-board-confidence", None), board), (t.text("teams-fan-confidence", None), fans)];
+            // both bars start after the longest name
+            let label_width = bars.iter().map(|(name, _)| ui.painter().layout_no_wrap(name.clone(), theme::regular(11.0), theme::TEXT).size().x).fold(0.0, f32::max).ceil();
+            let block_width = label_width + CONFIDENCE_GAP + CONFIDENCE_BAR;
+            ui.add_space(24.0);
+            ui.vertical(|ui| {
+                for (name, value) in bars {
+                    let (row, _) = ui.allocate_exact_size(egui::vec2(block_width, 18.0), egui::Sense::hover());
+                    ui.painter().text(row.left_center(), egui::Align2::LEFT_CENTER, name, theme::regular(11.0), theme::TEXT);
+                    let bar = egui::Rect::from_min_max(egui::pos2(row.right() - CONFIDENCE_BAR, row.top()), row.max);
+                    confidence_bar(ui, bar, value);
+                }
+                ui.add_space(2.0);
+                tool = club_tools(ui, t);
             });
         });
     });
 
-    ui.add_space(6.0);
-
-    // Club Toolbar (`wg`)
-    ui.horizontal(|ui| {
-        let mut btn = |glyph: &str, tooltip: &str, enabled: bool| widgets::icon_button(ui, glyph, 20.0, theme::TEXT, enabled).on_hover_text(tooltip);
-
-        if btn(glyphs::CALENDAR, &t.text("calendar-title", None), true).clicked() {
-            s.club = viewed;
-            s.calendar_open = true;
-        }
-        if btn(glyphs::TROPHY, &t.text("trophies-title", None), true).clicked() {
-            s.trophies_club = Some(viewed);
-            s.trophies_open = true;
-        }
-        // iA.qP(): the club's record (a.hw)
-        if btn(glyphs::CLUB_RECORD, &t.text("home-club-record", None), true).clicked() {
-            s.club_history = Some(viewed);
-        }
-        // iA.sC(): the transfers (a.hC(ah, 0)), on this club's
-        if btn(glyphs::MARKET, &t.text("teams-transfers", None), true).clicked() {
-            s.history_club = Some(viewed);
-            s.history_from = Some(viewed);
-            s.history_open = true;
-        }
-        if btn(glyphs::YOUTH, &t.text("toolbar-youth", None), true).clicked() {
-            s.youth_state = Some(youth::YouthState::new(viewed));
-            s.youth_open = true;
-        }
-
-        ui.add_space(16.0);
-        if controls::button(ui, &t.text("teams-button-view-main", None), controls::Kind::Secondary, true).clicked() {
-            s.club = viewed;
-            s.selected_player = None;
-            *open = false;
-        }
-    });
+    if let Some(tool) = tool {
+        open_tool(s, tool, viewed);
+    }
 
     ui.add_space(6.0);
 
@@ -509,7 +505,7 @@ fn right_column(
     // its own scope: the table takes the spacing away for its rows only
     ui.scope(|ui| squad_table(s, ui, t, files, viewed));
 
-    ui.add_space(8.0);
+    ui.add_space(TABLE_GAP);
 
     // Bottom Action Buttons: Empréstimo, Comprar, Fazer oferta, Fechar (or Renovar if own club)
     ui.horizontal(|ui| {
@@ -561,6 +557,61 @@ fn right_column(
             }
         });
     });
+}
+
+/// The buttons of the club's toolbar (`wg`).
+#[derive(Clone, Copy)]
+enum Tool {
+    Matches,
+    Trophies,
+    Record,
+    Transfers,
+    Youth,
+}
+
+/// The club's toolbar; the button clicked, if any.
+fn club_tools(ui: &mut egui::Ui, t: &Translator) -> Option<Tool> {
+    let mut clicked = None;
+    ui.horizontal(|ui| {
+        for (tool, glyph, name) in [
+            (Tool::Matches, glyphs::CALENDAR, "calendar-title"),
+            (Tool::Trophies, glyphs::TROPHY, "trophies-title"),
+            (Tool::Record, glyphs::CLUB_RECORD, "home-club-record"),
+            (Tool::Transfers, glyphs::MARKET, "teams-transfers"),
+            (Tool::Youth, glyphs::YOUTH, "toolbar-youth"),
+        ] {
+            if widgets::icon_button(ui, glyph, 20.0, theme::TEXT, true).on_hover_text(t.text(name, None)).clicked() {
+                clicked = Some(tool);
+            }
+        }
+    });
+    clicked
+}
+
+/// Opens the window of a toolbar's button, on this club's.
+fn open_tool(s: &mut CareerScreen, tool: Tool, club: ClubId) {
+    match tool {
+        Tool::Matches => {
+            s.calendar_club = Some(club);
+            s.calendar_open = true;
+        }
+        Tool::Trophies => {
+            s.trophies_club = Some(club);
+            s.trophies_open = true;
+        }
+        // iA.qP(): the club's record (a.hw)
+        Tool::Record => s.club_history = Some(club),
+        // iA.sC(): the transfers (a.hC(ah, 0))
+        Tool::Transfers => {
+            s.history_club = Some(club);
+            s.history_from = Some(club);
+            s.history_open = true;
+        }
+        Tool::Youth => {
+            s.youth_state = Some(youth::YouthState::new(club));
+            s.youth_open = true;
+        }
+    }
 }
 
 fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, viewed: ClubId) {
@@ -632,7 +683,9 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     let mut clicked = moved;
     let mut opened = None;
 
-    egui::ScrollArea::vertical().id_salt("teams-squad-scroll").max_height(340.0).show(ui, |ui| {
+    // down to the buttons, which stay on the window's bottom edge
+    let rows_height = (ui.available_height() - TABLE_GAP - BUTTONS_HEIGHT).max(120.0);
+    egui::ScrollArea::vertical().id_salt("teams-squad-scroll").max_height(rows_height).auto_shrink([true, false]).show(ui, |ui| {
         for (i, &p) in squad.iter().enumerate() {
             let (rect, response) = ui.allocate_exact_size(egui::vec2(total, 20.0), egui::Sense::click());
             if moved == Some(p) {

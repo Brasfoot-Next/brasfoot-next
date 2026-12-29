@@ -270,6 +270,7 @@ home-no-next-match = Sem jogos marcados nesta temporada.
 # Squad table (b.Q, the mod's Rating column)
 squad-count = { $count }/35
 squad-column-position = P
+squad-column-status = Sit.
 squad-column-name = Nome
 squad-column-side = L
 squad-column-strength = F
@@ -334,6 +335,7 @@ player-status-yellows = { $count ->
     [one] 1 cartão amarelo na competição do próximo jogo (com 3, fica suspenso)
    *[other] { $count } cartões amarelos na competição do próximo jogo (com 3, fica suspenso)
 }
+player-status-contract-ended = Contrato vencido: { $date }
 player-status-on-loan = Emprestado ao clube
 player-status-for-loan = Disponível para empréstimo
 player-status-for-sale = À venda

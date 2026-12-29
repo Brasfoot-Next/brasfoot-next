@@ -3,15 +3,14 @@
 //! Rating column). The original paints the left side in the club's colors (`ah.kB()`,
 //! `ah.kC()`) and lets the player change them (`J-a-bb`); here the whole app keeps one theme.
 
-use brasfoot_engine::simulate::event_kind;
 use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use brasfoot_model::world::World;
+use brasfoot_model::ids::{ClubId, PlayerId};
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
-use crate::screens::{contract, player_actions, player_table, round};
+use crate::screens::player_status::{StatusMark, next_competition, paint_mark, player_status, urgency};
+use crate::screens::{contract, player_actions, player_table};
 use crate::screens::widgets::{self, crest};
 use crate::{format, glyphs, motion, theme, view};
 
@@ -320,58 +319,6 @@ const BOTTOM_BAR: f32 = 46.0;
 /// The height the left panel's content takes with its gaps whole.
 const COMFORTABLE: f32 = 690.0;
 
-/// A mark of `player_status`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum StatusMark {
-    /// The icon of a match event (`event_kind`).
-    Event(i32),
-    /// The yellow cards that do not suspend yet.
-    Yellows(i32),
-    Icon(&'static str, Color32),
-}
-
-/// What there is to know of a player's situation, the most pressing first, each with its
-/// explanation: injured, suspended or with yellow cards in the next match's competition, a
-/// contract about to end, on loan, listed. Not in the original: it only shows the end of the
-/// injury.
-fn player_status(s: &CareerScreen, t: &Translator, p: PlayerId) -> Vec<(StatusMark, String)> {
-    let world = &s.career.world;
-    let x = world.player(p);
-    let today = world.today_millis();
-    let date = |millis: i64| format::date_medium(t, &s.career.runtime.clock, millis);
-    let mut marks = Vec::new();
-    if x.is_injured(today) {
-        marks.push((StatusMark::Event(event_kind::INJURY), t.text("player-injured-until", Some(&args([("date", date(x.injured_until))])))));
-    }
-    if let Some(cards) = next_competition(world, s.club).and_then(|c| x.competition_stats.iter().find(|h| h.competition_id == Some(c))) {
-        if cards.is_suspended() {
-            let kind = if cards.red_cards >= 1 { event_kind::RED } else { event_kind::SECOND_YELLOW };
-            // the three yellow cards are one match, each red card pending another
-            let matches = cards.red_cards.max(0) + i32::from(cards.yellow_cards >= 3);
-            marks.push((StatusMark::Event(kind), t.text("player-status-suspended", Some(&args([("count", matches)])))));
-        } else if cards.yellow_cards > 0 {
-            marks.push((StatusMark::Yellows(cards.yellow_cards), t.text("player-status-yellows", Some(&args([("count", cards.yellow_cards)])))));
-        }
-    }
-    if x.contract_days_left(today) < 31 {
-        marks.push((StatusMark::Icon(glyphs::HOURGLASS, theme::WARN), t.text("player-contract-until", Some(&args([("date", date(x.contract_until))])))));
-    }
-    if x.on_loan {
-        marks.push((StatusMark::Icon(glyphs::LOANS, theme::ACCENT), t.text("player-status-on-loan", None)));
-    } else if x.listed_for_loan {
-        marks.push((StatusMark::Icon(glyphs::LOANS, theme::GOOD), t.text("player-status-for-loan", None)));
-    }
-    if x.listed_for_sale {
-        marks.push((StatusMark::Icon(glyphs::FOR_SALE, theme::GOOD), t.text("player-status-for-sale", None)));
-    }
-    marks
-}
-
-/// The competition of the club's next match, when its cards count.
-fn next_competition(world: &World, club: ClubId) -> Option<CompetitionId> {
-    view::next_match(world, club).and_then(|m| world.game_match(m).competition).filter(|&c| world.competition(c).kind != 0)
-}
-
 /// The overall's gauge and the energy, at the right end of two rows of the player's card.
 const OVERALL_GAUGE: egui::Vec2 = egui::vec2(30.0, 28.0);
 const ENERGY_LINE: egui::Vec2 = egui::vec2(70.0, 22.0);
@@ -464,17 +411,16 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             x0 += 19.0;
         }
         let mut x1 = rect.right() - 4.0;
-        for (i, (mark, tip)) in player_status(s, t, p).into_iter().enumerate() {
+        let status = player_status(&s.career.world, &s.career.runtime.clock, t, next_competition(&s.career.world, s.club), p);
+        for (i, (mark, tip)) in status.into_iter().enumerate() {
             let icon = egui::Rect::from_center_size(egui::pos2(x1 - 7.0, rect.center().y), egui::vec2(14.0, 14.0));
             let mut hover = icon;
-            match mark {
-                StatusMark::Event(kind) => round::paint_event_kind(ui.painter(), icon, kind),
-                StatusMark::Yellows(count) => {
-                    round::paint_event_kind(ui.painter(), icon, event_kind::YELLOW);
-                    let number = ui.painter().text(icon.left_center() - egui::vec2(1.0, 0.0), egui::Align2::RIGHT_CENTER, count.to_string(), theme::bold(11.0), text);
-                    hover = hover.union(number);
-                }
-                StatusMark::Icon(glyph, color) => widgets::paint_icon(ui.painter(), icon, glyph, color),
+            if let StatusMark::Yellows(count) = mark {
+                paint_mark(ui.painter(), icon, StatusMark::Yellows(1));
+                let number = ui.painter().text(icon.left_center() - egui::vec2(1.0, 0.0), egui::Align2::RIGHT_CENTER, count.to_string(), theme::bold(11.0), text);
+                hover = hover.union(number);
+            } else {
+                paint_mark(ui.painter(), icon, mark);
             }
             ui.interact(hover, ui.scope_id().with(("player-status", i)), egui::Sense::hover()).on_hover_text(tip);
             x1 = hover.left() - 4.0;
@@ -590,9 +536,8 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
 
 fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
     use player_table::{Cell, Column, Row, RowContext, Sort, Standard};
-    const LIST: [Standard; 15] = [
+    const LIST: [Standard; 14] = [
         Standard::Position,
-        Standard::Marker,
         Standard::Name,
         Standard::Side,
         Standard::Skills,
@@ -607,11 +552,14 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         Standard::Average,
         Standard::Rating,
     ];
+    /// The place of the situation's column: after the position.
+    const STATUS_AT: usize = 1;
     let list = &LIST;
     let world = &s.career.world;
-    // the first column is blank, as in the game
-    let mut columns = vec![Column::new("", 20.0)];
-    columns.extend(player_table::standard_columns(world, list));
+    let mut columns = player_table::standard_columns(world, list);
+    // not in the original, where a blank column comes first and the injury or the suspension has
+    // the one before the name: all of the player's situation is before the name
+    columns.insert(STATUS_AT, Column::new("squad-column-status", player_table::STATUS_WIDTH));
     // a wide table gives the room to every column, not only to the names; the smallest window
     // takes a little from each, or the last one would be cut
     let fixed: f32 = columns.iter().map(|c| c.width).sum();
@@ -626,8 +574,10 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     let rows: Vec<Row> = listed_squad(world, s.club)
         .into_iter()
         .map(|p| {
-            let mut cells = vec![(Cell::Empty, Sort::Number(0.0))];
-            cells.extend(player_table::standard_cells(world, t, p, &context, list));
+            let mut cells = player_table::standard_cells(world, t, p, &context, list);
+            let status = player_status(world, &s.career.runtime.clock, t, context.next_competition, p);
+            let urgency = Sort::Number(urgency(&status) as f64);
+            cells.insert(STATUS_AT, (Cell::Status(status), urgency));
             Row { player: p, cells }
         })
         .collect();

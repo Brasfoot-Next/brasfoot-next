@@ -1,5 +1,5 @@
-//! "Multijogador" (`docs/online.md`): the player's name, a room for a career (a new one or one
-//! of his), a room entered by its code or from the public list, and the rooms he has a copy of.
+//! "Multijogador" (`docs/online.md`): the player's name, joining a room (by code, from his own
+//! room copies or from the public list), and opening a room (a new career or an existing one).
 
 use std::path::PathBuf;
 
@@ -7,17 +7,26 @@ use brasfoot_i18n::{Translator, args};
 use brasfoot_online::protocol::RoomState;
 use brasfoot_online::session::Player;
 use brasfoot_persistence::native::SaveMeta;
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::Navigation;
 use crate::career::{Career, own_saves};
+use crate::format;
 use crate::game_files::GameFiles;
+use crate::glyphs;
 use crate::online::identity::Identity;
 use crate::online::net::{self, Connection, Listing, Pending};
 use crate::online::{Happening, Online};
 use crate::screens::controls::{self, Kind};
 use crate::screens::menu;
+use crate::screens::widgets;
 use crate::theme;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Join,
+    Host,
+}
 
 enum Step {
     Menu,
@@ -32,15 +41,21 @@ enum Step {
 }
 
 pub struct MultiplayerScreen {
+    tab: Tab,
     step: Step,
     identity: Identity,
     code: String,
     password: String,
+    /// Set when the player clicks a password-protected room without a password typed yet.
+    focus_password: bool,
+    password_prompt: Option<String>,
     title: String,
     listed: bool,
     room_password: String,
     rooms: Option<Pending<Vec<Listing>>>,
     listings: Vec<Listing>,
+    public_loaded: bool,
+    public_error: Option<String>,
     error: Option<String>,
     /// The careers of his own and the copies of rooms, read once.
     saves: Vec<(PathBuf, SaveMeta)>,
@@ -66,14 +81,19 @@ impl MultiplayerScreen {
     pub fn new() -> Self {
         let identity = Identity::load();
         MultiplayerScreen {
+            tab: Tab::Join,
             step: Step::Menu,
             code: String::new(),
             password: String::new(),
+            focus_password: false,
+            password_prompt: None,
             title: String::new(),
             listed: false,
             room_password: String::new(),
             rooms: None,
             listings: Vec::new(),
+            public_loaded: false,
+            public_error: None,
             error: if net::relay_url().is_none() { Some(String::new()) } else { None },
             saves: own_saves(),
             identity,
@@ -106,6 +126,7 @@ impl MultiplayerScreen {
     /// Straight to a room's door (the invite link's `?sala=CODE`).
     pub fn with_code(code: &str) -> Self {
         let mut screen = MultiplayerScreen::new();
+        screen.tab = Tab::Join;
         screen.code = code.to_uppercase();
         screen
     }
@@ -113,6 +134,7 @@ impl MultiplayerScreen {
     /// The settings of a room for a career just made ("Novo jogo online").
     pub fn host(career: Career) -> Self {
         let mut screen = MultiplayerScreen::new();
+        screen.tab = Tab::Host;
         screen.title = default_title(&career);
         screen.step = Step::Settings(Box::new(career));
         screen
@@ -127,13 +149,27 @@ impl MultiplayerScreen {
 
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            match self.step {
+                Step::Menu => return Navigation::Opening,
+                Step::Settings(_) => self.step = Step::Menu,
+                Step::Creating(..) | Step::Hosting(..) | Step::Joining(..) => {
+                    self.cancel_wait();
+                }
+            }
+        }
         if let Some(pending) = &self.rooms
             && let Some(result) = net::take(pending)
         {
             self.rooms = None;
             match result {
-                Ok(list) => self.listings = list,
-                Err(e) => self.error = Some(t.text("online-error-relay", Some(&args([("reason", e)])))),
+                Ok(list) => {
+                    self.listings = list;
+                    self.public_error = None;
+                }
+                Err(e) => {
+                    self.public_error = Some(t.text("online-error-relay", Some(&args([("reason", e)]))));
+                }
             }
         }
         let ctx = ui.ctx().clone();
@@ -216,13 +252,13 @@ impl MultiplayerScreen {
             }
             other => other,
         };
-        menu::page(ui, 560.0, |ui| {
+        menu::page(ui, 660.0, |ui| {
             let step_menu = matches!(self.step, Step::Menu);
             if menu::header(ui, t, &t.text("online-title", None), &t.text("online-subtitle", None), true) {
                 if step_menu {
                     navigation = Navigation::Opening;
                 } else {
-                    self.step = Step::Menu;
+                    self.cancel_wait();
                 }
             }
             if net::relay_url().is_none() {
@@ -232,7 +268,7 @@ impl MultiplayerScreen {
             if let Some(e) = self.error.as_ref().filter(|e| !e.is_empty()) {
                 menu::error(ui, e);
             }
-            match &mut self.step {
+            match &self.step {
                 Step::Menu => {
                     if self.auto && self.code.len() == 6 && self.named() && self.error.is_none() {
                         self.auto = false;
@@ -246,63 +282,125 @@ impl MultiplayerScreen {
                     return;
                 }
                 Step::Creating(..) | Step::Hosting(..) | Step::Joining(..) => {
-                    // the career comes in pieces of half a megabyte
-                    let progress = if let Step::Joining(_, online) = &self.step { online.assembler.progress() } else { None };
-                    let text = match progress {
-                        Some((have, total)) => t.text("online-receiving", Some(&args([("have", have.div_ceil(2).to_string()), ("total", total.div_ceil(2).to_string())]))),
-                        None => t.text("online-connecting", None),
-                    };
-                    ui.add_space(20.0);
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(text);
-                    });
-                    if let Some((have, total)) = progress {
-                        ui.add_space(6.0);
-                        ui.add(egui::ProgressBar::new(have as f32 / total.max(1) as f32).desired_width(320.0));
-                    }
-                    // what a player waits for: a host who is away, or one who does not answer
-                    let hint = match &self.step {
-                        Step::Joining(_, online) if online.host_away => Some("online-wait-host-away"),
-                        Step::Joining(_, online) if online.conn.peer != 0 && progress.is_none() && self.waited() > SLOW => Some("online-wait-host-silent"),
-                        _ => None,
-                    };
-                    if let Some(key) = hint {
-                        ui.add_space(8.0);
-                        ui.label(RichText::new(t.text(key, None)).font(theme::regular(12.0)).color(theme::MUTED));
-                    }
-                    ui.add_space(12.0);
-                    if controls::button(ui, &t.text("dialog-cancel", None), Kind::Secondary, true).clicked() {
-                        self.step = match std::mem::replace(&mut self.step, Step::Menu) {
-                            Step::Creating(career, _) | Step::Hosting(career, _) => Step::Settings(career),
-                            _ => Step::Menu,
-                        };
-                    }
-                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    self.waiting(ui, t, &ctx);
                     return;
                 }
             }
-            self.name(ui, t);
-            ui.add_space(12.0);
-            self.create(ui, t, files, &mut navigation);
-            ui.add_space(12.0);
-            self.join(ui, t, &ctx, files);
-            ui.add_space(12.0);
-            self.public(ui, t, &ctx, files);
+
+            self.identity_bar(ui, t);
+            ui.add_space(14.0);
+            let tabs = [t.text("online-tab-join", None), t.text("online-tab-host", None)];
+            let active = match self.tab {
+                Tab::Join => 0,
+                Tab::Host => 1,
+            };
+            if let Some(picked) = controls::segmented(ui, &tabs, active) {
+                self.tab = if picked == 0 { Tab::Join } else { Tab::Host };
+                self.error = None;
+            }
+            ui.add_space(14.0);
+
+            match self.tab {
+                Tab::Join => {
+                    if !self.public_loaded && !self.auto {
+                        self.public_loaded = true;
+                        self.rooms = net::list_rooms(&ctx);
+                    }
+                    self.join_by_code(ui, t, &ctx);
+                    self.room_copies(ui, t, &ctx, files);
+                    ui.add_space(12.0);
+                    self.public_rooms(ui, t, &ctx);
+                }
+                Tab::Host => {
+                    self.host_tab(ui, t, files, &mut navigation);
+                }
+            }
+            ui.add_space(28.0);
         });
         navigation
     }
 
-    fn name(&mut self, ui: &mut egui::Ui, t: &Translator) {
+    fn cancel_wait(&mut self) {
+        self.step = match std::mem::replace(&mut self.step, Step::Menu) {
+            Step::Creating(career, _) | Step::Hosting(career, _) => Step::Settings(career),
+            _ => Step::Menu,
+        };
+    }
+
+    /// Compact single-row profile bar: nickname input + clear status hint.
+    fn identity_bar(&mut self, ui: &mut egui::Ui, t: &Translator) {
+        let named = self.named();
+        let border = if named { theme::BORDER } else { theme::WARN.gamma_multiply(0.6) };
+        egui::Frame::new()
+            .fill(theme::PANEL)
+            .stroke(Stroke::new(1.0, border))
+            .corner_radius(12)
+            .inner_margin(egui::Margin::symmetric(16, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (badge, _) = ui.allocate_exact_size(vec2(34.0, 34.0), egui::Sense::hover());
+                    let badge_color = if named { theme::ACCENT } else { theme::WARN };
+                    ui.painter().rect_filled(badge, 8.0, badge_color.gamma_multiply(0.18));
+                    widgets::paint_glyph(ui.painter(), badge.shrink(8.0), glyphs::COACHES, badge_color);
+                    ui.add_space(8.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(t.text("online-your-name", None)).font(theme::bold(13.0)).color(theme::TEXT));
+                        if named {
+                            let hint = ui.label(RichText::new(t.text("online-your-name-saved", None)).font(theme::regular(11.5)).color(theme::MUTED));
+                            hint.on_hover_text(t.text("online-your-name-detail", None));
+                        } else {
+                            ui.label(RichText::new(t.text("online-your-name-required", None)).font(theme::regular(11.5)).color(theme::WARN));
+                        }
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let edit = egui::TextEdit::singleline(&mut self.identity.name)
+                            .desired_width(200.0)
+                            .char_limit(24)
+                            .font(theme::regular(13.0))
+                            .margin(vec2(10.0, 7.0))
+                            .hint_text(t.text("online-your-name-hint", None));
+                        let response = ui.add(edit);
+                        if response.lost_focus() || response.changed() {
+                            self.identity.save();
+                        }
+                    });
+                });
+            });
+    }
+
+    fn waiting(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context) {
+        let progress = if let Step::Joining(_, online) = &self.step { online.assembler.progress() } else { None };
+        let text = match progress {
+            Some((have, total)) => t.text("online-receiving", Some(&args([("have", have.div_ceil(2).to_string()), ("total", total.div_ceil(2).to_string())]))),
+            None => t.text("online-connecting", None),
+        };
+        let hint = match &self.step {
+            Step::Joining(_, online) if online.host_away => Some("online-wait-host-away"),
+            Step::Joining(_, online) if online.conn.peer != 0 && progress.is_none() && self.waited() > SLOW => Some("online-wait-host-silent"),
+            _ => None,
+        };
         menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            menu::field_label(ui, &t.text("online-your-name", None));
-            let response = ui.add(egui::TextEdit::singleline(&mut self.identity.name).desired_width(240.0).char_limit(24));
-            if response.lost_focus() || response.changed() {
-                self.identity.save();
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.add_space(6.0);
+                ui.label(RichText::new(text).font(theme::bold(14.0)));
+            });
+            if let Some((have, total)) = progress {
+                ui.add_space(10.0);
+                ui.add(egui::ProgressBar::new(have as f32 / total.max(1) as f32).desired_width(ui.available_width()));
             }
-            ui.label(RichText::new(t.text("online-your-name-detail", None)).font(theme::regular(11.0)).color(theme::MUTED));
+            if let Some(key) = hint {
+                ui.add_space(8.0);
+                ui.label(RichText::new(t.text(key, None)).font(theme::regular(12.0)).color(theme::MUTED));
+            }
+            ui.add_space(14.0);
+            if controls::button(ui, &t.text("dialog-cancel", None), Kind::Secondary, true).clicked() {
+                self.cancel_wait();
+            }
         });
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
 
     /// Seconds since the wait for the relay or the host started.
@@ -314,48 +412,338 @@ impl MultiplayerScreen {
         !self.identity.name.trim().is_empty()
     }
 
-    fn create(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, navigation: &mut Navigation) {
-        menu::section(ui, &t.text("online-create", None));
+    fn join_by_code(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context) {
+        menu::panel().show(ui, |ui| {
+            let inner = ui.available_width();
+            ui.set_width(inner);
+            menu::panel_title(ui, &t.text("online-join-code", None), |ui| {
+                ui.label(RichText::new(t.text("online-code-length", None)).font(theme::regular(11.5)).color(theme::MUTED));
+            });
+            let code_w = 136.0;
+            let btn_w = 112.0;
+            let gap = 8.0;
+            let pw_w = (inner - code_w - btn_w - gap * 2.0).max(120.0);
+            let mut submit = false;
+            let ready = self.code.trim().len() == 6 && self.named();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let code_resp = ui.add(
+                    egui::TextEdit::singleline(&mut self.code)
+                        .desired_width(code_w)
+                        .char_limit(6)
+                        .font(theme::bold(14.0))
+                        .margin(vec2(10.0, 8.0))
+                        .hint_text(t.text("online-code-hint", None)),
+                );
+                if code_resp.changed() {
+                    let upper = self.code.to_uppercase();
+                    if upper != self.code {
+                        self.code = upper;
+                    }
+                    self.password_prompt = None;
+                }
+                let pw_resp = ui.add(
+                    egui::TextEdit::singleline(&mut self.password)
+                        .desired_width(pw_w)
+                        .char_limit(40)
+                        .font(theme::regular(14.0))
+                        .margin(vec2(10.0, 8.0))
+                        .password(true)
+                        .hint_text(t.text("online-password-hint", None)),
+                );
+                if self.focus_password {
+                    pw_resp.request_focus();
+                    self.focus_password = false;
+                }
+                let enter_pressed = (code_resp.lost_focus() || pw_resp.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let btn = ui.allocate_ui(vec2(btn_w, 34.0), |ui| controls::wide_button(ui, &t.text("online-enter", None), Kind::Primary, ready)).inner;
+                if (btn.clicked() || enter_pressed) && ready {
+                    submit = true;
+                }
+            });
+            if let Some(code) = &self.password_prompt {
+                ui.add_space(6.0);
+                ui.label(RichText::new(t.text("online-password-prompt", Some(&args([("code", code.clone())])))).font(theme::regular(12.0)).color(theme::WARN));
+            }
+            if submit {
+                let code = self.code.trim().to_uppercase();
+                let password = self.password.clone();
+                self.password_prompt = None;
+                self.enter(ctx, &code, &password, None, t);
+            }
+        });
+    }
+
+    /// Copies of rooms the player already joined; omitted completely when there are none.
+    fn room_copies(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context, files: &GameFiles) {
+        let copies: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| m.online.as_ref().is_some_and(|o| o.copy)).cloned().collect();
+        if copies.is_empty() {
+            return;
+        }
+        ui.add_space(12.0);
+        menu::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            menu::panel_title(ui, &t.text("online-your-rooms", None), |ui| {
+                pill(ui, &copies.len().to_string(), theme::ACCENT);
+            });
+            let mut enter_copy: Option<(String, Option<Box<Career>>)> = None;
+            let mut duplicate_path: Option<PathBuf> = None;
+            for (i, (path, meta)) in copies.iter().enumerate() {
+                let Some(o) = meta.online.as_ref() else { continue };
+                if i > 0 {
+                    ui.add_space(6.0);
+                }
+                let club = if meta.club.is_empty() { t.text("online-no-club", None) } else { meta.club.clone() };
+                let detail = t.text("online-back-detail", Some(&args([("club", club), ("code", o.code.clone())])));
+                card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&o.title).font(theme::bold(14.0)).color(theme::TEXT));
+                            ui.label(RichText::new(&detail).font(theme::regular(12.0)).color(theme::MUTED));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if controls::compact_button(ui, &t.text("online-rejoin", None), Kind::Primary, self.named()).clicked() {
+                                let career = Career::open(path, files).ok().map(Box::new);
+                                enter_copy = Some((o.code.clone(), career));
+                            }
+                            if controls::compact_button(ui, &t.text("online-duplicate", None), Kind::Secondary, true)
+                                .on_hover_text(t.text("online-duplicate-tip", None))
+                                .clicked()
+                            {
+                                duplicate_path = Some(path.clone());
+                            }
+                        });
+                    });
+                });
+            }
+            if let Some((code, career)) = enter_copy {
+                let password = self.password.clone();
+                self.enter(ctx, &code, &password, career, t);
+            }
+            if let Some(path) = duplicate_path {
+                match duplicate_as_solo(&path, files) {
+                    Ok(()) => {
+                        self.saves = own_saves();
+                        crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Info, crate::notices::Text::key("online-duplicated")));
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+        });
+    }
+
+    fn public_rooms(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context) {
+        let loading = self.rooms.is_some();
+        let count = self.listings.len();
+        menu::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            menu::panel_title(ui, &t.text("online-public", None), |ui| {
+                if icon_compact_button(ui, glyphs::REFRESH, &t.text("online-refresh", None), !loading).clicked() {
+                    self.public_error = None;
+                    self.rooms = net::list_rooms(ctx);
+                }
+                if loading {
+                    ui.add_space(4.0);
+                    ui.spinner();
+                } else if count > 0 {
+                    ui.add_space(6.0);
+                    pill(ui, &t.text("online-public-count", Some(&args([("count", count)]))), theme::GOOD);
+                }
+            });
+
+            if loading && self.listings.is_empty() {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(t.text("online-public-loading", None)).font(theme::regular(12.5)).color(theme::MUTED));
+                });
+                return;
+            }
+            if let Some(err) = &self.public_error {
+                ui.add_space(4.0);
+                ui.label(RichText::new(err).font(theme::regular(12.5)).color(theme::TEXT_RED));
+                return;
+            }
+            if self.listings.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new(t.text("online-public-none", None)).font(theme::regular(12.5)).color(theme::MUTED));
+                return;
+            }
+
+            let version = env!("CARGO_PKG_VERSION");
+            let mut chosen: Option<(String, bool)> = None;
+            for (i, room) in self.listings.iter().enumerate() {
+                if i > 0 {
+                    ui.add_space(6.0);
+                }
+                let same = room.version == version;
+                let coaches_text = t.text("online-public-coaches", Some(&args([("coaches", room.coaches.to_string()), ("max", brasfoot_online::protocol::MAX_COACHES.to_string())])));
+                let players_text = t.text("online-public-players", Some(&args([("players", room.players as i64)])));
+                let meta_line = if same {
+                    format!("{} · {coaches_text} · {players_text}", room.host)
+                } else {
+                    t.text("online-public-other-version", Some(&args([("version", room.version.clone())])))
+                };
+                card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&room.title).font(theme::bold(14.0)).color(if same { theme::TEXT } else { theme::MUTED }));
+                                if room.password {
+                                    icon_pill(ui, glyphs::LOCK, &t.text("online-public-password-badge", None), theme::WARN);
+                                }
+                            });
+                            ui.label(RichText::new(&meta_line).font(theme::regular(12.0)).color(if same { theme::MUTED } else { theme::TEXT_RED }));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if controls::compact_button(ui, &t.text("online-enter", None), Kind::Primary, same && self.named()).clicked() {
+                                chosen = Some((room.code.clone(), room.password));
+                            }
+                        });
+                    });
+                });
+            }
+            if let Some((code, locked)) = chosen {
+                self.code = code.clone();
+                if locked && self.password.is_empty() {
+                    self.focus_password = true;
+                    self.password_prompt = Some(code);
+                } else {
+                    let password = self.password.clone();
+                    self.password_prompt = None;
+                    self.enter(ctx, &code, &password, None, t);
+                }
+            }
+        });
+    }
+
+    fn host_tab(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, navigation: &mut Navigation) {
         if menu::row(ui, menu::Glyph::Ball, &t.text("online-new-game", None), &t.text("online-new-game-detail", None), true, self.named()).clicked() {
             *navigation = Navigation::NewOnlineGame;
         }
-        let saves: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| !m.online.as_ref().is_some_and(|o| o.copy)).take(6).cloned().collect();
-        for (path, meta) in saves {
-            let detail = t.text("online-open-career-detail", Some(&args([("club", meta.club.clone()), ("season", meta.season.to_string())])));
-            let title = meta.online.as_ref().map(|o| o.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| meta.coach.clone());
-            if menu::row(ui, menu::Glyph::Folder, &t.text("online-open-career", Some(&args([("name", title)]))), &detail, false, self.named()).clicked() {
+        ui.add_space(6.0);
+
+        let saves: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| !m.online.as_ref().is_some_and(|o| o.copy)).cloned().collect();
+        let count = saves.len();
+        menu::panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            menu::panel_title(ui, &t.text("online-host-saved", None), |ui| {
+                if count > 0 {
+                    pill(ui, &t.text("online-host-saved-count", Some(&args([("count", count)]))), theme::MUTED);
+                }
+            });
+            if saves.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new(t.text("online-host-saved-empty", None)).font(theme::regular(12.5)).color(theme::MUTED));
+                return;
+            }
+            let named = self.named();
+            let mut opened: Option<PathBuf> = None;
+            let open_action = t.text("online-host-open-action", None);
+            let online_badge = t.text("online-host-online-badge", None);
+            egui::ScrollArea::vertical().id_salt("online-host-saves").max_height(340.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                for (i, (path, meta)) in saves.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(6.0);
+                    }
+                    let is_online = meta.online.is_some();
+                    let primary_title = meta
+                        .online
+                        .as_ref()
+                        .map(|o| o.title.clone())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| if meta.club.is_empty() { meta.coach.clone() } else { meta.club.clone() });
+                    let date = format::iso_date_medium(t, &meta.date);
+                    let detail = t.text(
+                        "online-host-career-detail",
+                        Some(&args([("coach", meta.coach.clone()), ("season", meta.season.to_string()), ("date", date)])),
+                    );
+                    if save_row(ui, &primary_title, &detail, is_online.then_some(online_badge.as_str()), &open_action, named).clicked() {
+                        opened = Some(path.clone());
+                    }
+                }
+            });
+            if let Some(path) = opened {
                 match Career::open(&path, files) {
                     Ok(career) => {
-                        self.title = career.online.as_ref().map(|o| o.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| default_title(&career));
+                        self.title = career.online.as_ref().map(|o| o.title.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| default_title(&career));
                         self.listed = career.online.as_ref().is_some_and(|o| o.listed);
+                        self.error = None;
                         self.step = Step::Settings(Box::new(career));
                     }
                     Err(e) => self.error = Some(format!("{e:?}")),
                 }
             }
-        }
+        });
     }
 
     fn settings(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context) {
-        menu::panel().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            menu::panel_title(ui, &t.text("online-room-settings", None), |_| {});
-            menu::field_label(ui, &t.text("online-room-name", None));
-            ui.add(egui::TextEdit::singleline(&mut self.title).desired_width(300.0).char_limit(40));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if menu::check(ui, self.listed, true).clicked() {
-                    self.listed = !self.listed;
-                }
-                ui.label(t.text("online-room-listed", None));
-            });
-            ui.add_space(8.0);
-            menu::field_label(ui, &t.text("online-room-password", None));
-            ui.add(egui::TextEdit::singleline(&mut self.room_password).desired_width(200.0).char_limit(40).password(true));
-            ui.label(RichText::new(t.text("online-room-password-detail", None)).font(theme::regular(11.0)).color(theme::MUTED));
+        let career_summary = if let Step::Settings(career) = &self.step {
+            let club = career.human_club().map(|c| career.world.club(c).name.clone()).unwrap_or_default();
+            let coach = career.my_coach().map(|c| career.world.coach(c).name.clone()).unwrap_or_default();
+            let season = career.world.game.season;
+            Some(t.text("online-settings-career", Some(&args([("club", club), ("coach", coach), ("season", season.to_string())]))))
+        } else {
+            None
+        };
+        if !self.named() {
+            self.identity_bar(ui, t);
             ui.add_space(12.0);
+        }
+        menu::panel().show(ui, |ui| {
+            let inner = ui.available_width();
+            ui.set_width(inner);
+            menu::panel_title(ui, &t.text("online-room-settings", None), |_| {});
+            if let Some(summary) = career_summary {
+                pill(ui, &summary, theme::ACCENT);
+                ui.add_space(12.0);
+            }
+            let field_w = inner.min(360.0);
+            menu::field_label(ui, &t.text("online-room-name", None));
+            let title_resp = ui.add(
+                egui::TextEdit::singleline(&mut self.title)
+                    .desired_width(field_w)
+                    .char_limit(40)
+                    .font(theme::regular(13.5))
+                    .margin(vec2(10.0, 8.0))
+                    .hint_text(t.text("online-room-name-hint", None)),
+            );
+            ui.add_space(12.0);
+            menu::check_row(ui, &mut self.listed, &t.text("online-room-listed", None), true);
+            ui.add_space(12.0);
+            menu::field_label(ui, &t.text("online-room-password", None));
+            let pw_resp = ui.add(
+                egui::TextEdit::singleline(&mut self.room_password)
+                    .desired_width(field_w.min(260.0))
+                    .char_limit(40)
+                    .font(theme::regular(13.5))
+                    .margin(vec2(10.0, 8.0))
+                    .password(true)
+                    .hint_text(t.text("online-room-password-hint", None)),
+            );
+            ui.add_space(4.0);
+            ui.label(RichText::new(t.text("online-room-password-detail", None)).font(theme::regular(11.5)).color(theme::MUTED));
+            ui.add_space(16.0);
             let ready = !self.title.trim().is_empty() && self.named();
-            if (controls::button(ui, &t.text("online-open-room", None), Kind::Primary, ready).clicked() || (self.auto && ready))
+            let enter_pressed = (title_resp.lost_focus() || pw_resp.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let mut open_room = false;
+            let mut go_back = false;
+            ui.horizontal(|ui| {
+                if controls::button(ui, &t.text("online-open-room", None), Kind::Primary, ready).clicked() || ((self.auto || enter_pressed) && ready) {
+                    open_room = true;
+                }
+                ui.add_space(6.0);
+                if controls::button(ui, &t.text("menu-back", None), Kind::Secondary, true).clicked() {
+                    go_back = true;
+                }
+            });
+            if go_back {
+                self.step = Step::Menu;
+            } else if open_room
                 && let Step::Settings(career) = std::mem::replace(&mut self.step, Step::Menu)
             {
                 let request = net::RoomRequest {
@@ -381,63 +769,6 @@ impl MultiplayerScreen {
         });
     }
 
-    fn join(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context, files: &GameFiles) {
-        menu::section(ui, &t.text("online-join", None));
-        menu::panel().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    menu::field_label(ui, &t.text("online-code", None));
-                    let edit = egui::TextEdit::singleline(&mut self.code).desired_width(120.0).char_limit(6).font(theme::bold(16.0));
-                    ui.add(edit);
-                });
-                ui.add_space(12.0);
-                ui.vertical(|ui| {
-                    menu::field_label(ui, &t.text("online-password", None));
-                    ui.add(egui::TextEdit::singleline(&mut self.password).desired_width(140.0).password(true));
-                });
-                ui.add_space(12.0);
-                ui.vertical(|ui| {
-                    ui.add_space(18.0);
-                    let ready = self.code.trim().len() == 6 && self.named();
-                    if controls::button(ui, &t.text("online-enter", None), Kind::Primary, ready).clicked() {
-                        let code = self.code.trim().to_uppercase();
-                        let password = self.password.clone();
-                        self.enter(ctx, &code, &password, None, t);
-                    }
-                });
-            });
-        });
-        // the rooms he has a copy of: their copy opens the room again
-        let copies: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| m.online.as_ref().is_some_and(|o| o.copy)).take(4).cloned().collect();
-        // the width comes from the page's column, once: rows sized by what is left would grow
-        let row_width = ui.available_width() - 140.0;
-        for (path, meta) in copies {
-            let Some(o) = meta.online.clone() else { continue };
-            let club = if meta.club.is_empty() { t.text("online-no-club", None) } else { meta.club.clone() };
-            let detail = t.text("online-back-detail", Some(&args([("club", club), ("code", o.code.clone())])));
-            ui.horizontal(|ui| {
-                ui.allocate_ui(egui::vec2(row_width, 60.0), |ui| {
-                    ui.set_width(row_width);
-                    if menu::row(ui, menu::Glyph::Play, &t.text("online-back", Some(&args([("name", o.title.clone())]))), &detail, false, self.named()).clicked() {
-                        let career = Career::open(&path, files).ok().map(Box::new);
-                        let password = self.password.clone();
-                        self.enter(ctx, &o.code, &password, career, t);
-                    }
-                });
-                if controls::button(ui, &t.text("online-duplicate", None), Kind::Secondary, true).on_hover_text(t.text("online-duplicate-tip", None)).clicked() {
-                    match duplicate_as_solo(&path, files) {
-                        Ok(()) => {
-                            self.saves = own_saves();
-                            crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Info, crate::notices::Text::key("online-duplicated")));
-                        }
-                        Err(e) => self.error = Some(e),
-                    }
-                }
-            });
-        }
-    }
-
     fn enter(&mut self, ctx: &egui::Context, code: &str, password: &str, copy: Option<Box<Career>>, t: &Translator) {
         match Connection::open(ctx, code, &self.identity.key, &self.identity.name, password, false) {
             Ok(conn) => {
@@ -452,45 +783,120 @@ impl MultiplayerScreen {
             Err(e) => self.error = Some(t.text("online-error-relay", Some(&args([("reason", e)])))),
         }
     }
-
-    fn public(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context, _files: &GameFiles) {
-        menu::section(ui, &t.text("online-public", None));
-        let empty = self.rooms.is_none() && self.listings.is_empty();
-        ui.horizontal(|ui| {
-            if controls::compact_button(ui, &t.text("online-refresh", None), Kind::Secondary, self.rooms.is_none()).clicked() {
-                self.rooms = net::list_rooms(ctx);
-            }
-            if empty {
-                ui.label(RichText::new(t.text("online-public-empty", None)).font(theme::regular(12.0)).color(theme::MUTED));
-            }
-        });
-        ui.add_space(6.0);
-        if empty {
-            return;
-        }
-        let version = env!("CARGO_PKG_VERSION");
-        let mut chosen = None;
-        for room in &self.listings {
-            let detail = t.text(
-                "online-public-detail",
-                Some(&args([("host", room.host.clone()), ("players", room.players.to_string()), ("coaches", room.coaches.to_string()), ("max", brasfoot_online::protocol::MAX_COACHES.to_string())])),
-            );
-            let title = if room.password { t.text("online-public-locked", Some(&args([("name", room.title.clone())]))) } else { room.title.clone() };
-            let same = room.version == version;
-            let detail = if same { detail } else { t.text("online-public-other-version", Some(&args([("version", room.version.clone())]))) };
-            if menu::row(ui, menu::Glyph::Play, &title, &detail, false, same && self.named()).clicked() {
-                chosen = Some(room.code.clone());
-            }
-        }
-        if let Some(code) = chosen {
-            self.code = code.clone();
-            let password = self.password.clone();
-            self.enter(ctx, &code, &password, None, t);
-        }
-    }
 }
 
-/// "<club> de <coach>": the room's name the host starts with.
+fn card_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::CARD)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::symmetric(12, 10))
+}
+
+fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
+    egui::Frame::new()
+        .fill(color.gamma_multiply(0.16))
+        .corner_radius(5)
+        .inner_margin(egui::Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).font(theme::bold(11.0)).color(color));
+        });
+}
+
+fn icon_pill(ui: &mut egui::Ui, glyph: &str, text: &str, color: Color32) {
+    egui::Frame::new()
+        .fill(color.gamma_multiply(0.16))
+        .corner_radius(5)
+        .inner_margin(egui::Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                widgets::icon_glyph(ui, glyph, 11.0, color);
+                ui.label(RichText::new(text).font(theme::bold(11.0)).color(color));
+            });
+        });
+}
+
+/// Compact secondary button with a Phosphor glyph drawn in the icon font.
+fn icon_compact_button(ui: &mut egui::Ui, glyph: &str, text: &str, enabled: bool) -> egui::Response {
+    let color = if enabled { theme::TEXT } else { theme::MUTED };
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::bold(12.5), color);
+    let icon = 13.0;
+    let size = vec2(galley.size().x + icon + 6.0 + 20.0, 28.0);
+    let (rect, response) = ui.allocate_exact_size(size, if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let hovered = enabled && response.hovered();
+    let p = ui.painter();
+    p.rect_filled(rect, 7.0, if hovered { theme::CARD_HOVER } else { theme::CARD });
+    p.rect_stroke(rect, 7.0, Stroke::new(1.0, if hovered { theme::GRID } else { theme::BORDER }), egui::StrokeKind::Inside);
+    let icon_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + 10.0, rect.center().y - icon / 2.0), vec2(icon, icon));
+    widgets::paint_glyph(p, icon_rect, glyph, color);
+    p.galley(egui::pos2(icon_rect.right() + 6.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+/// A compact clickable row for a saved career inside the "Abrir uma sala" panel.
+fn save_row(ui: &mut egui::Ui, title: &str, detail: &str, badge: Option<&str>, action: &str, enabled: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let hovered = enabled && response.hovered();
+    let p = ui.painter();
+    let fill = if !enabled {
+        theme::PANEL
+    } else if hovered {
+        theme::CARD_HOVER
+    } else {
+        theme::CARD
+    };
+    let border = if hovered { theme::GRID } else { theme::BORDER };
+    p.rect_filled(rect, 8.0, fill);
+    p.rect_stroke(rect, 8.0, Stroke::new(1.0, border), egui::StrokeKind::Inside);
+
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.left() + 26.0, rect.center().y), vec2(30.0, 30.0));
+    let accent = if badge.is_some() { theme::ACCENT } else { theme::MUTED };
+    p.rect_filled(icon_rect, 7.0, accent.gamma_multiply(if enabled { 0.18 } else { 0.08 }));
+    let glyph = if badge.is_some() { glyphs::USERS } else { glyphs::SAVE };
+    widgets::paint_glyph(p, icon_rect.shrink(7.0), glyph, if enabled { accent } else { theme::MUTED });
+
+    let action_color = if !enabled {
+        theme::MUTED.gamma_multiply(0.5)
+    } else if hovered {
+        theme::ACCENT
+    } else {
+        theme::MUTED
+    };
+    let action_text = format!("{action} →");
+    let action_galley = p.layout_no_wrap(action_text, theme::bold(12.0), action_color);
+    let action_x = rect.right() - 14.0 - action_galley.size().x;
+    p.galley(egui::pos2(action_x, rect.center().y - action_galley.size().y / 2.0), action_galley, action_color);
+
+    let x = icon_rect.right() + 12.0;
+    let max_w = (action_x - 12.0 - x).max(0.0);
+    let ink = if enabled { theme::TEXT } else { theme::MUTED };
+
+    let mut title_job = egui::text::LayoutJob::simple_singleline(title.to_owned(), theme::bold(13.5), ink);
+    title_job.wrap = egui::text::TextWrapping::truncate_at_width(if badge.is_some() { (max_w - 64.0).max(0.0) } else { max_w });
+    let title_galley = p.layout_job(title_job);
+    let title_w = title_galley.size().x;
+    let title_y = rect.center().y - 9.0 - title_galley.size().y / 2.0;
+    p.galley(egui::pos2(x, title_y), title_galley, ink);
+
+    if let Some(badge) = badge {
+        let b_galley = p.layout_no_wrap(badge.to_owned(), theme::bold(10.0), theme::ACCENT);
+        let b_rect = egui::Rect::from_min_size(egui::pos2(x + title_w + 8.0, rect.center().y - 9.0 - (b_galley.size().y + 4.0) / 2.0), b_galley.size() + vec2(10.0, 4.0));
+        if b_rect.right() < action_x - 8.0 {
+            p.rect_filled(b_rect, 4.0, theme::ACCENT.gamma_multiply(0.18));
+            p.galley(b_rect.min + vec2(5.0, 2.0), b_galley, theme::ACCENT);
+        }
+    }
+
+    let mut detail_job = egui::text::LayoutJob::simple_singleline(detail.to_owned(), theme::regular(11.5), theme::MUTED);
+    detail_job.wrap = egui::text::TextWrapping::truncate_at_width(max_w);
+    let detail_galley = p.layout_job(detail_job);
+    p.galley(egui::pos2(x, rect.center().y + 10.0 - detail_galley.size().y / 2.0), detail_galley, theme::MUTED);
+
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+/// "<club> · <coach>": the room's name the host starts with.
 fn default_title(career: &Career) -> String {
     let club = career.human_club().map(|c| career.world.club(c).name.clone()).unwrap_or_default();
     let coach = career.my_coach().map(|c| career.world.coach(c).name.clone()).unwrap_or_default();

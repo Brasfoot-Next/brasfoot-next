@@ -829,7 +829,7 @@ fn icon_compact_button(ui: &mut egui::Ui, glyph: &str, text: &str, enabled: bool
     p.rect_filled(rect, 7.0, if hovered { theme::CARD_HOVER } else { theme::CARD });
     p.rect_stroke(rect, 7.0, Stroke::new(1.0, if hovered { theme::GRID } else { theme::BORDER }), egui::StrokeKind::Inside);
     let icon_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + 10.0, rect.center().y - icon / 2.0), vec2(icon, icon));
-    widgets::paint_glyph(p, icon_rect, glyph, color);
+    widgets::paint_icon(p, icon_rect, glyph, color);
     p.galley(egui::pos2(icon_rect.right() + 6.0, rect.center().y - galley.size().y / 2.0), galley, color);
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }

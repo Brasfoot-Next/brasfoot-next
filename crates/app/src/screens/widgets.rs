@@ -641,6 +641,7 @@ fn icon_picture(glyph: &str, color: egui::Color32) -> Option<menu::Picture> {
         glyphs::DATABASE => picture!("database"),
         glyphs::EXTERNAL => picture!("external"),
         glyphs::HEART => picture!("heart"),
+        glyphs::REFRESH => picture!("refresh"),
         glyphs::SOCCER_BALL => menu::picture(menu::Glyph::Ball),
         glyphs::DOWNLOAD => menu::picture(menu::Glyph::Import),
         _ => super::career::menu_picture(glyph),
@@ -651,6 +652,13 @@ fn icon_picture(glyph: &str, color: egui::Color32) -> Option<menu::Picture> {
 pub fn paint_check(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
     if !menu::modern_picture(ui.painter(), rect, picture!("checked"), true) {
         paint_jar_image(ui, files, "aicons/iconchecked.png", rect);
+    }
+}
+
+/// The golden ball of the year's best player, in the team of the year.
+pub fn paint_best_player(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
+    if !menu::modern_picture(ui.painter(), rect, picture!("best-player"), true) {
+        paint_jar_image(ui, files, "aicons/bolaouro_s2.png", rect);
     }
 }
 

@@ -799,7 +799,7 @@ pub(crate) fn paint_event_kind(p: &egui::Painter, rect: Rect, kind: i32) {
     }
 }
 
-/// The picture of an event in the modern layout (`assets/events`).
+/// The picture of an event in the modern layout (`assets/events`; a goal is the ball of the opening).
 pub(crate) fn event_picture(kind: i32) -> Option<menu::Picture> {
     macro_rules! picture {
         ($name:literal) => {
@@ -807,7 +807,7 @@ pub(crate) fn event_picture(kind: i32) -> Option<menu::Picture> {
         };
     }
     match kind {
-        event_kind::GOAL => picture!("goal"),
+        event_kind::GOAL => menu::picture(Glyph::Ball),
         event_kind::YELLOW => picture!("yellow"),
         event_kind::SECOND_YELLOW => picture!("second-yellow"),
         event_kind::RED => picture!("red"),

@@ -21,7 +21,7 @@ fn state_group(state: i32) -> i32 {
 }
 
 /// `ah.jX()`: the club's region for the Série D of 64.
-fn region(state: i32) -> i32 {
+pub(crate) fn region(state: i32) -> i32 {
     let regions: [&[i32]; 5] = [&[18, 25, 17, 22, 23], &[10], &[1, 4, 5, 9, 14, 15, 16, 19, 24], &[6, 7, 8, 11, 12, 26], &[0, 2, 3, 13, 20, 21]];
     regions.iter().position(|g| g.contains(&state)).map_or(-1, |i| i as i32)
 }
@@ -138,7 +138,8 @@ impl Sim<'_> {
             for (i, &c) in relegated.iter().enumerate() {
                 picked.insert(i.min(picked.len()), c);
             }
-        } else if teams == 64 {
+        } else if teams == 64 || teams == 96 {
+            // Not in the original: Brazil's 96-club Série D (2026+) also groups clubs by region.
             picked.sort_by_key(|&c| region(self.world.club(c).state));
         }
         picked
@@ -165,5 +166,205 @@ impl Sim<'_> {
             }
         }
         picked
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use brasfoot_engine::hooks::NoSystems;
+    use brasfoot_model::options::GameOptions;
+    use brasfoot_model::rng::RandomSource;
+    use brasfoot_model::runtime::Runtime;
+    use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, TeamTemplate};
+    use brasfoot_model::world::World;
+
+    use crate::new_game::NewGame;
+    use crate::Sim;
+
+    fn fake_bra_club(i: usize) -> TeamTemplate {
+        let mut players = Vec::with_capacity(20);
+        for p in 0..20 {
+            let position = match p {
+                0..=1 => 0,   // GK
+                2..=5 => 1,   // FB
+                6..=9 => 2,   // CB
+                10..=15 => 3, // MF
+                _ => 4,       // FW
+            };
+            players.push(PlayerTemplate {
+                name: format!("Player {i}_{p}"),
+                country: 29,
+                age: 24,
+                position,
+                status: i32::from(matches!(p, 0 | 2 | 3 | 6 | 7 | 10..=13 | 16 | 17)),
+                trait1: 0,
+                trait2: 2,
+                side: i32::from(p % 2 == 1),
+                hash: 5,
+                ..Default::default()
+            });
+        }
+        TeamTemplate {
+            file_ref: format!("bra/club-{i:03}"),
+            valid: true,
+            country: 29,
+            state: (i % 27) as i32,
+            level: if i < 20 { 16 } else if i < 40 { 12 } else if i < 64 { 9 } else { 6 },
+            name: format!("Clube {i:03}"),
+            stadium: format!("Estadio {i:03}"),
+            capacity: 15000,
+            coach: format!("Tecnico {i:03}"),
+            coach_country: 29,
+            players,
+            reputation: if i < 20 { 4 } else if i < 40 { 3 } else { 2 },
+            vid: 185,
+            color1: "#112233".to_owned(),
+            color2: "#ffffff".to_owned(),
+            ..Default::default()
+        }
+    }
+
+    fn bra_2027_configs() -> Vec<LeagueConfig> {
+        let base = |division, teams, two_rounds, relegated| LeagueConfig {
+            country: 29,
+            division,
+            teams,
+            two_rounds,
+            tiebreak: 1,
+            relegated,
+            relegated_directly: relegated,
+            valid: true,
+            file_version: 22,
+            two_legged_knockout: vec![false; 7],
+            two_legged_relegation_playoff: vec![false; 3],
+            two_legged_promotion_knockout: vec![false; 3],
+            ..Default::default()
+        };
+        let mut serie_d = base(4, 96, true, 0);
+        serie_d.groups = 16;
+        serie_d.games_within_group = true;
+        serie_d.knockout_teams = 4;
+        serie_d.two_legged_knockout = vec![true; 7];
+        serie_d.promotion_places = 2;
+        serie_d.two_legged_promotion_knockout = vec![true, false, false];
+        vec![base(1, 20, true, 4), base(2, 20, true, 4), base(3, 24, false, 6), serie_d]
+    }
+
+    #[test]
+    fn serie_d_96_clubs_runs_groups_knockout_promotion_playoff_and_promotes_six() {
+        let teams: Vec<TeamTemplate> = (0..160).map(fake_bra_club).collect();
+        let mut data = NewGame::new(teams, bra_2027_configs());
+        for l in &mut data.leagues {
+            l.selected = l.country == 29;
+        }
+        let options = GameOptions {
+            plays_state: false,
+            plays_regionals: false,
+            plays_international_clubs: false,
+            plays_all_national_teams: false,
+            ..Default::default()
+        };
+        let mut world = World::default();
+        let mut runtime = Runtime::new(RandomSource::deterministic(42));
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+        sim.start_new_world(&options);
+        sim.create_world(&data, &options, 2027);
+
+        let brazil = sim.world.game.countries.iter().copied().find(|&c| sim.world.country(c).country == 29).expect("Brazil");
+        assert_eq!(sim.world.country(brazil).divisions.len(), 4);
+        let serie_c = sim.world.country(brazil).divisions[2];
+        let serie_d = sim.world.country(brazil).divisions[3];
+        let d_stage = sim.world.competition(serie_d).league.expect("Série D league stage");
+        assert_eq!(sim.world.stage(d_stage).clubs.len(), 96);
+        assert_eq!(sim.world.stage(d_stage).groups.len(), 16);
+        assert!(sim.world.stage(d_stage).groups.iter().all(|g| g.clubs.len() == 6));
+
+        // Simulate the entire 2027 season until the end of the calendar
+        let total_days = sim.world.game.days.len();
+        for _ in 0..total_days {
+            sim.advance();
+            if sim.world.game.season_over {
+                break;
+            }
+        }
+        assert!(sim.world.game.season_over, "season must finish within the calendar");
+
+        let ko = sim.world.stage(d_stage).knockout.expect("64-team knockout was created");
+        assert_eq!(sim.world.stage(ko).rounds.len(), 6, "64 -> 32 -> 16 -> 8 -> 4 -> 2 -> 1");
+        assert_eq!(sim.world.stage(ko).rounds[0].first_leg.len(), 32);
+        assert_eq!(sim.world.stage(ko).rounds[3].first_leg.len(), 4, "quarter-finals");
+
+        // Verify promotion playoff between the 4 quarter-final losers
+        let promo_ko = sim.world.competition(serie_d).promotion_knockout.expect("quarter-final losers promotion playoff");
+        assert_eq!(sim.world.stage(promo_ko).rounds.len(), 1);
+        assert_eq!(sim.world.stage(promo_ko).rounds[0].first_leg.len(), 2);
+        assert!(sim.world.stage(promo_ko).rounds[0].two_legged);
+        let qf = &sim.world.stage(ko).rounds[3];
+        let semis = qf.winners.clone();
+        assert_eq!(semis.len(), 4);
+        let promo_winners = sim.world.stage(promo_ko).rounds[0].winners.clone();
+        assert_eq!(promo_winners.len(), 2);
+        for &w in &promo_winners {
+            assert!(!semis.contains(&w), "playoff winner must come from quarter-final losers");
+        }
+
+        // Verify promoted_from picks the exact 6 clubs (4 semifinalists + 2 playoff winners)
+        let promoted = sim.promoted_from(d_stage, 6, true);
+        assert_eq!(promoted.len(), 6);
+        for &c in semis.iter().chain(promo_winners.iter()) {
+            assert!(promoted.contains(&c), "expected {c:?} among the 6 promoted clubs");
+        }
+
+        // Roll over to season 2028 and verify all 6 promoted clubs are now in Série C
+        sim.advance();
+        let c_stage = sim.world.competition(serie_c).league.expect("Série C stage");
+        let c_clubs = &sim.world.stage(c_stage).clubs;
+        assert_eq!(c_clubs.len(), 24);
+        for &c in &promoted {
+            assert!(c_clubs.contains(&c), "promoted club {c:?} must be in Série C next season");
+        }
+        assert_eq!(sim.world.stage(d_stage).clubs.len(), 96);
+        assert_eq!(sim.world.stage(d_stage).groups.len(), 16);
+    }
+
+    #[test]
+    fn serie_d_96_clubs_works_with_state_leagues_enabled() {
+        let teams: Vec<TeamTemplate> = (0..160).map(fake_bra_club).collect();
+        let mut data = NewGame::new(teams, bra_2027_configs());
+        for l in &mut data.leagues {
+            l.selected = l.country == 29;
+        }
+        let options = GameOptions {
+            plays_state: true,
+            plays_regionals: false,
+            plays_international_clubs: false,
+            plays_all_national_teams: false,
+            ..Default::default()
+        };
+        let mut world = World::default();
+        let mut runtime = Runtime::new(RandomSource::deterministic(99));
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+        sim.start_new_world(&options);
+        sim.create_world(&data, &options, 2027);
+
+        assert!(sim.world.game.flag_bc, "Série D is built from state leagues");
+        let brazil = sim.world.game.countries.iter().copied().find(|&c| sim.world.country(c).country == 29).expect("Brazil");
+        let serie_d = sim.world.country(brazil).divisions[3];
+        let d_stage = sim.world.competition(serie_d).league.expect("Série D stage");
+
+        let total_days = sim.world.game.days.len();
+        for _ in 0..total_days {
+            sim.advance();
+            if sim.world.game.season_over {
+                break;
+            }
+        }
+        assert!(sim.world.game.season_over);
+        assert_eq!(sim.world.stage(d_stage).clubs.len(), 96);
+        assert_eq!(sim.world.stage(d_stage).groups.len(), 16);
+        assert!(sim.world.stage(d_stage).knockout.is_some());
+        assert!(sim.world.competition(serie_d).promotion_knockout.is_some());
     }
 }

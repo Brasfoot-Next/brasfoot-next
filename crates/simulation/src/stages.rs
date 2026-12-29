@@ -23,6 +23,13 @@ const ZW: [usize; 16] = [0, 3, 4, 7, 8, 11, 12, 15, 2, 1, 6, 5, 10, 9, 14, 13];
 const ZX: [usize; 16] = [3, 0, 7, 4, 11, 8, 15, 12, 1, 2, 5, 6, 9, 10, 13, 14];
 const ZZ: [usize; 32] = [31, 0, 25, 6, 24, 7, 27, 4, 23, 8, 22, 9, 29, 2, 21, 10, 26, 5, 20, 11, 19, 12, 28, 3, 18, 13, 17, 14, 16, 15, 30, 1];
 const ZY: [usize; 32] = [7, 0, 2, 5, 3, 4, 6, 1, 15, 8, 10, 13, 11, 12, 14, 9, 23, 16, 18, 21, 19, 20, 22, 17, 31, 24, 26, 29, 27, 28, 30, 25];
+// Not in the original: 64-club cross-group knockout bracket for Brazil's 96-club Série D (2026+,
+// 16 groups of 6, top 4 qualify). Repeats ZY's adjacent-group pairing (4th B vs 1st A, 3rd A vs
+// 2nd B, 4th A vs 1st B, 3rd B vs 2nd A) across all 8 pairs of neighboring regional groups.
+const Z64: [usize; 64] = [
+    7, 0, 2, 5, 3, 4, 6, 1, 15, 8, 10, 13, 11, 12, 14, 9, 23, 16, 18, 21, 19, 20, 22, 17, 31, 24, 26, 29, 27, 28, 30, 25,
+    39, 32, 34, 37, 35, 36, 38, 33, 47, 40, 42, 45, 43, 44, 46, 41, 55, 48, 50, 53, 51, 52, 54, 49, 63, 56, 58, 61, 59, 60, 62, 57,
+];
 
 /// `est.LoadLigaOptions`, with its initialisers.
 #[derive(Clone, Debug)]
@@ -298,6 +305,7 @@ impl Sim<'_> {
                 let qualified: Vec<ClubId> = s.groups.iter().flat_map(|g| g.clubs[..per].to_vec()).collect();
                 let order: Option<&[usize]> = if s.format_code != 7 && s.format_code != 10 {
                     match qualified.len() {
+                        64 => Some(&Z64),
                         32 => Some(&ZY),
                         16 => Some(if two_legged { &ZX[..] } else { &ZW[..] }),
                         8 => Some(if two_legged { &ZV[..] } else { &ZU[..] }),

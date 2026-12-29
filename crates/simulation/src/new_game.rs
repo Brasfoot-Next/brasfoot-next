@@ -530,12 +530,18 @@ impl Sim<'_> {
             }
             // With the state leagues, Brazil's fourth division is made from them every season
             // (a.m(), w.Q(int)): it starts with no club
-            let clubs: Vec<ClubId> = if division == 4 && id == 29 && self.world.game.plays_state {
+            let mut clubs: Vec<ClubId> = if division == 4 && id == 29 && self.world.game.plays_state {
                 self.world.game.flag_bc = true;
                 Vec::new()
             } else {
                 remaining[..options.teams].to_vec()
             };
+            // Not in the original: Brazil's 96-club Série D (2026+) is split into 16 regional
+            // groups of 6 even when state leagues are off.
+            let regional_96 = division == 4 && id == 29 && options.teams == 96 && options.groups == 16;
+            if regional_96 && !clubs.is_empty() {
+                clubs.sort_by_key(|&c| crate::state_leagues::region(self.world.club(c).state));
+            }
             // f.B(Z, int)
             let number = self.world.country(country).divisions.len() as i32 + 1;
             let competition = CompetitionId(self.world.competitions.len() as u32);
@@ -577,7 +583,7 @@ impl Sim<'_> {
                 round_count: options.round_count,
                 ..Default::default()
             };
-            let stage = self.new_league_stage(&stage_opts, &clubs, 0, 1, competition, false);
+            let stage = self.new_league_stage(&stage_opts, &clubs, 0, 1, competition, regional_96);
             {
                 let st = self.world.stage_mut(stage);
                 st.country_ref = Some(country);

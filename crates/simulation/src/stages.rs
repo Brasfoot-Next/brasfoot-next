@@ -23,6 +23,13 @@ const ZW: [usize; 16] = [0, 3, 4, 7, 8, 11, 12, 15, 2, 1, 6, 5, 10, 9, 14, 13];
 const ZX: [usize; 16] = [3, 0, 7, 4, 11, 8, 15, 12, 1, 2, 5, 6, 9, 10, 13, 14];
 const ZZ: [usize; 32] = [31, 0, 25, 6, 24, 7, 27, 4, 23, 8, 22, 9, 29, 2, 21, 10, 26, 5, 20, 11, 19, 12, 28, 3, 18, 13, 17, 14, 16, 15, 30, 1];
 const ZY: [usize; 32] = [7, 0, 2, 5, 3, 4, 6, 1, 15, 8, 10, 13, 11, 12, 14, 9, 23, 16, 18, 21, 19, 20, 22, 17, 31, 24, 26, 29, 27, 28, 30, 25];
+// Not in the original: 64-club cross-group knockout bracket for Brazil's 96-club Série D (2026+,
+// 16 groups of 6, top 4 qualify). Repeats ZY's adjacent-group pairing (4th B vs 1st A, 3rd A vs
+// 2nd B, 4th A vs 1st B, 3rd B vs 2nd A) across all 8 pairs of neighboring regional groups.
+const Z64: [usize; 64] = [
+    7, 0, 2, 5, 3, 4, 6, 1, 15, 8, 10, 13, 11, 12, 14, 9, 23, 16, 18, 21, 19, 20, 22, 17, 31, 24, 26, 29, 27, 28, 30, 25,
+    39, 32, 34, 37, 35, 36, 38, 33, 47, 40, 42, 45, 43, 44, 46, 41, 55, 48, 50, 53, 51, 52, 54, 49, 63, 56, 58, 61, 59, 60, 62, 57,
+];
 
 /// `est.LoadLigaOptions`, with its initialisers.
 #[derive(Clone, Debug)]
@@ -294,10 +301,24 @@ impl Sim<'_> {
                     drawn.push(firsts[FIRSTS[i]]);
                 }
             } else {
-                let per = s.knockout_teams as usize;
-                let qualified: Vec<ClubId> = s.groups.iter().flat_map(|g| g.clubs[..per].to_vec()).collect();
+                let per = s.knockout_teams.max(0) as usize;
+                let min_group = s.groups.iter().map(|g| g.clubs.len()).min().unwrap_or(0);
+                // Not in the original: custom patches may set `knockout_teams` to total qualifiers
+                // rather than per-group qualifiers (e.g. 16 with 12 groups of 2). Clamp safely so
+                // slicing never panics.
+                let qualified: Vec<ClubId> = if per <= min_group {
+                    s.groups.iter().flat_map(|g| g.clubs[..per].to_vec()).collect()
+                } else if !s.groups.is_empty() && per.is_multiple_of(s.groups.len()) && per / s.groups.len() <= min_group {
+                    let each = per / s.groups.len();
+                    s.groups.iter().flat_map(|g| g.clubs[..each].to_vec()).collect()
+                } else {
+                    let max_pow2 = |n: usize| if n < 2 { 0 } else { 1usize << (usize::BITS - 1 - n.leading_zeros()) };
+                    let take = max_pow2(per.min(s.clubs.len()));
+                    s.clubs[..take].to_vec()
+                };
                 let order: Option<&[usize]> = if s.format_code != 7 && s.format_code != 10 {
                     match qualified.len() {
+                        64 => Some(&Z64),
                         32 => Some(&ZY),
                         16 => Some(if two_legged { &ZX[..] } else { &ZW[..] }),
                         8 => Some(if two_legged { &ZV[..] } else { &ZU[..] }),
@@ -305,8 +326,10 @@ impl Sim<'_> {
                         2 => Some(if two_legged { &ZN[..] } else { &ZM[..] }),
                         _ => None,
                     }
-                } else {
+                } else if qualified.len() == 8 {
                     Some(if two_legged { &ZT[..] } else { &ZS[..] })
+                } else {
+                    None
                 };
                 drawn = match order {
                     Some(o) => (0..qualified.len()).map(|i| qualified[o[i]]).collect(),
@@ -314,7 +337,8 @@ impl Sim<'_> {
                 };
             }
         } else {
-            let qualified: Vec<ClubId> = s.clubs[..s.knockout_teams as usize].to_vec();
+            let take = (s.knockout_teams.max(0) as usize).min(s.clubs.len());
+            let qualified: Vec<ClubId> = s.clubs[..take].to_vec();
             let order: Option<&[usize]> = match qualified.len() {
                 16 => Some(&ZW),
                 8 => Some(if two_legged { &ZV[..] } else { &ZU[..] }),
@@ -326,6 +350,18 @@ impl Sim<'_> {
                 Some(o) => (0..qualified.len()).map(|i| qualified[o[i]]).collect(),
                 None => qualified,
             };
+        }
+        // Not in the original: if a malformed custom config yields fewer than 2 clubs (or a
+        // non-power-of-two total), trim to the largest power of two or settle the title directly.
+        if drawn.len() < 2 {
+            let s = self.world.stage(stage);
+            let (champion, runner_up) = (s.clubs.first().copied(), s.clubs.get(1).copied());
+            self.record_title(competition, Some(stage), champion, runner_up);
+            return;
+        }
+        if !drawn.len().is_power_of_two() {
+            let pow2 = 1usize << (usize::BITS - 1 - drawn.len().leading_zeros());
+            drawn.truncate(pow2);
         }
         let (legs, format) = (s.two_legged_rounds.clone(), s.format_code);
         if format == 1020 && drawn.len() == 8 {
@@ -355,9 +391,9 @@ impl Sim<'_> {
     pub(crate) fn knockout_with_best_thirds(&mut self, stage: StageId) {
         let s = self.world.stage(stage);
         let competition = s.competition.expect("a stage belongs to a competition");
-        let per = s.knockout_teams as usize;
+        let per = s.knockout_teams.max(0) as usize;
         let (groups, format, division) = (s.group_count, s.format_code, s.division);
-        let mut qualified: Vec<ClubId> = s.groups.iter().flat_map(|g| g.clubs[..per].to_vec()).collect();
+        let mut qualified: Vec<ClubId> = s.groups.iter().flat_map(|g| g.clubs[..per.min(g.clubs.len())].to_vec()).collect();
         let place = if groups == 10 && format == 1403 || groups == 17 { 1 } else { 2 };
         let need = if groups == 10 && format == 1403 { 2 } else { 3 };
         let mut others: Vec<ClubId> = s.groups.iter().filter(|g| g.clubs.len() >= need).map(|g| g.clubs[place]).collect();
@@ -390,5 +426,49 @@ impl Sim<'_> {
         let knockout = self.new_knockout_stage(competition, Some(stage), drawn.len() as i32, kind, 0, legs, -1);
         self.world.stage_mut(stage).knockout = Some(knockout);
         self.new_knockout_round(knockout, &drawn, 0, two_legged, 0, kind, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use brasfoot_engine::hooks::NoSystems;
+    use brasfoot_model::ids::{ClubId, CompetitionId};
+    use brasfoot_model::rng::RandomSource;
+    use brasfoot_model::runtime::Runtime;
+    use brasfoot_model::saved::{Club, Competition, Day};
+    use brasfoot_model::world::World;
+
+    use crate::Sim;
+    use crate::stages::StageOptions;
+
+    fn test_world(club_count: usize) -> (World, Runtime, Vec<ClubId>, CompetitionId) {
+        let mut world = World::default();
+        world.game.days = (0..365).map(|i| Day { kind: if i % 3 == 0 { 1 } else { 0 }, ..Default::default() }).collect();
+        let clubs: Vec<ClubId> = (0..club_count)
+            .map(|i| {
+                let id = ClubId(world.clubs.len() as u32);
+                world.clubs.push(Club { name: format!("Club {i}"), ..Default::default() });
+                id
+            })
+            .collect();
+        let comp = CompetitionId(world.competitions.len() as u32);
+        world.competitions.push(Competition { kind: 1, ..Default::default() });
+        (world, Runtime::new(RandomSource::deterministic(42)), clubs, comp)
+    }
+
+    #[test]
+    fn knockout_after_stage_handles_total_knockout_teams_larger_than_group_size() {
+        for (teams, groups, knockout_teams, expected) in [(28, 12, 16, 16), (48, 8, 32, 32), (20, 4, 2, 8)] {
+            let (mut world, mut runtime, clubs, comp) = test_world(teams);
+            let mut hooks = NoSystems::default();
+            let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+            let opts = StageOptions { teams, groups, knockout_teams, two_rounds: false, ..Default::default() };
+            let stage = sim.new_league_stage(&opts, &clubs, 0, 1, comp, false);
+            sim.knockout_after_stage(stage);
+            let ko = sim.world.stage(stage).knockout.expect("knockout stage created");
+            let r0 = &sim.world.stage(ko).rounds[0];
+            assert_eq!(r0.club_count, expected, "teams={teams} groups={groups} ko={knockout_teams}");
+            assert_eq!(r0.first_leg.len() * 2, expected as usize);
+        }
     }
 }

@@ -385,7 +385,7 @@ impl Sim<'_> {
         if kind == 1 || kind == 3 {
             self.coach_changes(kind);
         }
-        let next = self.find_next_day();
+        let mut next = self.find_next_day();
         if !self.world.game.loans.is_empty() {
             self.loans_coming_back();
         }
@@ -396,6 +396,11 @@ impl Sim<'_> {
             self.finish_stadium_works();
         }
         self.day_tasks(true);
+        // Not in the original: if a post-move day task scheduled matches on later days, keep the
+        // season open instead of ending it with matches still queued.
+        if next == 0 {
+            next = self.find_next_day();
+        }
         if next == 0 {
             self.world.game.season_over = true;
             self.end_season();
@@ -471,5 +476,73 @@ impl Sim<'_> {
                 let _ = self.runtime.rng.fresh_int(3) + 1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use brasfoot_engine::hooks::NoSystems;
+    use brasfoot_model::ids::{ClubId, CompetitionId};
+    use brasfoot_model::rng::RandomSource;
+    use brasfoot_model::runtime::Runtime;
+    use brasfoot_model::saved::{Club, Competition, CompetitionKind, Day, TitleRecord};
+    use brasfoot_model::world::World;
+
+    use crate::Sim;
+
+    #[test]
+    fn next_day_keeps_season_open_when_post_day_task_schedules_intercontinental_cup() {
+        let mut world = World::default();
+        world.game.plays_international_clubs = true;
+        world.game.season = 1;
+        // 10-day calendar: day 3 is today (already marked done, with post-move task "cw"); day 7 is a free cup date (kind 5).
+        world.game.days = (0..10)
+            .map(|i| Day {
+                kind: if i == 7 { 5 } else { 0 },
+                done: i <= 3,
+                tasks_after: if i == 3 { vec!["cw".to_owned()] } else { Vec::new() },
+                ..Default::default()
+            })
+            .collect();
+        world.game.day = 3;
+        let season = world.season();
+        let clubs: Vec<ClubId> = (0..6)
+            .map(|i| {
+                let id = ClubId(world.clubs.len() as u32);
+                world.clubs.push(Club { id: i as i32 + 1, name: format!("Champ {i}"), ..Default::default() });
+                world.game.clubs.push(id);
+                id
+            })
+            .collect();
+        let mut add_comp = |class: CompetitionKind, winner: ClubId| -> CompetitionId {
+            let id = CompetitionId(world.competitions.len() as u32);
+            let champion = world.club(winner).id;
+            world.competitions.push(Competition {
+                class,
+                titles: vec![TitleRecord { season, champion, ..Default::default() }],
+                ..Default::default()
+            });
+            id
+        };
+        let ucl = add_comp(CompetitionKind::ChampionsLeague, clubs[0]);
+        let lib = add_comp(CompetitionKind::Libertadores, clubs[1]);
+        let caf = add_comp(CompetitionKind::CafChampionsLeague, clubs[2]);
+        let afc = add_comp(CompetitionKind::AfcChampionsLeague, clubs[3]);
+        let ofc = add_comp(CompetitionKind::OfcChampionsLeague, clubs[4]);
+        let concacaf = add_comp(CompetitionKind::ConcacafChampionsCup, clubs[5]);
+        world.game.champions_league = Some(ucl);
+        world.game.libertadores = Some(lib);
+        world.game.caf_champions_league = Some(caf);
+        world.game.afc_champions_league = Some(afc);
+        world.game.ofc_champions_league = Some(ofc);
+        world.game.concacaf_champions_cup = Some(concacaf);
+
+        let mut runtime = Runtime::new(RandomSource::deterministic(11));
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+        sim.next_day();
+        assert!(!sim.world.game.season_over, "season must stay open when post-move task schedules matches");
+        assert_eq!(sim.world.game.day, 7);
+        assert!(!sim.world.game.days[7].matches.is_empty());
     }
 }

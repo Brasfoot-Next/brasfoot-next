@@ -6,22 +6,46 @@ opening-multiplayer-detail = Jogue a mesma carreira com amigos, cada um no seu c
 online-title = Multijogador
 online-subtitle = Uma carreira, vários técnicos. O jogo de quem abre a sala é o que vale; os outros acompanham.
 online-your-name = Seu nome na sala
+online-your-name-hint = Digite seu apelido
 online-your-name-detail = É assim que os outros te veem. Seu computador guarda uma chave que devolve o seu clube quando você voltar.
+online-your-name-required = Preencha seu nome para abrir ou entrar numa sala.
+online-your-name-saved = Chave salva neste dispositivo
+online-tab-join = Entrar numa sala
+online-tab-host = Abrir uma sala
 online-create = Abrir uma sala
 online-new-game = Novo jogo online
 online-new-game-detail = Cria uma carreira nova e abre a sala para os amigos entrarem
+online-host-saved = Abrir uma carreira salva
+online-host-saved-count = { $count ->
+    [one] 1 carreira
+   *[other] { $count } carreiras
+}
+online-host-saved-empty = Suas carreiras salvas aparecerão aqui.
+online-host-career-detail = { $coach } · temporada { $season } · { $date }
+online-host-online-badge = Online
+online-host-open-action = Abrir
 online-open-career = Abrir "{ $name }" como sala
 online-open-career-detail = { $club }, temporada { $season }
-online-room-settings = Sala
+online-room-settings = Configurar sala
+online-settings-career = { $club } · { $coach } · temporada { $season }
 online-room-name = Nome da sala
+online-room-name-hint = Ex: Liga dos Amigos
 online-room-listed = Mostrar na lista pública de salas
 online-room-password = Senha (opcional)
+online-room-password-hint = Deixe vazio para sala aberta
 online-room-password-detail = Com senha, só entra quem souber. Quem já está na sala volta sem ela.
 online-open-room = Abrir sala
 online-join = Entrar numa sala
+online-join-code = Entrar por código
+online-code-length = Código de 6 letras
 online-code = Código
+online-code-hint = ABC123
 online-password = Senha
+online-password-hint = Senha (se tiver)
+online-password-prompt = Digite a senha da sala { $code } e clique em Entrar.
 online-enter = Entrar
+online-your-rooms = Suas salas
+online-rejoin = Voltar
 online-back = Voltar para "{ $name }"
 online-back-detail = { $club }, sala { $code }
 online-duplicate = Jogar sozinho
@@ -30,6 +54,18 @@ online-duplicated = Cópia criada em Jogo salvo
 online-public = Salas públicas
 online-refresh = Atualizar
 online-public-empty = Clique em Atualizar para ver as salas abertas.
+online-public-loading = Buscando salas abertas...
+online-public-none = Nenhuma sala pública aberta no momento.
+online-public-count = { $count ->
+    [one] 1 aberta
+   *[other] { $count } abertas
+}
+online-public-password-badge = Com senha
+online-public-coaches = { $coaches }/{ $max } técnicos
+online-public-players = { $players ->
+    [one] 1 na sala
+   *[other] { $players } na sala
+}
 online-public-detail = { $host }, { $players } na sala, { $coaches } de { $max } técnicos
 online-public-locked = { $name } (com senha)
 online-public-other-version = Outra versão do jogo ({ $version })

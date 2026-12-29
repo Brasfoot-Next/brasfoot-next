@@ -188,6 +188,20 @@ pub fn knockout_rounds(world: &World, stage: StageId) -> Vec<Vec<(MatchId, Optio
         .collect()
 }
 
+/// The first leg of a tie's second leg, once played.
+pub fn first_leg(world: &World, m: MatchId) -> Option<MatchId> {
+    let rounds = &world.stage(world.game_match(m).stage?).rounds;
+    let first = rounds.iter().find_map(|r| r.second_leg.iter().position(|&s| s == m).and_then(|i| r.first_leg.get(i).copied()))?;
+    world.game_match(first).played.then_some(first)
+}
+
+/// The goals of the first leg in the order of the clubs of its second leg.
+pub fn first_leg_goals(world: &World, m: MatchId) -> Option<[i32; 2]> {
+    let first = world.game_match(first_leg(world, m)?);
+    let goals = [first.home_goals, first.away_goals];
+    Some(if first.home == world.game_match(m).home { goals } else { [goals[1], goals[0]] })
+}
+
 /// The league stage's matches by round, from the calendar.
 pub fn league_rounds(world: &World, stage: StageId) -> Vec<Vec<MatchId>> {
     let s = world.stage(stage);
@@ -310,4 +324,33 @@ pub fn my_coach(world: &World) -> Option<brasfoot_model::ids::CoachId> {
 /// The club of [`my_coach`].
 pub fn my_club(world: &World) -> Option<ClubId> {
     my_coach(world).and_then(|c| world.coach(c).club_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brasfoot_model::saved::{KnockoutRound, Match, Stage};
+
+    #[test]
+    fn the_first_leg_is_of_the_same_tie_in_the_order_of_the_second() {
+        let game = |home: u32, away: u32, goals: [i32; 2], played: bool| Match {
+            stage: Some(StageId(0)),
+            home: Some(ClubId(home)),
+            away: Some(ClubId(away)),
+            home_goals: goals[0],
+            away_goals: goals[1],
+            played,
+            ..Default::default()
+        };
+        let mut world = World::default();
+        world.matches = vec![game(1, 2, [0, 0], true), game(3, 4, [2, 1], true), game(2, 1, [0, 0], false), game(4, 3, [0, 0], false)];
+        let round = KnockoutRound { first_leg: vec![MatchId(0), MatchId(1)], second_leg: vec![MatchId(2), MatchId(3)], two_legged: true, ..Default::default() };
+        world.stages = vec![Stage { rounds: vec![round], ..Default::default() }];
+
+        assert_eq!(first_leg(&world, MatchId(3)), Some(MatchId(1)));
+        assert_eq!(first_leg_goals(&world, MatchId(3)), Some([1, 2]));
+        assert_eq!(first_leg(&world, MatchId(1)), None, "a first leg has none before it");
+        world.matches[1].played = false;
+        assert_eq!(first_leg_goals(&world, MatchId(3)), None);
+    }
 }

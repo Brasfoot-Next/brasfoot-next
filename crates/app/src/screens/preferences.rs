@@ -117,6 +117,8 @@ fn game_options(ui: &mut egui::Ui, t: &Translator, world: &mut World) {
     let g = &mut world.game;
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
+        // both panels end where the dialog does
+        ui.set_min_height(ui.available_height());
         menu::panel_title(ui, &t.text("preferences-section-game", None), |_| {});
         // side by side: the window has no height to spare
         ui.horizontal_top(|ui| {
@@ -191,7 +193,7 @@ fn shown_options(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &m
             g.show_international.resize(COMPETITIONS.len(), true);
         }
         let choices = [t.text("preferences-label-watch-matches", None), t.text("preferences-label-results-only", None)];
-        egui::ScrollArea::vertical().id_salt("pref-competitions").max_height(230.0).auto_shrink([false, true]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("pref-competitions").auto_shrink([false, false]).show(ui, |ui| {
             for (i, key) in COMPETITIONS.iter().enumerate() {
                 ui.horizontal(|ui| {
                     // the name in a fixed column, so the switches line up

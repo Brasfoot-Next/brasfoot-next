@@ -6,6 +6,7 @@ use brasfoot_model::world::World;
 use eframe::egui;
 
 use crate::game_files::GameFiles;
+use crate::layout::{self, Layout};
 use crate::screens::menu;
 use crate::{glyphs, theme};
 
@@ -235,9 +236,13 @@ pub fn trait_short(t: &Translator, id: i32) -> String {
     t.text(&format!("trait-short-{id}"), None)
 }
 
-/// A value from 0 to 100 as a bar with the number on it.
-pub fn bar(ui: &mut egui::Ui, value: i32, width: f32) {
-    ui.add(egui::ProgressBar::new(value.clamp(0, 100) as f32 / 100.0).desired_width(width).fill(theme::ACCENT).text(value.to_string()));
+/// A value from 0 to 100 as a bar over `rect` with `text` on it.
+pub fn bar_at(ui: &mut egui::Ui, rect: egui::Rect, value: i32, text: &str, color: egui::Color32) {
+    if modern_bars() {
+        paint_inset_bar(ui.painter(), rect, value, text, color);
+        return;
+    }
+    ui.put(rect, egui::ProgressBar::new(value.clamp(0, 100) as f32 / 100.0).desired_width(rect.width()).fill(color).text(text));
 }
 
 /// "2 x 1", or "x" when not played (`I.t(false)`).
@@ -302,9 +307,74 @@ pub fn jar_button(ui: &mut egui::Ui, files: &GameFiles, path: &str, size: f32) -
     response
 }
 
+/// Whether the bars of a value are drawn as [`paint_inset_bar`].
+pub fn modern_bars() -> bool {
+    layout::current() == Layout::Modern
+}
+
+/// The height of [`paint_inset_bar`], and the dark edge the same all around its blue part.
+const INSET_BAR: f32 = 16.0;
+const INSET_EDGE: f32 = 2.0;
+
+/// How long the blue part of an inset bar is: at least what its number takes, `text` wide.
+fn inset_length(bar: f32, height: f32, value: i32, text: f32) -> f32 {
+    let room = bar - 2.0 * INSET_EDGE;
+    (room * value.clamp(0, 100) as f32 / 100.0).max(text + 12.0).max(height - 2.0 * INSET_EDGE).min(room)
+}
+
+/// The bars of the modern layout, for a value from 0 to 100: a blue part in relief set into a
+/// dark groove, with the number at its end. Another `color` than the accent takes its place.
+pub fn paint_inset_bar(painter: &egui::Painter, cell: egui::Rect, value: i32, text: &str, color: egui::Color32) {
+    let bar = egui::Rect::from_center_size(cell.center(), egui::vec2(cell.width(), cell.height().min(INSET_BAR)));
+    let text = painter.layout_no_wrap(text.to_owned(), theme::bold(if bar.height() < INSET_BAR { 10.0 } else { 11.0 }), egui::Color32::WHITE);
+    paint_pill(painter, bar, egui::Color32::from_rgb(0x05, 0x08, 0x10), egui::Color32::from_rgb(0x11, 0x19, 0x2b));
+    let mut fill = bar.shrink(INSET_EDGE);
+    fill.set_width(inset_length(bar.width(), bar.height(), value, text.size().x));
+    let (top, bottom) = if color == theme::ACCENT {
+        (egui::Color32::from_rgb(0x5b, 0x9b, 0xff), egui::Color32::from_rgb(0x25, 0x63, 0xd8))
+    } else {
+        (color.lerp_to_gamma(egui::Color32::WHITE, 0.12), color.lerp_to_gamma(egui::Color32::BLACK, 0.35))
+    };
+    paint_pill(painter, fill, top, bottom);
+    painter.galley(egui::pos2(fill.right() - 6.0 - text.size().x, fill.center().y - text.size().y / 2.0), text, egui::Color32::WHITE);
+}
+
+/// A rect with round ends, from one color at the top to another at the bottom.
+fn paint_pill(painter: &egui::Painter, rect: egui::Rect, top: egui::Color32, bottom: egui::Color32) {
+    const STEPS: u32 = 12;
+    let radius = rect.height() / 2.0;
+    let half_pixel = 0.5 / painter.pixels_per_point();
+    let mut mesh = egui::Mesh::default();
+    for (center, start) in [(rect.right() - radius, -0.25), (rect.left() + radius, 0.25)] {
+        for i in 0..=STEPS {
+            let out = egui::Vec2::angled((start + 0.5 * i as f32 / STEPS as f32) * std::f32::consts::TAU);
+            let edge = egui::pos2(center, rect.center().y) + out * radius;
+            // the edge fades within a pixel, as egui's own shapes
+            let inside = edge - out * half_pixel;
+            mesh.colored_vertex(inside, top.lerp_to_gamma(bottom, ((inside.y - rect.top()) / rect.height()).clamp(0.0, 1.0)));
+            mesh.colored_vertex(edge + out * half_pixel, egui::Color32::TRANSPARENT);
+        }
+    }
+    let points = 2 * (STEPS + 1);
+    for i in 0..points {
+        let next = (i + 1) % points;
+        if i > 0 && next > 0 {
+            mesh.add_triangle(0, 2 * i, 2 * next);
+        }
+        mesh.add_triangle(2 * i, 2 * i + 1, 2 * next + 1);
+        mesh.add_triangle(2 * i, 2 * next + 1, 2 * next);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 /// The confidence bars of the club panel: a dark track filled with the club's text color and
 /// the percentage on it (`Visual.barra`).
 pub fn club_bar(ui: &mut egui::Ui, value: i32, color: egui::Color32) -> egui::Response {
+    if modern_bars() {
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(122.0), 15.0), egui::Sense::hover());
+        paint_inset_bar(ui.painter(), rect, value, &format!("{value}%"), theme::ACCENT);
+        return response;
+    }
     let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(122.0), 14.0), egui::Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme::HEADER);
     let fill = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * value.clamp(0, 100) as f32 / 100.0, rect.height()));
@@ -747,5 +817,13 @@ mod tests {
         world.competitions.push(Competition { class: CompetitionKind::SuperCupD, ..Default::default() });
         assert_eq!(competition_name(&t, &world, recopa), "Recopa Sul-Americana");
         assert_eq!(competition_name(&t, &world, uefa), "Supercopa da Europa");
+    }
+
+    #[test]
+    fn the_blue_part_of_a_bar_holds_its_number_and_leaves_the_same_edge_when_full() {
+        assert_eq!(inset_length(120.0, 16.0, 50, 14.0), 58.0);
+        assert_eq!(inset_length(120.0, 16.0, 4, 7.0), 19.0);
+        assert_eq!(inset_length(120.0, 16.0, 0, 7.0), 19.0);
+        assert_eq!(inset_length(120.0, 16.0, 100, 28.0), 116.0);
     }
 }

@@ -3,18 +3,13 @@
 
 use brasfoot_model::ids::PlayerId;
 use brasfoot_model::player::{Role, attribute};
-use brasfoot_model::saved::Player;
 use brasfoot_model::world::World;
-
-/// `af.mR`: the seven value bands of the "Valor" combo, inclusive. The last starts at 10 000 000,
-/// which the band before already holds; kept as the original has it.
-pub const VALUE_BANDS: [(i32, i32); 7] =
-    [(1, 100_999), (101_000, 500_999), (501_000, 1_000_000), (1_000_001, 3_000_000), (3_000_001, 5_000_000), (5_000_001, 10_000_000), (10_000_000, 1_000_000_000)];
 
 /// The filter. Every `None` is the original's `-1` (any).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerFilter {
-    /// `nome`: a prefix of the name, without accents (`setNome` folds it with `D.f`).
+    /// `nome`: a part of the name, without accents (`setNome` folds it with `D.f`). The original
+    /// takes only its beginning.
     pub name: String,
     /// `md`: position 0..4.
     pub position: Option<i32>,
@@ -26,8 +21,8 @@ pub struct PlayerFilter {
     pub age: Option<(i32, i32)>,
     /// `af.b(name, min, max)`: ranges by `attribute::*` index (individual skills mode).
     pub attributes: [Option<(i32, i32)>; attribute::COUNT],
-    /// `mh`: an index of [`VALUE_BANDS`].
-    pub value_band: Option<usize>,
+    /// The range of the market value. The original has seven bands to pick from (`mh`, `af.mR`).
+    pub value: Option<(i32, i32)>,
     /// `mi`, `mj`
     pub trait1: Option<i32>,
     pub trait2: Option<i32>,
@@ -45,6 +40,8 @@ pub struct PlayerFilter {
     /// Not in the original: a trait the player has in either of his two places (`mi` and `mj`
     /// look at one place each).
     pub any_trait: Option<i32>,
+    /// Not in the original: the range of the Overall, his value in his best place.
+    pub overall: Option<(i32, i32)>,
 }
 
 /// `D.f(String)`: Latin-1 and Latin Extended-A letters to their base letter, per UTF-16 unit.
@@ -65,9 +62,15 @@ fn equals_ignore_case(a: &[u16], b: &[u16]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| x == y || fold(x).0 == fold(y).0 || fold(x).1 == fold(y).1)
 }
 
+/// The name has `wanted`, already without accents, in it.
+fn name_has(name: &str, wanted: &[u16]) -> bool {
+    wanted.is_empty() || fold_accents(name).windows(wanted.len()).any(|part| equals_ignore_case(wanted, part))
+}
+
 impl PlayerFilter {
     /// `af.i(F)`
-    pub fn matches(&self, world: &World, p: &Player) -> bool {
+    pub fn matches(&self, world: &World, id: PlayerId) -> bool {
+        let p = world.player(id);
         let within = |range: Option<(i32, i32)>, v: i32| range.is_none_or(|(lo, hi)| v >= lo && v <= hi);
         if self.position.is_some_and(|x| p.position != x) || self.side.is_some_and(|x| p.side != x) {
             return false;
@@ -80,7 +83,7 @@ impl PlayerFilter {
                 return false;
             }
         }
-        if !within(self.value_band.map(|b| VALUE_BANDS[b]), p.market_value) {
+        if !within(self.value, p.market_value) {
             return false;
         }
         if self.trait1.is_some_and(|x| p.trait1 != x) || self.trait2.is_some_and(|x| p.trait2 != x) {
@@ -102,18 +105,16 @@ impl PlayerFilter {
         if (self.star && !p.star) || (self.world_class && !p.world_class) || (self.for_loan && !p.listed_for_loan) || (self.for_sale && !p.listed_for_sale) {
             return false;
         }
-        let wanted = fold_accents(&self.name);
-        if wanted.is_empty() {
-            return true;
+        if self.overall.is_some() && !within(self.overall, brasfoot_engine::tactics::best_value(world, id)) {
+            return false;
         }
-        let name = fold_accents(&p.name);
-        wanted.len() <= name.len() && equals_ignore_case(&wanted, &name[..wanted.len()])
+        name_has(&p.name, &fold_accents(self.name.trim()))
     }
 
     /// `af.D(false)`: the game's players (`SR.O()`) that pass, sorted as `b.D` shows them first
     /// (`b.E`: position up, strength down; a stable sort keeps the rest in list order).
     pub fn search(&self, world: &World) -> Vec<PlayerId> {
-        let mut found: Vec<PlayerId> = world.game.players.iter().copied().filter(|&id| self.matches(world, world.player(id))).collect();
+        let mut found: Vec<PlayerId> = world.game.players.iter().copied().filter(|&id| self.matches(world, id)).collect();
         found.sort_by(|&a, &b| {
             let (x, y) = (world.player(a), world.player(b));
             x.position.cmp(&y.position).then(y.strength.cmp(&x.strength))
@@ -129,6 +130,15 @@ mod tests {
     #[test]
     fn folds_accents_like_the_game() {
         assert_eq!(String::from_utf16_lossy(&fold_accents("João Ñúñez Çağrı")), "Joao Nunez Cagri");
+    }
+
+    #[test]
+    fn a_name_is_found_by_any_part_of_it() {
+        let wanted = |text: &str| fold_accents(text);
+        assert!(name_has("Zé Exemplo da Silva", &wanted("silva")));
+        assert!(name_has("Zé Exemplo da Silva", &wanted("ze ex")));
+        assert!(name_has("Zé", &wanted("")));
+        assert!(!name_has("Zé", &wanted("zezinho")));
     }
 
     #[test]

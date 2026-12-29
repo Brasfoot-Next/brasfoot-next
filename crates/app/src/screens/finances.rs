@@ -851,6 +851,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
             career.world.mods.sponsor_slots.auto = on;
             if on {
                 career.systems.with(&mut career.world, &mut career.runtime, |m| m.auto_sponsors());
+                career.deliver_sponsor_news();
             }
         }
         Some(SponsorAction::SearchAll) => {

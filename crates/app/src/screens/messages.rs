@@ -42,7 +42,10 @@ fn subject(t: &Translator, world: &World, m: &Message) -> String {
 /// competition of a prize).
 fn text1(t: &Translator, world: &World, m: &Message) -> String {
     if let Some(news) = &m.sponsor {
-        labels::sponsor_slot(t, news.slot(), true)
+        match news.slot() {
+            Some(slot) => labels::sponsor_slot(t, slot, true),
+            None => t.text("message-sponsor-master", None),
+        }
     } else if let Some(stage) = m.stage {
         widgets::stage_name(t, world, stage)
     } else if let Some(c) = m.competition {
@@ -64,8 +67,9 @@ fn text2(t: &Translator, m: &Message) -> String {
 
 /// Not in the original: what the commercial department tells about a sponsorship slot.
 fn sponsor_body(t: &Translator, news: &SponsorNews) -> String {
-    let slot = labels::sponsor_slot(t, news.slot(), false);
+    let slot = news.slot().map(|slot| labels::sponsor_slot(t, slot, false)).unwrap_or_default();
     let brand = brasfoot_model::brands::slot_brand;
+    let master = |b: u16| brasfoot_model::brands::MASTER_BRANDS[b as usize].to_owned();
     match news {
         SponsorNews::Offers { count, .. } => {
             let mut values = args([("count", *count)]);
@@ -79,6 +83,11 @@ fn sponsor_body(t: &Translator, news: &SponsorNews) -> String {
             let deal = labels::slot_description(t, contract, &|v| format::money_short(t, v));
             t.text("message-sponsor-signed", Some(&args([("slot", slot), ("brand", brand(contract.brand)), ("deal", deal)])))
         }
+        SponsorNews::MasterSigned { contract } => {
+            let deal = labels::master_description(t, contract, &|v| format::money_short(t, v));
+            t.text("message-sponsor-master-signed", Some(&args([("brand", master(contract.brand)), ("deal", deal)])))
+        }
+        SponsorNews::MasterEnded { brand } => t.text("message-sponsor-master-ended", Some(&args([("brand", master(*brand))]))),
     }
 }
 
@@ -240,7 +249,7 @@ fn shown(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::mods::{SlotContract, SlotKind, SponsorSlot};
+    use brasfoot_model::mods::{MasterContract, MasterKind, SlotContract, SlotKind, SponsorSlot};
 
     #[test]
     fn the_commercial_department_tells_each_news() {
@@ -258,6 +267,12 @@ mod tests {
         ] {
             let text = sponsor_body(&t, &news).replace(['\u{2068}', '\u{2069}'], "");
             assert!(text.contains(says) && text.contains("Manga"), "{text}");
+        }
+        let master = brasfoot_model::brands::MASTER_BRANDS[0];
+        let contract = MasterContract { brand: 0, kind: MasterKind::Fixed, yearly: 2_000_000, bonus_top4: 0, bonus_league: 0, bonus_continental: 0, years: 3 };
+        for (news, says) in [(SponsorNews::MasterSigned { contract }, "3 temporadas"), (SponsorNews::MasterEnded { brand: 0 }, "terminou")] {
+            let text = sponsor_body(&t, &news).replace(['\u{2068}', '\u{2069}'], "");
+            assert!(text.contains(says) && text.contains(master), "{text}");
         }
     }
 }

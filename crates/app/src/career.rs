@@ -558,6 +558,7 @@ impl Career {
         let mut screen = ScreenDecisions::unattended();
         let result = catch_unwind(AssertUnwindSafe(|| brasfoot_simulation::advance_with(&mut self.world, &mut self.runtime, &mut self.systems, &mut screen)));
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         result.map_err(|panic| {
             let what = panic
                 .downcast_ref::<String>()
@@ -573,17 +574,19 @@ impl Career {
     /// the purchases depend on, is still brought up to date.
     pub fn mod_tick(&mut self) -> Result<(), CareerError> {
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
-        // not in the game: the commercial department writes to the coach
-        let news = std::mem::take(&mut self.systems.sponsor_news);
-        if let Some(coach) = brasfoot_systems::staff::my_club(&self.world).and_then(|c| self.world.club(c).coach) {
-            for n in news {
-                brasfoot_engine::messages::send_sponsor(&mut self.world, coach, n);
-            }
-        }
+        self.deliver_sponsor_news();
         result.map_err(|panic| {
             brasfoot_systems::windows::calendar_tick(&mut self.world, &self.runtime.clock);
             CareerError::NotPortedYet(panic_text(panic))
         })
+    }
+
+    /// Not in the game: the commercial department writes to the coach. Called after everything
+    /// that can end or sign a deal, so that a save or a new club never loses a message.
+    pub fn deliver_sponsor_news(&mut self) {
+        for (coach, news) in std::mem::take(&mut self.systems.sponsor_news) {
+            brasfoot_engine::messages::send_sponsor(&mut self.world, coach, news);
+        }
     }
 
     /// `eg.qr()` when the main screen opens on the human's club: the automatic renewal and the
@@ -620,6 +623,7 @@ impl Career {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         screen.substitutions
     }
 
@@ -628,6 +632,7 @@ impl Career {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_penalty_taker(round, taker);
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         screen.substitutions
     }
 
@@ -636,6 +641,7 @@ impl Career {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_shootout_order(round, order);
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         screen.substitutions
     }
 
@@ -713,6 +719,7 @@ impl Career {
             Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         }
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
     }
 
     /// `a.gO.rT()`: the coach takes one of the clubs that asked for him, and the main screen

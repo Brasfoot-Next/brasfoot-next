@@ -934,13 +934,19 @@ pub enum SponsorNews {
     Ended { slot: SponsorSlot, brand: (u16, u16) },
     /// The automatic sponsors signed an offer.
     Signed { contract: SlotContract },
+    /// The automatic sponsors signed a master deal.
+    MasterSigned { contract: MasterContract },
+    /// The master deal ran its seasons.
+    MasterEnded { brand: u16 },
 }
 
 impl SponsorNews {
-    pub fn slot(&self) -> SponsorSlot {
+    /// `None` for the master sponsor.
+    pub fn slot(&self) -> Option<SponsorSlot> {
         match self {
-            SponsorNews::Offers { slot, .. } | SponsorNews::Nobody { slot } | SponsorNews::Expired { slot } | SponsorNews::Ended { slot, .. } => *slot,
-            SponsorNews::Signed { contract } => contract.slot,
+            SponsorNews::Offers { slot, .. } | SponsorNews::Nobody { slot } | SponsorNews::Expired { slot } | SponsorNews::Ended { slot, .. } => Some(*slot),
+            SponsorNews::Signed { contract } => Some(contract.slot),
+            SponsorNews::MasterSigned { .. } | SponsorNews::MasterEnded { .. } => None,
         }
     }
 }

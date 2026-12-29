@@ -433,8 +433,8 @@ impl PitchPlay {
     }
 
     /// The kick an event tells: the ball is in 0.35 after the shot starts, and the score waits for it.
-    #[allow(clippy::too_many_arguments)]
-    fn kick(&mut self, t: &Translator, world: &World, sides: &Sides, (i, e): (usize, &MatchEvent), side: usize, outcome: Outcome, dice: &mut Dice) {
+    fn kick(&mut self, t: &Translator, world: &World, sides: &Sides, (i, e): (usize, &MatchEvent), side: usize, dice: &mut Dice) {
+        let outcome = outcome_of(e);
         let shot_at = self.end().0.max(self.clock);
         let goal = matches!(outcome, Outcome::Goal);
         self.shot(sides, side, outcome, dice);
@@ -468,7 +468,7 @@ impl PitchPlay {
             self.cut();
             let taker = e.player.filter(|&p| sides.slot(side, p).is_some()).map(|p| (side, p));
             self.place(pos2(along(side, 0.885), 0.5), taker, side);
-            self.kick(t, world, sides, (i, e), side, outcome_of(e), &mut dice);
+            self.kick(t, world, sides, (i, e), side, &mut dice);
             // counted here: the next minute has no shot of it left to show
             for (now, before) in [(&g.shots, &mut self.shots), (&g.shots_on_target, &mut self.on_target)] {
                 *before = [now.first().copied().unwrap_or(0), now.get(1).copied().unwrap_or(0)];
@@ -520,7 +520,6 @@ impl PitchPlay {
                         missed[side] += 1;
                     }
                     let shooter = e.player.filter(|_| !(scored && e.detail == OWN_GOAL));
-                    let outcome = outcome_of(e);
                     if e.detail == PENALTY || !scored {
                         self.run_to_spot(t, sides, side, shooter);
                         self.hold(0.9);
@@ -534,7 +533,7 @@ impl PitchPlay {
                     } else {
                         self.build_up(sides, side, shooter, assist(e), &mut dice);
                     }
-                    self.kick(t, world, sides, (i, e), side, outcome, &mut dice);
+                    self.kick(t, world, sides, (i, e), side, &mut dice);
                 }
                 event_kind::ASSIST => {}
                 _ => self.caption(event_text(t, world, e), 2.0, false),

@@ -109,7 +109,7 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui:
     // the dialog shrinks to the window (motion::dialog); everything inside follows its height
     // the content's size: the frame's margin and border go around it, inside the window
     let screen = ctx.content_rect().size();
-    let size = vec2(1180.0, 720.0).min(screen - vec2(64.0, 64.0));
+    let size = vec2(1260.0, 810.0).min(screen - vec2(64.0, 64.0));
     motion::dialog(ctx, "lineup", open, size, frame, |ui, open| {
         body(s, state, ui, t, files, open);
     });
@@ -164,7 +164,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
     let height = (ui.available_height() - FOOTER - TACTICS - 2.0 * GAP).max(200.0);
     let all = ui.available_width();
     // the pitch, the bench and the players left out
-    let pitch_size = vec2((all * 0.43).round(), height - LEGEND);
+    let pitch_size = vec2((all * 0.46).round(), height - LEGEND);
     let list = (all - pitch_size.x - 2.0 * GAP) / 2.0;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
@@ -360,7 +360,7 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
     let mut set = None;
     for slot in 1..=25 {
         let center = kit_center(rect, slot);
-        let area = Rect::from_center_size(center + vec2(0.0, 6.0), vec2(72.0, 64.0));
+        let area = Rect::from_center_size(center + vec2(0.0, 8.0), vec2(72.0, side + 18.0));
         targets.push((slot, area));
         let response = ui.interact(area, ui.make_persistent_id(("lineup-place", slot)), egui::Sense::click_and_drag());
         state.handle(slot, &response);

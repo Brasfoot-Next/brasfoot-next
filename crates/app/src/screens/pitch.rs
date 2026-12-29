@@ -140,43 +140,48 @@ pub fn worn(kits: &Kits, chosen: i32) -> (Option<usize>, Option<usize>) {
     (team, keeper)
 }
 
-/// The side of a kit on the line-up's pitch: smaller on a low one, where the lines are close.
+/// The side of a kit on the line-up's pitch: as large as its seven lines leave, with the name and
+/// the energy under it.
 pub fn kit_side(pitch: Rect) -> f32 {
-    (pitch.height() * 0.107).round().clamp(40.0, 54.0)
+    ((pitch.height() - 163.0) / 7.0).round().clamp(32.0, 54.0)
 }
 
 const UV: Rect = Rect { min: pos2(0.0, 0.0), max: pos2(1.0, 1.0) };
 
-/// The center of a place (1 to 25) on the line-up's pitch, wider and lower than the original's:
-/// the lines keep apart so that a kit, its name and the energy under it do not cover the next.
+/// The center of a place (1 to 25) on the line-up's pitch. Not the original's places, which are
+/// close to each other: seven lines in the middle, the sides a little under them and the wings
+/// between two lines, so that a kit, its name and the energy under it do not cover another.
 pub fn kit_center(rect: Rect, slot: usize) -> Pos2 {
-    let (x, _) = PITCH_SLOTS[slot];
-    let x = match x as i32 {
-        35 => 0.125,
-        // three forwards or midfielders side by side need more room for their names
-        100 if slot >= 19 => 0.21,
-        285 if slot >= 19 => 0.79,
-        100 if slot >= 11 => 0.25,
-        285 if slot >= 11 => 0.75,
-        100 => 0.29,
-        285 => 0.71,
-        345 => 0.875,
-        _ => 0.5,
+    let side = kit_side(rect);
+    let step = (rect.height() - side - 28.0) / 6.0;
+    // at least a name's height under the middle, so that long names do not meet
+    let lower = (22.5 / step).max(0.32);
+    let (x, line) = match slot {
+        1 => (0.5, 6.0),
+        2 => (0.105, 4.86),
+        9 => (0.895, 4.86),
+        10 => (0.105, 2.78),
+        17 => (0.895, 2.78),
+        18 => (0.105, 0.78),
+        25 => (0.895, 0.78),
+        // from the back: two lines of defenders, two of midfielders and two of forwards
+        _ => {
+            let (first, line) = match slot {
+                3..=5 => (3, 5.0),
+                6..=8 => (6, 4.0),
+                11..=13 => (11, 3.0),
+                14..=16 => (14, 2.0),
+                19..=21 => (19, 1.0),
+                _ => (22, 0.0),
+            };
+            match slot - first {
+                0 => (0.302, line + lower),
+                1 => (0.5, line),
+                _ => (0.698, line + lower),
+            }
+        }
     };
-    let y = match slot {
-        1 => 0.89,
-        3..=5 => 0.74,
-        2 | 9 => 0.605,
-        6..=8 => 0.67,
-        10 | 17 => 0.42,
-        11..=13 => 0.525,
-        14..=16 => 0.35,
-        18 | 25 => 0.135,
-        19..=21 => 0.215,
-        23 => 0.075,
-        _ => 0.095,
-    };
-    rect.min + vec2(x * rect.width(), y * rect.height())
+    rect.min + vec2(x * rect.width(), side / 2.0 + 4.0 + line * step)
 }
 
 /// The value of a player in a place of the pitch, his own best outside it.
@@ -342,5 +347,26 @@ mod tests {
         assert_eq!(worn(&[id(0), id(1), None], 2), (Some(0), Some(1)));
         assert_eq!(worn(&[id(0), None, None], 0), (Some(0), Some(0)));
         assert_eq!(worn(&[None; 3], 0), (None, None));
+    }
+
+    #[test]
+    fn no_place_of_the_line_up_covers_another() {
+        for size in [vec2(580.0, 562.0), vec2(560.0, 400.0)] {
+            let pitch = Rect::from_min_size(Pos2::ZERO, size);
+            let side = kit_side(pitch);
+            // the kit without its clear edge, and the name with the energy under it
+            let boxes = |slot| {
+                let c = kit_center(pitch, slot);
+                let name = Rect::from_center_size(c + vec2(0.0, side / 2.0 + 11.5), vec2(124.0, 22.0));
+                [Rect::from_center_size(c, vec2(side * 0.72, side * 0.9)), name]
+            };
+            for a in 1..=25 {
+                assert!(boxes(a).iter().all(|r| r.top() >= 0.0 && r.bottom() <= size.y), "{a} leaves the pitch");
+                for b in a + 1..=25 {
+                    let covers = boxes(a).iter().any(|p| boxes(b).iter().any(|q| p.shrink(0.5).intersects(q.shrink(0.5))));
+                    assert!(!covers, "{a} and {b} at {size:?}");
+                }
+            }
+        }
     }
 }

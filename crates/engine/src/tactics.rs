@@ -376,9 +376,9 @@ pub fn kickoff(world: &mut World, runtime: &mut Runtime, hooks: &mut dyn MatchHo
         }
     }
     for side in 0..2 {
-        if is_human(world, p.clubs[side]) && !is_human(world, p.clubs[1 - side]) && hooks.auto_tactics(world) {
+        let Some(club) = p.clubs[side].filter(|&c| world.club(c).human) else { continue };
+        if !is_human(world, p.clubs[1 - side]) && hooks.auto_tactics(world, club) {
             let rival = p.clubs[1 - side];
-            let club = p.clubs[side].unwrap();
             let current = [club_style(world, Some(club)), club_marking(world, Some(club)), club_wings(world, Some(club))];
             match hooks.prepared_tactic(world, rival.unwrap()) {
                 Some((applied, predicted)) => {

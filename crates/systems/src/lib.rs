@@ -194,8 +194,9 @@ impl MatchHooks for ModSystems {
         self.config.on(Switch::Tactics)
     }
 
-    fn auto_tactics(&self, world: &World) -> bool {
-        tactics::automatic(world, &self.config)
+    fn auto_tactics(&self, world: &World, club: ClubId) -> bool {
+        // the assistant works for the career's first coach only, as on the line-up screen
+        staff::my_club(world) == Some(club) && tactics::automatic(world, &self.config)
     }
 
     fn analyst_level(&self, world: &World) -> i32 {

@@ -193,6 +193,11 @@ pub fn kit_center(rect: Rect, slot: usize) -> Pos2 {
     rect.min + vec2(x * rect.width(), side / 2.0 + 4.0 + line * step)
 }
 
+/// Where a place of the line-up's pitch answers to the pointer: the kit and the name under it.
+pub fn kit_area(center: Pos2, side: f32) -> Rect {
+    Rect::from_center_size(center + vec2(0.0, 8.0), vec2(72.0, side + 18.0))
+}
+
 /// The value of a player in a place of the pitch, his own best outside it.
 pub fn value_at(world: &World, p: PlayerId, slot: Option<usize>) -> i32 {
     match slot {
@@ -374,6 +379,9 @@ mod tests {
                 for b in a + 1..=25 {
                     let covers = boxes(a).iter().any(|p| boxes(b).iter().any(|q| p.shrink(0.5).intersects(q.shrink(0.5))));
                     assert!(!covers, "{a} and {b} at {size:?}");
+                    // nor takes its clicks and drops
+                    let area = |slot| kit_area(kit_center(pitch, slot), side);
+                    assert!(!area(a).shrink(0.5).intersects(area(b).shrink(0.5)), "the areas of {a} and {b} at {size:?}");
                 }
             }
         }

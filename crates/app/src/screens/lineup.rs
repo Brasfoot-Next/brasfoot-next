@@ -17,7 +17,7 @@ use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
-use crate::screens::pitch::{Kits, TOKEN, Worn, kit_center, kit_side, paint_pitch};
+use crate::screens::pitch::{Kits, TOKEN, Worn, kit_area, kit_center, kit_side, paint_pitch};
 use crate::screens::player_status::{self, StatusMark};
 use crate::screens::widgets::{self, crest};
 use crate::{motion, theme, view};
@@ -161,6 +161,8 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
     let mut targets: Targets = Vec::new();
     let mut play = false;
     let kits = super::pitch::kits(ui.ctx(), files, &s.career.world, human_club);
+    // the clubs of the original's files have no kits
+    let has_kits = kits.iter().any(Option::is_some);
     let height = (ui.available_height() - FOOTER - TACTICS - 2.0 * GAP).max(200.0);
     let all = ui.available_width();
     // the pitch, the bench and the players left out
@@ -180,13 +182,15 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
                     _ => club.corner_taker = Some(p),
                 }
             }
-            super::pitch::kit_legend(ui, t);
+            if has_kits {
+                super::pitch::kit_legend(ui, t);
+            } else {
+                super::pitch::legend(ui, t, true);
+            }
         });
         ui.vertical(|ui| {
             ui.set_width(list);
             ui.spacing_mut().item_spacing.y = GAP;
-            // the clubs of the original's files have no kits
-            let has_kits = kits.iter().any(Option::is_some);
             bench(state, ui, t, &s.career.world, &mut targets, height - if has_kits { KITS_PANEL + GAP } else { 0.0 });
             if has_kits {
                 kit_choice(ui, t, &kits, &mut s.career.world.club_mut(human_club).kit);
@@ -360,15 +364,19 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
     let mut set = None;
     for slot in 1..=25 {
         let center = kit_center(rect, slot);
-        let area = Rect::from_center_size(center + vec2(0.0, 8.0), vec2(72.0, side + 18.0));
+        let area = kit_area(center, side);
         targets.push((slot, area));
-        let response = ui.interact(area, ui.make_persistent_id(("lineup-place", slot)), egui::Sense::click_and_drag());
-        state.handle(slot, &response);
+        // an empty place answers only to a player picked before, so that the average's tooltip shows
+        let answers = state.lineup.grid[slot].player.is_some() || state.selected_slot.is_some();
+        let response = answers.then(|| ui.interact(area, ui.make_persistent_id(("lineup-place", slot)), egui::Sense::click_and_drag()));
+        if let Some(response) = &response {
+            state.handle(slot, response);
+        }
         let place = state.lineup.grid[slot];
         let hovered_target = state.dragging.is_some() && pointer.is_some_and(|p| area.contains(p));
         let painter = ui.painter();
-        match place.player {
-            Some(p) if state.dragging != Some(slot) => {
+        match (place.player, response) {
+            (Some(p), Some(response)) if state.dragging != Some(slot) => {
                 let selected = state.selected_slot == Some(slot) || hovered_target;
                 player(painter, t, world, state, kits, p, center, rect.shrink(3.0), Look { side, slot: Some(slot), selected, captain: captain == Some(p) });
                 if response.hovered() && state.dragging.is_none() {
@@ -414,8 +422,8 @@ fn pitch(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wor
                     }
                 });
             }
-            Some(_) => {}
-            None => {
+            (Some(_), _) => {}
+            (None, _) => {
                 if place.shirt && let Some(kit) = empty {
                     super::pitch::empty_kit(painter, kit, side, center, hovered_target);
                 } else if place.shirt {

@@ -112,4 +112,19 @@ mod tests {
         assert!(!automatic(&world, &config));
         assert!(assistant_ready(&world, &config));
     }
+
+    #[test]
+    fn the_assistant_works_for_the_first_coach_only() {
+        use brasfoot_engine::hooks::MatchHooks;
+        use brasfoot_model::ids::CoachId;
+        let mut world = World::default();
+        for i in 0..2 {
+            world.coaches.push(brasfoot_model::saved::Coach { club_id: Some(ClubId(i)), ..Default::default() });
+            world.game.human_coaches.push(CoachId(i));
+        }
+        let mut systems = crate::ModSystems::default();
+        systems.config.set(Switch::Staff, false);
+        assert!(systems.auto_tactics(&world, ClubId(0)));
+        assert!(!systems.auto_tactics(&world, ClubId(1)));
+    }
 }

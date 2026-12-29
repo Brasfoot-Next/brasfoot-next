@@ -743,6 +743,21 @@ mod tests {
     use brasfoot_model::saved::{Competition, CompetitionKind};
 
     #[test]
+    fn a_stage_without_a_name_takes_its_competitions() {
+        use brasfoot_model::ids::StageId;
+        use brasfoot_model::saved::Stage;
+        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let mut world = World::default();
+        world.competitions.push(Competition { class: CompetitionKind::SuperCupE, ..Default::default() });
+        world.stages.push(Stage { competition: Some(CompetitionId(0)), ..Default::default() });
+        world.stages.push(Stage { name: "Copa Exemplo".into(), competition: Some(CompetitionId(0)), ..Default::default() });
+        world.stages.push(Stage::default());
+        assert_eq!(stage_name(&t, &world, StageId(0)), "Recopa Sul-Americana");
+        assert_eq!(stage_name(&t, &world, StageId(1)), "Copa Exemplo");
+        assert_eq!(stage_name(&t, &world, StageId(2)), "");
+    }
+
+    #[test]
     fn continental_super_cups_match_their_real_names() {
         let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
         let mut world = World::default();

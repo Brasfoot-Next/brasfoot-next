@@ -540,8 +540,14 @@ fn run_pending(s: &mut CareerScreen, state: &mut YouthState, t: &Translator, pen
     state.xi_stale = true;
 }
 
-/// Tab 1: the youth league (`BaseDialog.abaCampeonato`): the standings and the leaders on the
-/// left, the rounds, their matches and the selected match's report on the right.
+/// The leaders shown in each of the three lists, and the lists' height.
+const LEADERS: usize = 5;
+const LEADERS_HEIGHT: f32 = 28.0 + 24.0 * LEADERS as f32;
+
+/// Tab 1: the youth league (`BaseDialog.abaCampeonato`): the standings on the left, the rounds,
+/// their matches, the selected match's report and the leaders on the right. Not in the mod: the
+/// clubs' crests in place of the flags and the leaders under the report, which leaves the
+/// standings the whole height.
 fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
     let world = &s.career.world;
     let league = &world.mods.youth_league;
@@ -554,9 +560,12 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
         return;
     }
     let mine = s.career.human_club().map(|c| world.club(c).id);
-    let height = ui.available_height() - 30.0;
+    // the clubs of the league by the id the youth league keeps
+    let clubs: std::collections::HashMap<i32, ClubId> = world.game.clubs.iter().map(|&c| (world.club(c).id, c)).collect();
+    // the room the dialog keeps under every tab
+    let height = ui.available_height() - 12.0;
     ui.horizontal_top(|ui| {
-        // the standings and the leaders
+        // the standings
         ui.vertical(|ui| {
             ui.set_width(600.0);
             ui.set_height(height);
@@ -570,43 +579,13 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                 .enumerate()
                 .map(|(i, r)| {
                     let own = mine == Some(r.club);
-                    let mut name = modkit::Cell::flagged(if own { t.text("youth-league-own-club", Some(&args([("name", r.name.clone())]))) } else { r.name.clone() }, r.country);
-                    name.bold = own;
+                    let name = modkit::Cell { bold: own, crest: clubs.get(&r.club).copied(), ..modkit::Cell::flagged(r.name.clone(), r.country) };
                     let percent = if r.games > 0 { r.points * 100 / (r.games * 3) } else { 0 };
                     vec![(i + 1).into(), name, r.points.into(), r.games.into(), r.wins.into(), r.draws.into(), r.losses.into(), r.goals_for.into(), r.goals_against.into(), r.goal_difference().into(), format!("{percent}%").into()]
                 })
                 .collect();
-            ui.allocate_ui_with_layout(vec2(600.0, 300.0), egui::Layout::top_down(egui::Align::Min), |ui| modkit::table(ui, files, "youth-standings", &columns, &cells, true));
-            ui.add_space(10.0);
-            section_title(ui, &t.text("youth-league-leaders", None));
-            ui.horizontal_top(|ui| {
-                let stats = &league.stats;
-                let mut by = |title: &str, value: &dyn Fn(&brasfoot_model::mods::YouthLeagueStats) -> Option<(f64, String)>| {
-                    let mut list: Vec<(f64, &brasfoot_model::mods::YouthLeagueStats, String)> = stats.iter().filter_map(|e| value(e).map(|(v, text)| (v, e, text))).collect();
-                    list.sort_by(|a, b| b.0.total_cmp(&a.0));
-                    let columns = vec![(title.to_owned(), 150.0), (String::new(), 46.0)];
-                    let cells: Vec<Vec<modkit::Cell>> = list
-                        .iter()
-                        .take(6)
-                        .map(|(_, e, text)| {
-                            let own = mine == Some(e.club);
-                            let mut name = modkit::Cell::flagged(format!("{} ({})", e.name, e.club_name), e.country);
-                            name.bold = own;
-                            if own {
-                                name.color = Some(GOLD);
-                            }
-                            vec![name, text.clone().into()]
-                        })
-                        .collect();
-                    ui.allocate_ui_with_layout(vec2(196.0, 190.0), egui::Layout::top_down(egui::Align::Min), |ui| modkit::table(ui, files, title, &columns, &cells, false));
-                    ui.add_space(6.0);
-                };
-                by(&t.text("youth-league-leaders-goals", None), &|e| (e.goals > 0).then(|| (e.goals as f64 + e.average() / 100.0, e.goals.to_string())));
-                by(&t.text("youth-league-leaders-assists", None), &|e| (e.assists > 0).then(|| (e.assists as f64 + e.average() / 100.0, e.assists.to_string())));
-                // CampeonatoBase's best player needs a third of the rounds played
-                let min_games = (youth_league::rounds_played(league) / 3).max(1);
-                by(&t.text("youth-league-leaders-ratings", None), &|e| (e.games >= min_games).then(|| (e.average(), format::rating_two(t, e.average()))));
-            });
+            let own = rows.iter().position(|r| mine == Some(r.club));
+            modkit::table_of_clubs(ui, files, world, "youth-standings", &columns, &cells, true, own);
         });
         ui.add_space(14.0);
         // the rounds
@@ -652,14 +631,16 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                     vec![modkit::Cell { text: m.home_name.clone(), bold, ..Default::default() }, modkit::Cell::strong(score), modkit::Cell { text: m.away_name.clone(), bold, ..Default::default() }, format!("{d:02}/{mo:02}/{y}").into()]
                 })
                 .collect();
-            modkit::select_table(ui, files, "youth-round-matches", &columns, &cells, &mut picked, 250.0);
+            modkit::select_table(ui, files, "youth-round-matches", &columns, &cells, &mut picked, 246.0);
             state.match_index = picked;
-            ui.add_space(8.0);
+            ui.add_space(4.0);
             section_title(ui, &t.text("youth-league-report", None));
+            // what the leaders and the margins leave
+            let report = (ui.available_height() - LEADERS_HEIGHT - 30.0).max(48.0);
             egui::Frame::new().fill(theme::CARD).corner_radius(6).inner_margin(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.set_min_height(160.0);
-                egui::ScrollArea::vertical().id_salt("youth-report").max_height(200.0).show(ui, |ui| match picked.and_then(|i| matches.get(i)) {
+                ui.set_min_height(report);
+                egui::ScrollArea::vertical().id_salt("youth-report").max_height(report).show(ui, |ui| match picked.and_then(|i| matches.get(i)) {
                     None => {
                         ui.label(egui::RichText::new(t.text("youth-league-report-pick", None)).color(theme::MUTED));
                     }
@@ -686,6 +667,35 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                         }
                     }
                 });
+            });
+            ui.add_space(6.0);
+            ui.horizontal_top(|ui| {
+                let stats = &league.stats;
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let width = (ui.available_width() - 16.0) / 3.0;
+                let mut by = |title: &str, value: &dyn Fn(&brasfoot_model::mods::YouthLeagueStats) -> Option<(f64, String)>| {
+                    let mut list: Vec<(f64, &brasfoot_model::mods::YouthLeagueStats, String)> = stats.iter().filter_map(|e| value(e).map(|(v, text)| (v, e, text))).collect();
+                    list.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    let columns = vec![(title.to_owned(), 150.0), (String::new(), 46.0)];
+                    let cells: Vec<Vec<modkit::Cell>> = list
+                        .iter()
+                        .take(LEADERS)
+                        .map(|(_, e, text)| {
+                            let own = mine == Some(e.club);
+                            let mut name = modkit::Cell { bold: own, crest: clubs.get(&e.club).copied(), ..modkit::Cell::flagged(e.name.clone(), e.country) };
+                            if own {
+                                name.color = Some(GOLD);
+                            }
+                            vec![name, text.clone().into()]
+                        })
+                        .collect();
+                    ui.allocate_ui_with_layout(vec2(width, LEADERS_HEIGHT), egui::Layout::top_down(egui::Align::Min), |ui| modkit::table_of_clubs(ui, files, world, title, &columns, &cells, false, None));
+                };
+                by(&t.text("youth-league-leaders-goals", None), &|e| (e.goals > 0).then(|| (e.goals as f64 + e.average() / 100.0, e.goals.to_string())));
+                by(&t.text("youth-league-leaders-assists", None), &|e| (e.assists > 0).then(|| (e.assists as f64 + e.average() / 100.0, e.assists.to_string())));
+                // CampeonatoBase's best player needs a third of the rounds played
+                let min_games = (youth_league::rounds_played(league) / 3).max(1);
+                by(&t.text("youth-league-leaders-ratings", None), &|e| (e.games >= min_games).then(|| (e.average(), format::rating_two(t, e.average()))));
             });
         });
     });

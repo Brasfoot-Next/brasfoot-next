@@ -2,6 +2,8 @@
 //! tabs, cards, buttons and the messages of their `JOptionPane`s, drawn inside the app.
 
 use brasfoot_i18n::Translator;
+use brasfoot_model::ids::ClubId;
+use brasfoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -24,6 +26,8 @@ pub const SOFT: Color32 = Color32::from_rgb(0xb8, 0xc0, 0xcc);
 pub struct Cell {
     pub text: String,
     pub flag: Option<i32>,
+    /// Not in the mod: the club's crest in the flag's place (only `table_of_clubs` paints it).
+    pub crest: Option<ClubId>,
     /// A color of its own (the mod's green and red numbers).
     pub color: Option<Color32>,
     pub bold: bool,
@@ -63,6 +67,17 @@ pub fn is_number(text: &str) -> bool {
 /// `tabela(model, destacarPrimeiro, larguras...)`: the original's widths spread over the space,
 /// rows of 24 in alternating shades, the first row in gold when it is the winner.
 pub fn table(ui: &mut egui::Ui, files: &GameFiles, id: &str, columns: &[(String, f32)], rows: &[Vec<Cell>], highlight_first: bool) {
+    paint_table(ui, files, None, id, columns, rows, highlight_first, None);
+}
+
+/// Not in the mod: `table` with the clubs' crests, the row `lit` in the selection's color.
+#[allow(clippy::too_many_arguments)]
+pub fn table_of_clubs(ui: &mut egui::Ui, files: &GameFiles, world: &World, id: &str, columns: &[(String, f32)], rows: &[Vec<Cell>], highlight_first: bool, lit: Option<usize>) {
+    paint_table(ui, files, Some(world), id, columns, rows, highlight_first, lit);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_table(ui: &mut egui::Ui, files: &GameFiles, world: Option<&World>, id: &str, columns: &[(String, f32)], rows: &[Vec<Cell>], highlight_first: bool, lit: Option<usize>) {
     let width = ui.available_width();
     let total: f32 = columns.iter().map(|c| c.1).sum();
     let widths: Vec<f32> = columns.iter().map(|c| c.1 * width / total).collect();
@@ -88,6 +103,7 @@ pub fn table(ui: &mut egui::Ui, files: &GameFiles, id: &str, columns: &[(String,
             let row = &rows[i];
             let (rect, response) = ui.allocate_exact_size(vec2(width, 24.0), egui::Sense::hover());
             let base = if i % 2 == 1 { theme::ROW_ALT } else { theme::PANEL };
+            let base = if lit == Some(i) { theme::SELECTION } else { base };
             ui.painter().rect_filled(rect, 4.0, if response.hovered() { theme::HOVER } else { base });
             let winner = highlight_first && i == 0;
             let mut x = rect.left();
@@ -97,7 +113,10 @@ pub fn table(ui: &mut egui::Ui, files: &GameFiles, id: &str, columns: &[(String,
                 let mut left = area.left() + 6.0;
                 if let Some(country) = cell.flag {
                     let r = egui::Rect::from_center_size(pos2(left + 9.0, area.center().y), vec2(18.0, 18.0));
-                    widgets::paint_jar_image(ui, files, &format!("aflags/{country}.png"), r);
+                    let crest = world.zip(cell.crest).is_some_and(|(world, club)| widgets::paint_club_badge(ui, files, world, club, r));
+                    if !crest {
+                        widgets::paint_jar_image(ui, files, &format!("aflags/{country}.png"), r);
+                    }
                     left += 24.0;
                 }
                 let font = if winner || cell.bold { theme::bold(13.0) } else { theme::regular(13.0) };

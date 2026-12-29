@@ -102,6 +102,21 @@ pub struct ModState {
     /// the AI clubs' youth profiles.
     #[serde(default)]
     pub youth_plan: YouthPlanState,
+    /// Not in the original, which keeps one manual price per sector for every match: the prices
+    /// of a club's ground in a competition.
+    #[serde(default)]
+    pub ticket_prices: Vec<TicketPrices>,
+}
+
+/// What a club charges at home in the competitions of a kind.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TicketPrices {
+    /// The club's game id.
+    pub club: i32,
+    /// `Competition::kind`
+    pub kind: i32,
+    /// The price of each sector; None for the suggested ones.
+    pub prices: Option<[i32; 4]>,
 }
 
 /// An article in `bfmod.Jornal` ("Gazeta do Brasfoot").

@@ -62,7 +62,7 @@ fn split(rect: Rect, i: usize, n: usize) -> Rect {
 }
 
 /// A line of text at a point, cut with an ellipsis at `width`; the width it took.
-fn line(ui: &egui::Ui, at: egui::Pos2, anchor: Align2, width: f32, text: &str, font: FontId, color: Color32) -> f32 {
+pub(super) fn line(ui: &egui::Ui, at: egui::Pos2, anchor: Align2, width: f32, text: &str, font: FontId, color: Color32) -> f32 {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
     let galley = ui.painter().layout_job(job);
@@ -100,13 +100,13 @@ fn steps(ui: &egui::Ui, rect: Rect, level: i32, n: i32) {
 }
 
 /// Widgets placed in a rect of the card, from the right or from the left.
-fn place<R>(ui: &mut egui::Ui, rect: Rect, from_right: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(super) fn place<R>(ui: &mut egui::Ui, rect: Rect, from_right: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let layout = if from_right { egui::Layout::right_to_left(egui::Align::Center) } else { egui::Layout::left_to_right(egui::Align::Center) };
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), add).inner
 }
 
 /// A number with − and + at the ends of `rect`. True when changed.
-fn number(ui: &mut egui::Ui, rect: Rect, value: &mut i64, range: std::ops::RangeInclusive<i64>, step: i64, prefix: &str, enabled: bool) -> bool {
+pub(super) fn number(ui: &mut egui::Ui, rect: Rect, value: &mut i64, range: std::ops::RangeInclusive<i64>, step: i64, prefix: &str, enabled: bool) -> bool {
     let (min, max) = (*range.start(), *range.end());
     let before = *value;
     let side = rect.height();
@@ -297,11 +297,11 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
     if changed && state.auto {
         state.prices = brasfoot_engine::stadium::default_prices(&s.career.world, 1, club).map(i64::from);
     }
-    let row = Rect::from_min_max(inner.min + vec2(0.0, 34.0), inner.max);
+    let row = Rect::from_min_max(inner.min + vec2(0.0, 32.0), inner.max - vec2(0.0, 42.0));
     for (i, key) in SECTORS.iter().enumerate() {
         let cell = tile(ui, split(row, i, 4), false);
-        line(ui, cell.center_top() + vec2(0.0, 12.0), Align2::CENTER_CENTER, cell.width(), &t.text(key, None), theme::regular(12.0), theme::MUTED);
-        let middle = cell.center() + vec2(0.0, 14.0);
+        line(ui, cell.center_top() + vec2(0.0, 7.0), Align2::CENTER_CENTER, cell.width(), &t.text(key, None), theme::regular(12.0), theme::MUTED);
+        let middle = cell.center() + vec2(0.0, 11.0);
         if state.auto {
             line(ui, middle, Align2::CENTER_CENTER, cell.width(), &t.text("assets-price", Some(&args([("price", state.prices[i].to_string())]))), theme::bold(19.0), theme::TEXT);
         } else {
@@ -314,7 +314,14 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         st.automatic_prices = state.auto;
         if !state.auto {
             st.ticket_prices = state.prices.iter().map(|&p| p as i32).collect();
+        } else {
+            // the suggested prices everywhere
+            super::prices::clear(&mut s.career.world, club);
         }
+    }
+    let row = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 32.0), inner.max);
+    if place(ui, row, false, |ui| controls::wide_button(ui, &t.text("assets-prices-by-competition", None), controls::Kind::Secondary, true).clicked()) {
+        state.competition_prices = Some(super::prices::rows(&s.career.world, club, t));
     }
 }
 

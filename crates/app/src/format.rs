@@ -106,6 +106,12 @@ pub fn iso_date_medium(t: &Translator, iso: &str) -> String {
     }
 }
 
+/// Not in the game: a share won as a percentage, "+4%", with a decimal only when there is one.
+pub fn percent(t: &Translator, share: f64) -> String {
+    let value = (share * 1000.0).round() / 10.0;
+    t.text("assets-percent", Some(&args([("value", decimal(t, value, if value.fract() == 0.0 { 0 } else { 1 }))])))
+}
+
 /// `String.format("%.2f")` in pt-BR (`X.cE()`).
 pub fn rating_two(t: &Translator, value: f64) -> String {
     if value == 10.0 {
@@ -201,5 +207,12 @@ mod tests {
         assert_eq!(approximate(&t, 2_340_000), "~ 2,3 mi");
         assert_eq!(approximate(&t, 1_234_000_000), "~ 1,2 bi");
         assert_eq!(thousands(&t, 176_200), "176.200");
+    }
+
+    #[test]
+    fn a_percentage_has_a_decimal_only_when_it_needs_one() {
+        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let text = |share| percent(&t, share).replace(['\u{2068}', '\u{2069}'], "");
+        assert_eq!([text(0.0), text(0.04), text(0.125)], ["+0%", "+4%", "+12,5%"]);
     }
 }

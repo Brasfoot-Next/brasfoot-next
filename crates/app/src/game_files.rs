@@ -128,7 +128,13 @@ impl GameFiles {
         let own = file_ref.contains('/').then(|| self.patches.picture(ctx, &format!("clubs/{file_ref}/{}", brasfoot_datapack::format::STADIUM))).flatten();
         own.unwrap_or_else(|| {
             const URI: &str = "bytes://stadium.png";
-            ctx.include_bytes(URI, &include_bytes!("../assets/stadium.png")[..]);
+            // registered on first use, as the jar's
+            if let Ok(mut loaded) = self.loaded.lock() {
+                loaded.entry(URI.to_owned()).or_insert_with(|| {
+                    ctx.include_bytes(URI, &include_bytes!("../assets/stadium.png")[..]);
+                    true
+                });
+            }
             URI.to_owned()
         })
     }

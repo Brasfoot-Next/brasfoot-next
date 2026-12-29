@@ -109,29 +109,31 @@ fn place<R>(ui: &mut egui::Ui, rect: Rect, from_right: bool, add: impl FnOnce(&m
 fn number(ui: &mut egui::Ui, rect: Rect, value: &mut i64, range: std::ops::RangeInclusive<i64>, step: i64, prefix: &str, enabled: bool) -> bool {
     let (min, max) = (*range.start(), *range.end());
     let before = *value;
-    let side = rect.height();
+    // narrower in a small box, so that the value keeps its room
+    let side = rect.height().min(rect.width() / 5.0);
     let sign = |ui: &mut egui::Ui, at: Rect, glyph: &str| {
         let text = egui::RichText::new(glyph).font(theme::bold(14.0)).color(if enabled { theme::TEXT } else { theme::MUTED });
         let button = egui::Button::new(text).fill(theme::CARD).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(6);
-        ui.add_enabled_ui(enabled, |ui| ui.put(at, button)).inner.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.spacing_mut().button_padding.x = 0.0;
+            ui.put(at, button)
+        })
+        .inner
+        .on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
     };
-    if sign(ui, Rect::from_min_size(rect.min, vec2(side, side)), "−") {
+    if sign(ui, Rect::from_min_size(rect.min, vec2(side, rect.height())), "−") {
         *value -= step;
     }
-    if sign(ui, Rect::from_min_size(pos2(rect.right() - side, rect.top()), vec2(side, side)), "+") {
+    if sign(ui, Rect::from_min_size(pos2(rect.right() - side, rect.top()), vec2(side, rect.height())), "+") {
         *value += step;
     }
     let field = Rect::from_min_max(pos2(rect.left() + side + 3.0, rect.top()), pos2(rect.right() - side - 3.0, rect.bottom()));
-    ui.add_enabled_ui(enabled, |ui| ui.put(field, egui::DragValue::new(value).range(min..=max).speed(step as f64 / 10.0).prefix(prefix)));
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.spacing_mut().button_padding.x = 1.0;
+        ui.put(field, egui::DragValue::new(value).range(min..=max).speed(step as f64 / 10.0).prefix(prefix))
+    });
     *value = (*value).clamp(min, max);
     *value != before
-}
-
-/// "+4%", with a decimal only when there is one.
-fn percent(t: &Translator, share: f64) -> String {
-    let value = (share * 1000.0).round() / 10.0;
-    let number = if value.fract() == 0.0 { format!("{value:.0}") } else { format!("{value:.1}").replace('.', &t.text("decimal-separator", None)) };
-    t.text("assets-percent", Some(&args([("value", number)])))
 }
 
 /// A soft light behind the drawing.
@@ -185,14 +187,16 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     let facts = [
         ("assets-fact-pitch", pitch, pitch_color),
         ("assets-fact-upkeep", t.text("assets-per-month", Some(&args([("amount", format::mi(t, upkeep_total))]))), theme::TEXT),
-        ("assets-fact-gate", percent(t, gate), if gate > 0.0 { GREEN } else { theme::TEXT }),
-        ("assets-fact-cash", format::money(t, c.cash), if c.cash < 0 { theme::BAD } else { theme::TEXT }),
+        ("assets-fact-gate", format::percent(t, gate), if gate > 0.0 { GREEN } else { theme::TEXT }),
+        ("assets-fact-cash", format::money_short(t, c.cash), if c.cash < 0 { theme::BAD } else { theme::TEXT }),
     ];
     let row = Rect::from_min_size(pos2(left, top + 116.0), vec2(width, 60.0));
     for (i, (caption, value, color)) in facts.iter().enumerate() {
         let inner = tile(ui, split(row, i, facts.len()), false).shrink2(vec2(0.0, 2.0));
         fact(ui, inner, &t.text(caption, None), value, *color);
     }
+    let cash = split(row, facts.len() - 1, facts.len());
+    ui.interact(cash, ui.scope_id().with("cash"), egui::Sense::hover()).on_hover_text(format::money(t, c.cash));
 }
 
 /// The sectors: the seats of each, the ones to add and the works.
@@ -265,7 +269,7 @@ fn arena_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut A
         if gain <= 0.0 {
             continue;
         }
-        let galley = ui.painter().layout_no_wrap(t.text(key, Some(&args([("gain", percent(t, gain))]))), theme::bold(12.0), GREEN);
+        let galley = ui.painter().layout_no_wrap(t.text(key, Some(&args([("gain", format::percent(t, gain))]))), theme::bold(12.0), GREEN);
         let chip = Rect::from_min_size(pos2(x, inner.top() + 62.0), galley.size() + vec2(20.0, 9.0));
         ui.painter().rect_filled(chip, chip.height() / 2.0, GREEN.gamma_multiply(0.16));
         ui.painter().galley(chip.min + vec2(10.0, 4.5), galley, GREEN);
@@ -305,7 +309,7 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         if state.auto {
             line(ui, middle, Align2::CENTER_CENTER, cell.width(), &t.text("assets-price", Some(&args([("price", state.prices[i].to_string())]))), theme::bold(19.0), theme::TEXT);
         } else {
-            let field = Rect::from_center_size(middle, vec2(cell.width() + 8.0, 26.0));
+            let field = Rect::from_center_size(middle, vec2(cell.width() + 12.0, 26.0));
             changed |= number(ui, field, &mut state.prices[i], 1..=MAX_PRICE[i], 1, "$", true);
         }
     }
@@ -372,7 +376,7 @@ fn naming_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         let about = t.text("assets-naming-offer-name", Some(&args([("stadium", offer.stadium_name.clone()), ("brand", brand.to_owned())])));
         let profile = t.text(&format!("assets-naming-profile-{}", offer.years), None);
         let pick = ui.interact(at, ui.scope_id().with(("naming-offer", i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        if pick.on_hover_text(format!("{about}\n{profile}")).clicked() {
+        if pick.on_hover_text(format!("{about}\n{fee} · {yearly}\n{profile}")).clicked() {
             state.offer = Some(i);
         }
     }

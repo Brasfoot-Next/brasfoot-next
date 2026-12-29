@@ -197,7 +197,12 @@ pub fn competition_picker(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, 
 
 /// Port of `f.s.getNome()`: the league's name without "Campeonato ...", and the division.
 pub fn stage_name(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId) -> String {
-    brasfoot_i18n::labels::stage(t, &world.stage_label(stage))
+    let name = brasfoot_i18n::labels::stage(t, &world.stage_label(stage));
+    // not in the original: a cup's stage has no name of its own, so its competition's
+    match world.stage(stage).competition {
+        Some(c) if name.is_empty() => competition_name(t, world, c),
+        _ => name,
+    }
 }
 
 /// `aq.rI`: G, L, Z, M, A.

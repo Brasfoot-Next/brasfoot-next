@@ -12,7 +12,7 @@ use web_time::{Duration, Instant};
 use brasfoot_engine::simulate::event_kind;
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::{ClubId, CompetitionId, MatchId};
-use brasfoot_model::saved::MatchEvent;
+use brasfoot_model::saved::{Match, MatchEvent};
 use brasfoot_model::world::World;
 use brasfoot_simulation::human::round::{LiveRound, LiveRow};
 use brasfoot_simulation::human::substitutions::{FIRST_MATCH_BENCH, MATCH_PLACES, MatchGrid, formation, match_grid};
@@ -34,6 +34,9 @@ use crate::screens::controls;
 const HUMAN_SPEEDS: [u64; 6] = [2000, 1200, 700, 450, 220, 100];
 /// `aq.rA`: the same without one (`getVelocidadeNH()`).
 const OTHER_SPEEDS: [u64; 6] = [1200, 700, 300, 100, 70, 30];
+
+/// `MatchEvent::detail` of a penalty.
+const PENALTY: i32 = 3;
 
 /// The last minute the screen shows of each half, the added time included (`dV.qa()`).
 const LAST_MINUTES: [i32; 2] = [48, 50];
@@ -133,10 +136,55 @@ impl RoundState {
         }
     }
 
+    /// The penalties of a match whose result the windows did not tell yet: the event, and the side
+    /// of a goal the score already counts.
+    fn held_penalties(&self, world: &World, m: MatchId, now: f64) -> Vec<(usize, Option<usize>)> {
+        if !self.round.on {
+            return Vec::new();
+        }
+        let (asked, untold) = self.penalties.untold(&self.round, m, now);
+        held_penalties(world.game_match(m), asked, untold)
+    }
+
+    /// The goals of a match's row the player has seen: not the ones the pitch has not scored yet,
+    /// nor the penalties not told yet.
+    fn shown_goals(&self, world: &World, m: MatchId, goals: [i32; 2], now: f64) -> [i32; 2] {
+        if !self.round.on {
+            return goals;
+        }
+        let to_come = self.pitch.as_ref().filter(|p| p.game_match() == m).map(|p| p.goals_to_come()).unwrap_or_default();
+        let held = self.held_penalties(world, m, now);
+        [0, 1].map(|side| goals[side] - to_come[side] - held.iter().filter(|(_, s)| *s == Some(side)).count() as i32)
+    }
+
+    /// Whether an event is on screen already: a goal once the ball is in, a penalty once told.
+    fn waits(&self, m: MatchId, event: usize, held: &[(usize, Option<usize>)]) -> bool {
+        self.round.on && (held.iter().any(|(e, _)| *e == event) || self.pitch.as_ref().is_some_and(|p| p.game_match() == m && p.waits(event)))
+    }
+
+    /// Whether a goal is on its way on the pitch: the clock waits for it, or the ball would go in
+    /// minutes after the goal's own.
+    fn goal_on_its_way(&self) -> bool {
+        self.pitch.as_ref().is_some_and(|p| self.featured == Some(p.game_match()) && p.goals_to_come() != [0, 0])
+    }
+
     /// The rows the list shows: the group on screen, or the whole day once it is over.
     fn shown_rows(&self) -> Vec<LiveRow> {
         if self.round.on { self.round.rows().to_vec() } else { self.history.clone() }
     }
+}
+
+/// The last penalties the match has shown, as many as were not told: `asked` is one that still
+/// waits for its taker, which the score does not count.
+fn held_penalties(g: &Match, asked: bool, untold: usize) -> Vec<(usize, Option<usize>)> {
+    let penalty = |e: &MatchEvent| e.done && (e.kind == event_kind::MISSED_PENALTY || e.kind == event_kind::GOAL && e.detail == PENALTY);
+    let last = g.events.iter().enumerate().rev().filter(|(_, e)| penalty(e)).take(untold + usize::from(asked));
+    last.enumerate()
+        .map(|(i, (event, e))| {
+            let counted = e.kind == event_kind::GOAL && !(asked && i == 0);
+            (event, if counted { [g.home, g.away].iter().position(|&c| c.is_some() && c == e.club) } else { None })
+        })
+        .collect()
 }
 
 pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
@@ -227,7 +275,7 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
         state.last_tick = Instant::now();
     }
     if !remote && !held && !penalties && !state.paused && state.round.on && state.substitutions.is_none() {
-        if state.last_tick.elapsed() >= interval {
+        if state.last_tick.elapsed() >= interval && !state.goal_on_its_way() {
             let asked = s.career.step_live_round(&mut state.round);
             state.last_tick = Instant::now();
             state.after_step(true);
@@ -431,6 +479,8 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
     let (Some(h), Some(a)) = (g.home, g.away) else { return false };
     let finished = !state.round.on;
     let corner = score_on_corner(state);
+    let now = ui.input(|i| i.time);
+    let held = state.held_penalties(world, m, now);
     let (minute, half) = (state.round.minute(), state.round.half());
     let live = Live {
         running: !state.paused && state.substitutions.is_none(),
@@ -439,6 +489,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
         live_numbers,
         // the slowest speed plays as is, the faster ones up to three times faster
         speed: [1.0, 1.3, 1.8, 2.2, 2.6, 3.0][speed.min(5)],
+        held: held.iter().map(|(event, _)| *event).collect(),
         board: if corner { BOARD.x + BOARD_MARGIN } else { 0.0 },
     };
     if !finished {
@@ -451,8 +502,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
         }
     }
     // goals the pitch has not scored yet wait, in the score and in the events
-    let to_come = state.pitch.as_ref().filter(|p| p.game_match() == m && !finished).map(|p| p.goals_to_come()).unwrap_or_default();
-    let goals = [goals[0] - to_come[0], goals[1] - to_come[1]];
+    let goals = state.shown_goals(world, m, goals, now);
     let mut clicked = false;
     menu::panel().inner_margin(PANEL_MARGIN).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -531,7 +581,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
             told.add_space(2.0);
             let told_height = told.available_height();
             egui::ScrollArea::vertical().id_salt(("round-story", m.0)).max_height(told_height).auto_shrink([false, false]).show(&mut told, |ui| {
-                story(ui, t, world, m, play, live.minute);
+                story(ui, t, world, m, play, &live);
             });
             // the crowd is in the list and the button is with the controls
             return;
@@ -554,7 +604,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
                         let ui = &mut cols[side];
                         let align = if side == 0 { egui::Align::Max } else { egui::Align::Min };
                         ui.with_layout(egui::Layout::top_down(align), |ui| {
-                            let waits = |i: usize| state.pitch.as_ref().is_some_and(|p| p.game_match() == m && p.waits(i));
+                            let waits = |i: usize| state.waits(m, i, &held);
                             for (_, e) in g.events.iter().enumerate().filter(|(i, e)| e.done && e.club == Some(club) && e.kind != event_kind::ASSIST && !waits(*i)) {
                                 event_line(ui, t, world, e, side == 0);
                             }
@@ -700,7 +750,8 @@ fn event_story(t: &Translator, world: &World, e: &MatchEvent) -> String {
 
 /// Not in the original: the match told, the last on top. The lines on the play the pitch has had
 /// and the events in evidence, each with its minute and its side's color.
-fn story(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, play: Option<&PitchPlay>, minute: (i32, i32)) {
+fn story(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, play: Option<&PitchPlay>, live: &Live) {
+    let minute = live.minute;
     enum Line<'a> {
         Play(&'static str),
         Event(&'a MatchEvent),
@@ -712,7 +763,7 @@ fn story(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, play: Opt
         // the minute being played is on the strip over them
         lines.extend(play.told().filter(|(at, ..)| *at != minute).map(|(at, side, key)| (at, side, Line::Play(key))));
     }
-    let waits = |i: usize| play.is_some_and(|p| p.waits(i));
+    let waits = |i: usize| live.held.contains(&i) || play.is_some_and(|p| p.waits(i));
     for (_, e) in g.events.iter().enumerate().filter(|(i, e)| e.done && e.kind != event_kind::ASSIST && !waits(*i)) {
         if let Some(side) = side_of(e.club) {
             lines.push(((e.half, e.minute), side, Line::Event(e)));
@@ -899,10 +950,8 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
     let kickoffs = crate::kickoff::Kickoffs::new(world);
     let rows = state.shown_rows();
     // the match on the pitch shows its goals once they are in there
-    let shown_goals = |state: &RoundState, row: &LiveRow, m: MatchId| {
-        let to_come = state.pitch.as_ref().filter(|p| p.game_match() == m && state.round.on).map(|p| p.goals_to_come()).unwrap_or_default();
-        [row.goals[0] - to_come[0], row.goals[1] - to_come[1]]
-    };
+    let now = ui.input(|i| i.time);
+    let shown_goals = |state: &RoundState, row: &LiveRow, m: MatchId| state.shown_goals(world, m, row.goals, now);
     let score = |row: &LiveRow| {
         let m = row.game_match?;
         let g = world.game_match(m);
@@ -926,7 +975,7 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                 };
                 let g = world.game_match(m);
                 let (Some(h), Some(a)) = (g.home, g.away) else { continue };
-                let pitch = state.pitch.as_ref().filter(|p| p.game_match() == m && state.round.on);
+                let held = state.held_penalties(world, m, now);
                 let goals = shown_goals(state, row, m);
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW), egui::Sense::click());
                 if response.clicked() {
@@ -961,7 +1010,7 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 11.0), egui::Align2::LEFT_CENTER, crate::format::kickoff(t, clock, day.date, k), theme::regular(10.0), theme::MUTED.gamma_multiply(0.8));
                 }
                 // `v.tV()`: the last event shown, under the score
-                let last = g.events.iter().enumerate().rev().find(|(i, e)| e.done && e.kind != event_kind::ASSIST && (e.club == Some(h) || e.club == Some(a)) && !pitch.is_some_and(|p| p.waits(*i)));
+                let last = g.events.iter().enumerate().rev().find(|(i, e)| e.done && e.kind != event_kind::ASSIST && (e.club == Some(h) || e.club == Some(a)) && !state.waits(m, *i, &held));
                 if let Some((_, e)) = last {
                     let text = event_text(t, world, e);
                     let galley = ui.painter().layout_no_wrap(text, theme::regular(11.0), theme::MUTED);
@@ -1288,4 +1337,25 @@ fn tactic_args(world: &World, club: ClubId, name: Option<String>) -> brasfoot_i1
     a.set("marking", at(2, 2));
     a.set("focus", at(3, 1));
     a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(kind: i32, detail: i32, club: u32) -> MatchEvent {
+        MatchEvent { kind, detail, club: Some(ClubId(club)), done: true, ..Default::default() }
+    }
+
+    #[test]
+    fn a_penalty_is_held_until_told_and_the_score_with_it() {
+        let events = vec![event(event_kind::GOAL, 0, 1), event(event_kind::GOAL, PENALTY, 1), event(event_kind::MISSED_PENALTY, -1, 2), event(event_kind::GOAL, PENALTY, 2)];
+        let g = Match { home: Some(ClubId(1)), away: Some(ClubId(2)), events, ..Default::default() };
+        assert_eq!(held_penalties(&g, false, 0), []);
+        // the one asking for its taker is not in the score yet, one played is
+        assert_eq!(held_penalties(&g, true, 0), [(3, None)]);
+        assert_eq!(held_penalties(&g, false, 1), [(3, Some(1))]);
+        assert_eq!(held_penalties(&g, false, 2), [(3, Some(1)), (2, None)]);
+        assert_eq!(held_penalties(&g, true, 2), [(3, None), (2, None), (1, Some(0))]);
+    }
 }

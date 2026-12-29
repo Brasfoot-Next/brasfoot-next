@@ -540,9 +540,13 @@ fn run_pending(s: &mut CareerScreen, state: &mut YouthState, t: &Translator, pen
     state.xi_stale = true;
 }
 
-/// The leaders shown in each of the three lists, and the lists' height.
+/// The leaders shown in each of the three lists, and the lists' height: the header with the
+/// space under it, and the rows.
 const LEADERS: usize = 5;
-const LEADERS_HEIGHT: f32 = 28.0 + 24.0 * LEADERS as f32;
+const LEADERS_HEIGHT: f32 = 26.0 + 4.0 + 2.0 + 24.0 * LEADERS as f32;
+/// The least the match's report shows, two lines, and the frame and the spaces around it.
+const REPORT: f32 = 48.0;
+const REPORT_AROUND: f32 = 30.0;
 
 /// Tab 1: the youth league (`BaseDialog.abaCampeonato`): the standings on the left, the rounds,
 /// their matches, the selected match's report and the leaders on the right. Not in the mod: the
@@ -585,7 +589,7 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                 })
                 .collect();
             let own = rows.iter().position(|r| mine == Some(r.club));
-            modkit::table_of_clubs(ui, files, world, "youth-standings", &columns, &cells, true, own);
+            modkit::table_with(ui, files, "youth-standings", &columns, &cells, modkit::TableLook { highlight_first: true, crests: Some(world), lit: own });
         });
         ui.add_space(14.0);
         // the rounds
@@ -631,12 +635,15 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                     vec![modkit::Cell { text: m.home_name.clone(), bold, ..Default::default() }, modkit::Cell::strong(score), modkit::Cell { text: m.away_name.clone(), bold, ..Default::default() }, format!("{d:02}/{mo:02}/{y}").into()]
                 })
                 .collect();
-            modkit::select_table(ui, files, "youth-round-matches", &columns, &cells, &mut picked, 246.0);
+            // ten matches, or what a low window leaves over the report and the leaders
+            let title = 35.0;
+            let list = (ui.available_height() - title - REPORT - REPORT_AROUND - LEADERS_HEIGHT).clamp(120.0, 246.0);
+            modkit::select_table(ui, files, "youth-round-matches", &columns, &cells, &mut picked, list);
             state.match_index = picked;
             ui.add_space(4.0);
             section_title(ui, &t.text("youth-league-report", None));
             // what the leaders and the margins leave
-            let report = (ui.available_height() - LEADERS_HEIGHT - 30.0).max(48.0);
+            let report = (ui.available_height() - LEADERS_HEIGHT - REPORT_AROUND).max(REPORT);
             egui::Frame::new().fill(theme::CARD).corner_radius(6).inner_margin(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height(report);
@@ -689,7 +696,7 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                             vec![name, text.clone().into()]
                         })
                         .collect();
-                    ui.allocate_ui_with_layout(vec2(width, LEADERS_HEIGHT), egui::Layout::top_down(egui::Align::Min), |ui| modkit::table_of_clubs(ui, files, world, title, &columns, &cells, false, None));
+                    ui.allocate_ui_with_layout(vec2(width, LEADERS_HEIGHT), egui::Layout::top_down(egui::Align::Min), |ui| modkit::table_with(ui, files, title, &columns, &cells, modkit::TableLook { crests: Some(world), ..Default::default() }));
                 };
                 by(&t.text("youth-league-leaders-goals", None), &|e| (e.goals > 0).then(|| (e.goals as f64 + e.average() / 100.0, e.goals.to_string())));
                 by(&t.text("youth-league-leaders-assists", None), &|e| (e.assists > 0).then(|| (e.assists as f64 + e.average() / 100.0, e.assists.to_string())));

@@ -667,7 +667,6 @@ player-search-result-many = { $count ->
    *[other] { $count } jogadores encontrados
 }
 player-search-column-position = P
-player-search-column-role = Função
 player-search-column-name = Nome
 player-search-column-club = Time
 player-search-column-side = L

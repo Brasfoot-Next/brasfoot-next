@@ -5,7 +5,7 @@
 
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::countries;
-use brasfoot_model::ids::PlayerId;
+use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::player::{Role, attribute};
 use brasfoot_model::world::World;
 use brasfoot_simulation::player_search::PlayerFilter;
@@ -470,7 +470,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(label).font(theme::regular(13.0)).color(theme::MUTED));
         let changed = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| boxes(ui, files, t, state)).inner;
-        if changed && state.results.is_some() {
+        if changed {
             state.search(world);
         }
     });
@@ -584,7 +584,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             if response.double_clicked() {
                 opened = Some(p);
             }
-            let can_offer = pl.club != human_club;
+            let can_offer = takes_offers(pl.club, human_club);
             response.context_menu(|ui| {
                 if pl.listed_for_sale && ui.add_enabled(can_offer, egui::Button::new(t.text("teams-button-buy", None))).clicked() {
                     buy_target = Some(p);
@@ -677,7 +677,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     ui.add_space(12.0);
     ui.horizontal(|ui| {
         let picked = state.selected.filter(|p| list.contains(p));
-        if controls::button(ui, &t.text("player-search-button-offer", None), controls::Kind::Primary, picked.is_some_and(|p| world.player(p).club != human_club)).clicked() {
+        if controls::button(ui, &t.text("player-search-button-offer", None), controls::Kind::Primary, picked.is_some_and(|p| takes_offers(world.player(p).club, human_club))).clicked() {
             offer_target = picked;
         }
         if controls::button(ui, &t.text("player-search-button-club", None), controls::Kind::Secondary, picked.is_some_and(|p| world.player(p).club.is_some())).clicked() {
@@ -711,6 +711,12 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         s.teams_open = true;
         *open = false;
     }
+}
+
+/// An offer goes from the player's club to another one: not to a player without a club, nor from
+/// a coach without one.
+fn takes_offers(club: Option<ClubId>, mine: Option<ClubId>) -> bool {
+    club.zip(mine).is_some_and(|(club, mine)| club != mine)
 }
 
 /// The header's sorts (`b.D` is sortable by column; ties keep the list's order).
@@ -756,5 +762,16 @@ mod tests {
         assert_eq!(values[VALUE_STEPS as usize / 2], 30_000_000);
         // a world where nobody is worth anything
         assert_eq!(value_at(VALUE_STEPS / 2, 1), 0);
+    }
+
+    #[test]
+    fn an_offer_needs_a_club_on_each_side() {
+        let (mine, other) = (Some(ClubId(1)), Some(ClubId(2)));
+        assert!(takes_offers(other, mine));
+        assert!(!takes_offers(mine, mine));
+        // a player without a club, and a coach without one
+        assert!(!takes_offers(None, mine));
+        assert!(!takes_offers(other, None));
+        assert!(!takes_offers(None, None));
     }
 }

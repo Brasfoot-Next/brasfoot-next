@@ -560,7 +560,7 @@ impl EditorScreen {
     pub(super) fn draw_club_crest(&self, ui: &mut egui::Ui, files: &GameFiles, club_id: &str, size: f32) {
         let path = format!("clubs/{club_id}/{CREST}");
         if let Some(uri) = self.picture_uri(ui.ctx(), files, &path) {
-            ui.add(egui::Image::new(uri).fit_to_exact_size(vec2(size, size)));
+            ui.add(crate::screens::crest_volume::image(ui.ctx(), uri, size).fit_to_exact_size(vec2(size, size)));
         } else {
             ui.add_space(size);
         }

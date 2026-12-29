@@ -15,16 +15,35 @@ use crate::layout::{self, Layout};
 const MIN_SIZE: f32 = 28.0;
 /// The largest side made, in pixels; a bigger crest is scaled from it.
 const MAX_SIDE: usize = 256;
-/// The most crests kept; past it they are made again when shown.
+/// Past this many crests, the ones no longer on the screen go; they are made again when shown.
 const MAX_KEPT: usize = 300;
+/// The small crests made in one pass; one with volume takes a whole pass.
+const SMALL_A_PASS: usize = 8;
 
 #[derive(Default)]
 struct Cache {
     /// By the address of the crest's picture, its side in pixels and whether it has volume; `None` when the picture
     /// could not be read.
-    crests: HashMap<(String, usize, bool), Option<TextureHandle>>,
-    /// The pass the last crest was made in: one a pass, so a screen full of them never stutters.
-    made_in: Option<u64>,
+    crests: HashMap<(String, usize, bool), Kept>,
+    /// The last pass crests were made in, and the room it has left for more: only some a pass, so
+    /// a screen full of them never stutters.
+    made_in: (u64, usize),
+}
+
+struct Kept {
+    texture: Option<TextureHandle>,
+    /// The last pass it was asked for.
+    shown: u64,
+}
+
+impl Cache {
+    /// Makes room for one more. A list may ask for more crests than are kept: the ones of this
+    /// pass and of the last stay, or they would be made again without end.
+    fn make_room(&mut self, pass: u64) {
+        if self.crests.len() >= MAX_KEPT {
+            self.crests.retain(|_, kept| kept.shown + 1 >= pass);
+        }
+    }
 }
 
 /// The crest at `uri` as the layout wants it at `size` points: with volume in the modern layout,
@@ -46,27 +65,30 @@ fn texture(ctx: &egui::Context, uri: &str, side: usize, volume: bool) -> Option<
     let cache = ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Cache>>>(egui::Id::unique("crest-volume")).clone());
     let mut cache = cache.lock().ok()?;
     let key = (uri.to_owned(), side, volume);
-    if let Some(made) = cache.crests.get(&key) {
-        return made.clone();
-    }
     let pass = ctx.cumulative_pass_nr();
-    if cache.made_in == Some(pass) {
+    if let Some(kept) = cache.crests.get_mut(&key) {
+        kept.shown = pass;
+        return kept.texture.clone();
+    }
+    if cache.made_in.0 != pass {
+        cache.made_in = (pass, SMALL_A_PASS);
+    }
+    let cost = if volume { SMALL_A_PASS } else { 1 };
+    if cache.made_in.1 < cost {
         ctx.request_repaint();
         return None;
     }
     let made = match ctx.try_load_image(uri, SizeHint::default()) {
         Ok(ImagePoll::Ready { image }) => {
-            cache.made_in = Some(pass);
+            cache.made_in.1 -= cost;
             let made = if volume { with_volume(&image, side) } else { scaled(&image, side) };
             Some(ctx.load_texture(format!("volume-{side}-{volume}/{uri}"), made, TextureOptions::LINEAR))
         }
         Ok(ImagePoll::Pending { .. }) => return None,
         Err(_) => None,
     };
-    if cache.crests.len() >= MAX_KEPT {
-        cache.crests.clear();
-    }
-    cache.crests.insert(key, made.clone());
+    cache.make_room(pass);
+    cache.crests.insert(key, Kept { texture: made.clone(), shown: pass });
     made
 }
 
@@ -218,6 +240,26 @@ mod tests {
                 assert!(v.pixels.iter().all(|p| p.r() <= p.a() && p.g() <= p.a() && p.b() <= p.a()));
             }
         }
+    }
+
+    #[test]
+    fn a_long_list_keeps_all_its_crests_and_the_old_ones_go() {
+        let mut cache = Cache::default();
+        let show = |cache: &mut Cache, name: String, pass: u64| {
+            cache.make_room(pass);
+            cache.crests.insert((name, 18, false), Kept { texture: None, shown: pass });
+        };
+        for i in 0..50 {
+            show(&mut cache, format!("old {i}"), 1);
+        }
+        // more than are kept, all in one list
+        for i in 0..MAX_KEPT + 100 {
+            show(&mut cache, format!("list {i}"), 5);
+        }
+        assert_eq!(cache.crests.len(), MAX_KEPT + 100);
+        // the list closed
+        show(&mut cache, "another".into(), 9);
+        assert_eq!(cache.crests.len(), 1);
     }
 
     #[test]

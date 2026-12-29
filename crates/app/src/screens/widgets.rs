@@ -246,6 +246,29 @@ pub fn score(world: &World, m: MatchId) -> String {
     if g.played { format!("{} x {}", g.home_goals, g.away_goals) } else { "x".to_owned() }
 }
 
+/// The first leg of a tie's second leg, with its clubs: "Vitória 2 x 1 Vasco".
+pub fn first_leg_text(t: &Translator, world: &World, m: MatchId) -> Option<String> {
+    first_leg_with(t, world, m, |name| name.to_owned())
+}
+
+/// [`first_leg_text`] in `max_width`: the clubs' names are cut, never the goals.
+pub fn first_leg_fitted(painter: &egui::Painter, t: &Translator, world: &World, m: MatchId, font: egui::FontId, max_width: f32) -> Option<String> {
+    let width = |s: String| painter.layout_no_wrap(s, font.clone(), egui::Color32::WHITE).size().x;
+    let whole = first_leg_text(t, world, m)?;
+    if width(whole.clone()) <= max_width {
+        return Some(whole);
+    }
+    let goals = width(first_leg_with(t, world, m, |_| String::new())?);
+    first_leg_with(t, world, m, |name| fit_text(painter, name, font.clone(), (max_width - goals) / 2.0))
+}
+
+fn first_leg_with(t: &Translator, world: &World, m: MatchId, name: impl Fn(&str) -> String) -> Option<String> {
+    let first = world.game_match(crate::view::first_leg(world, m)?);
+    let club = |c: brasfoot_model::ids::ClubId| name(&world.club(c).name);
+    let values = [("home", club(first.home?)), ("home-goals", first.home_goals.to_string()), ("away-goals", first.away_goals.to_string()), ("away", club(first.away?))];
+    Some(t.text("first-leg-score", Some(&args(values))))
+}
+
 /// A rating colored like the game's NM column: red below 5, green above 7.
 pub fn rating_color(rating: f64) -> egui::Color32 {
     if rating < 5.0 {

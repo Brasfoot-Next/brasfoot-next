@@ -46,6 +46,11 @@ message-sponsor-nobody = O departamento comercial terminou a busca de patrocíni
 message-sponsor-expired = As propostas de patrocínio para a cota { $slot } venceram sem resposta. Você pode mandar buscar de novo.
 message-sponsor-ended = O contrato com a { $brand } terminou e a cota { $slot } está livre para um novo patrocinador.
 message-sponsor-signed = Fechamos com a { $brand } para a cota { $slot }: { $deal }.
+# not in the original: the transfer window
+message-subject-37 = Janela de transferências aberta
+message-window-open = A janela de transferências está aberta e fecha em { $date }. Os clubes já podem negociar jogadores.
+message-window-last-week-subject = Última semana da janela
+message-window-last-week = A janela de transferências fecha em { $date }. Depois disso, os clubes só voltam a negociar na próxima.
 message-body-0 = O jogador simplesmente cuspiu na cara do árbitro. 10 jogos de suspensão até que foi uma pena leve.
 message-body-1 = Ele foi punido com 10 jogos por ofensas morais ao árbitro. Essa pena foi bem pesada.
 message-body-2 = O STJD puniu o jogador por um carrinho desleal por trás, 5 jogos foi uma pena dura demais.

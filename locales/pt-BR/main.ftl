@@ -1252,6 +1252,13 @@ transfer-offer-counter-body-salary =
     Deseja aceitar?
 transfer-offer-window-closed = Janela de transferências fechada. Abre { $when }.
 transfer-offer-window-july = em 01/07
+window-pill = Mercado aberto até { $date }
+window-pill-tip-title = Janela de transferências aberta
+window-pill-tip-days = Fecha em { $date }, { $days ->
+    [0] hoje é o último dia
+    [1] falta 1 dia
+   *[other] faltam { $days } dias
+}. A próxima abre { $when }.
 transfer-offer-window-preseason = na pré-temporada de { $year }
 transfer-offer-transfer-ban = Transfer ban ativo: o clube está punido por inadimplência bancária e não pode contratar jogadores.
 transfer-buy-title = Comprar jogador

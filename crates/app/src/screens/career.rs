@@ -909,8 +909,7 @@ impl CareerScreen {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(14.0);
-                let today = format::date(t, &self.career.runtime.clock, self.career.world.today_millis());
-                ui.label(egui::RichText::new(today).font(theme::bold(13.0)).color(egui::Color32::WHITE));
+                self.today(ui, t);
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     ui.add_space(12.0);
@@ -924,6 +923,31 @@ impl CareerScreen {
     }
 
 
+
+    /// The day shown, and under it, not in the original, the open transfer window's last day.
+    fn today(&self, ui: &mut egui::Ui, t: &Translator) {
+        let (world, clock) = (&self.career.world, &self.career.runtime.clock);
+        let today = format::date(t, clock, world.today_millis());
+        let Some((closes, days)) = brasfoot_systems::windows::closing(world, clock) else {
+            ui.label(egui::RichText::new(today).font(theme::bold(13.0)).color(egui::Color32::WHITE));
+            return;
+        };
+        let date = format::day_month(clock, closes);
+        let pill = ui.painter().layout_no_wrap(t.text("window-pill", Some(&args([("date", date.clone())]))), theme::bold(10.0), theme::GOOD);
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(pill.size().x + 28.0, 42.0), egui::Sense::hover());
+        ui.painter().text(egui::pos2(rect.right(), rect.top() + 9.0), egui::Align2::RIGHT_CENTER, today, theme::bold(13.0), egui::Color32::WHITE);
+        let label = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + 21.0), rect.max);
+        ui.painter().rect_filled(label, label.height() / 2.0, theme::GOOD.gamma_multiply(0.18));
+        ui.painter().circle_filled(egui::pos2(label.left() + 11.0, label.center().y), 3.0, theme::GOOD);
+        ui.painter().galley(egui::pos2(label.left() + 19.0, label.center().y - pill.size().y / 2.0), pill, theme::GOOD);
+        response.on_hover_ui(|ui| {
+            let mut values = args([("date", date)]);
+            values.set("days", days);
+            values.set("when", offer::next_window(t, brasfoot_systems::windows::next_opening(world, clock)));
+            ui.label(egui::RichText::new(t.text("window-pill-tip-title", None)).font(theme::bold(12.0)));
+            ui.label(t.text("window-pill-tip-days", Some(&values)));
+        });
+    }
 
     /// The day's button: `Escalar Time` for the player's club, or a day of the AI's world. With
     /// a club of the player's, "Próximo jogo" passes the days up to his next match and "Simular

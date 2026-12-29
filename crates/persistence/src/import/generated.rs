@@ -415,6 +415,7 @@ pub fn convert_message(ctx: &Context, node: NodeId) -> Message {
         money: Default::default(),
         confederation: Default::default(),
         sponsor: Default::default(),
+        transfer_window: Default::default(),
     }
 }
 

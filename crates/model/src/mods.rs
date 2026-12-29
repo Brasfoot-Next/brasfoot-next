@@ -907,6 +907,15 @@ pub enum SlotKind {
     WithBonus,
 }
 
+/// Not in the mod: what a message tells the coach about the transfer window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowNews {
+    /// The window's last day.
+    pub closes: crate::saved::EpochMillis,
+    /// Told a week before the end, not at the opening.
+    pub last_week: bool,
+}
+
 /// `Cotas.Contrato`
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SlotContract {

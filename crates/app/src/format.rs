@@ -70,6 +70,12 @@ pub fn date(t: &Translator, clock: &Clock, millis: i64) -> String {
     t.text("date-short", Some(&args([("day", format!("{:02}", f.day)), ("month", format!("{:02}", f.month + 1)), ("year", f.year.to_string())])))
 }
 
+/// Not in the game: the day and the month alone, "31/08".
+pub fn day_month(clock: &Clock, millis: i64) -> String {
+    let f = clock.fields(millis);
+    format!("{:02}/{:02}", f.day, f.month + 1)
+}
+
 /// Not in the game: a match's kick-off slot (`crate::kickoff`), "Dom 16:00".
 pub fn kickoff(t: &Translator, clock: &Clock, real_date: i64, k: crate::kickoff::Kickoff) -> String {
     let weekday = t.text(&format!("weekday-short-{}", clock.fields(k.date(real_date)).weekday), None);

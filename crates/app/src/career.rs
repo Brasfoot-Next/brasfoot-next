@@ -572,6 +572,8 @@ impl Career {
     /// there (no snapshot, as in [`Self::advance`]) and the transfer windows' calendar, which
     /// the purchases depend on, is still brought up to date.
     pub fn mod_tick(&mut self) -> Result<(), CareerError> {
+        use brasfoot_systems::windows;
+        let before = windows::seen(&self.world);
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
         // not in the game: the commercial department writes to the coach
         let news = std::mem::take(&mut self.systems.sponsor_news);
@@ -580,10 +582,17 @@ impl Career {
                 brasfoot_engine::messages::send_sponsor(&mut self.world, coach, n);
             }
         }
-        result.map_err(|panic| {
-            brasfoot_systems::windows::calendar_tick(&mut self.world, &self.runtime.clock);
+        let result = result.map_err(|panic| {
+            windows::calendar_tick(&mut self.world, &self.runtime.clock);
             CareerError::NotPortedYet(panic_text(panic))
-        })
+        });
+        // not in the game: the coach is told that the transfer window opened or is about to close
+        if let Some(news) = windows::news_since(&before, &self.world, &self.runtime.clock)
+            && let Some(coach) = brasfoot_systems::staff::my_club(&self.world).and_then(|c| self.world.club(c).coach)
+        {
+            brasfoot_engine::messages::send_transfer_window(&mut self.world, coach, news);
+        }
+        result
     }
 
     /// `eg.qr()` when the main screen opens on the human's club: the automatic renewal and the

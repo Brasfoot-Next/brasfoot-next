@@ -311,6 +311,7 @@ EXTRA = {
         ("money", "Option<i64>", "The amount a message the new game sent names, where the original writes it out in the text."),
         ("confederation", "Option<i32>", "The confederation (`ah.gg()`) of a continental title the new game congratulates, whose cup the original names in the text."),
         ("sponsor", "Option<crate::mods::SponsorNews>", "What a message of the commercial department says; the screens compose its text."),
+        ("transfer_window", "Option<crate::mods::WindowNews>", "What a message about the transfer window says; the screens compose its text."),
     ],
 }
 

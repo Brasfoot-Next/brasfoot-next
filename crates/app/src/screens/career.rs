@@ -335,8 +335,10 @@ impl CareerScreen {
             self.contract_state = state;
             self.contract_open = open;
         }
-        squad_offer::window(self, &ctx, t, files);
-        job_offers::window(self, &ctx, t, files);
+        if !self.round_open {
+            squad_offer::window(self, &ctx, t, files);
+            job_offers::window(self, &ctx, t, files);
+        }
         let mut open = self.youth_open;
         if open {
             let mut state = self.youth_state.take();
@@ -589,7 +591,7 @@ impl CareerScreen {
             }
         }
         // f.aa(): the pre-season screens before the season's first day
-        if self.career.world.mods.pre_season.is_some() && !job_offers::waiting(self) && !self.online.as_ref().is_some_and(|o| o.shown_ready()) {
+        if !self.round_open && self.career.world.mods.pre_season.is_some() && !job_offers::waiting(self) && !self.online.as_ref().is_some_and(|o| o.shown_ready()) {
             let mut state = self.pre_season.take().unwrap_or_else(|| friendlies::PreSeasonState::new(&mut self.career, t));
             if !friendlies::pre_season_window(self, &mut state, &ctx, t, files) {
                 self.pre_season = Some(state);
@@ -619,10 +621,12 @@ impl CareerScreen {
     /// winners in it and the whole ceremony a click away.
     fn open_awards_at_season_end(&mut self, t: &Translator) {
         let over = self.career.world.game.season_over;
-        if over && !self.season_over_seen {
+        if !over {
+            self.season_over_seen = false;
+        } else if !self.season_over_seen && !self.round_open {
             self.summary = Some(season_summary::SummaryState::new(&self.career.world, t));
+            self.season_over_seen = true;
         }
-        self.season_over_seen = over;
     }
 
     /// `eg.re()`: "Jogos Amistosos" for the human coach's club, while the season runs.

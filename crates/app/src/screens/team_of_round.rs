@@ -132,10 +132,8 @@ pub fn window(s: &mut CareerScreen, state: &mut TeamOfRoundState, ctx: &egui::Co
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
                     widgets::crest(&mut child, files, world, *club, 16.0);
                 }
-                if best == Some(p)
-                    && let Some(uri) = files.jar_image(ui.ctx(), "aicons/bolaouro_s2.png")
-                {
-                    egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(center + vec2(TOKEN * 0.9, -TOKEN * 0.8), vec2(18.0, 18.0)));
+                if best == Some(p) {
+                    widgets::paint_best_player(ui, files, egui::Rect::from_center_size(center + vec2(TOKEN * 0.9, -TOKEN * 0.8), vec2(18.0, 18.0)));
                 }
             }
             if let Some(p) = best {

@@ -47,6 +47,20 @@ pub fn since_change(ctx: &egui::Context, id: Id, key: u64, seconds: f32) -> f32 
 /// The room between a dialog's edge and its content, the same on every side of every dialog.
 pub const DIALOG_MARGIN: i8 = 16;
 
+// Not in the original: modkit overlays (confirmations / choices) sit above a parent `dialog`.
+// Recording the frame they stay open stops the parent dialog from closing on Esc or a stray click.
+const OVERLAY_FRAME_KEY: &str = "motion-overlay-frame";
+
+pub fn mark_overlay(ctx: &egui::Context) {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(Id::unique(OVERLAY_FRAME_KEY), frame));
+}
+
+fn overlay_active(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_frame_nr();
+    ctx.data(|d| d.get_temp::<u64>(Id::unique(OVERLAY_FRAME_KEY))).is_some_and(|f| now.saturating_sub(f) <= 1)
+}
+
 /// A modal dialog of the game (the original's are modal `JDialog`s): it fades and grows in
 /// over a dimmed screen, and fades out after `open` turns false. Esc closes it.
 pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2, frame: egui::Frame, content: impl FnOnce(&mut egui::Ui, &mut bool)) {
@@ -55,6 +69,7 @@ pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2
     if t <= 0.0 {
         return;
     }
+    let overlay = overlay_active(ctx);
     let screen = ctx.content_rect();
     // every dialog the same shape: rounded, with the theme's border and the same margin
     let frame = frame.corner_radius(12).stroke(egui::Stroke::new(1.0, crate::theme::BORDER)).inner_margin(DIALOG_MARGIN);
@@ -62,12 +77,12 @@ pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2
     let around = frame.inner_margin.sum() + egui::vec2(10.0, 10.0);
     let size = size.min(screen.size() - around.max(egui::vec2(24.0, 24.0)));
     // the backdrop takes the clicks the main screen would get; a click on it closes the dialog
-    let backdrop = egui::Area::new(id.with("backdrop")).order(egui::Order::Middle).fixed_pos(screen.min).interactable(true).show(ctx, |ui| {
+    let backdrop = egui::Area::new(id.with("backdrop")).order(egui::Order::Middle).fixed_pos(screen.min).movable(false).interactable(true).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
         ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha((110.0 * t) as u8));
         response.clicked()
     });
-    if backdrop.inner {
+    if backdrop.inner && !overlay {
         *open = false;
     }
     let area = egui::Area::new(id).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).interactable(*open);
@@ -87,7 +102,7 @@ pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: egui::Vec2
     let center = rect.center().to_vec2();
     let transform = egui::emath::TSTransform::from_translation(center) * egui::emath::TSTransform::from_scaling(scale) * egui::emath::TSTransform::from_translation(-center);
     ctx.set_transform_layer(response.response.layer_id, transform);
-    if *open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if *open && !overlay && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         *open = false;
     }
 }

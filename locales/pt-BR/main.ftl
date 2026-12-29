@@ -105,8 +105,8 @@ competition-kind-caf-champions = Liga dos Campeões CAF
 competition-kind-afc-champions = Liga dos Campeões AFC
 competition-kind-concacaf-champions = Copa dos Campeões CONCACAF
 competition-kind-ofc-champions = Liga dos Campeões OFC
-competition-kind-super-cup-e = Supercopa da Europa
-competition-kind-super-cup-d = Recopa Sul-Americana
+competition-kind-super-cup-e = Recopa Sul-Americana
+competition-kind-super-cup-d = Supercopa da Europa
 competition-kind-world-cup = Copa do Mundo
 competition-kind-euro = Eurocopa
 competition-kind-copa-america = Copa América
@@ -270,6 +270,7 @@ home-no-next-match = Sem jogos marcados nesta temporada.
 # Squad table (b.Q, the mod's Rating column)
 squad-count = { $count }/35
 squad-column-position = P
+squad-column-status = Sit.
 squad-column-name = Nome
 squad-column-side = L
 squad-column-strength = F
@@ -334,6 +335,7 @@ player-status-yellows = { $count ->
     [one] 1 cartão amarelo na competição do próximo jogo (com 3, fica suspenso)
    *[other] { $count } cartões amarelos na competição do próximo jogo (com 3, fica suspenso)
 }
+player-status-contract-ended = Contrato vencido: { $date }
 player-status-on-loan = Emprestado ao clube
 player-status-for-loan = Disponível para empréstimo
 player-status-for-sale = À venda
@@ -405,6 +407,7 @@ calendar-column-competition = Competição
 calendar-column-venue = Local
 calendar-column-opponent = Adversário
 calendar-column-score = Placar
+calendar-column-income = Renda
 calendar-home = Casa
 calendar-away = Fora
 
@@ -520,6 +523,8 @@ lineup-bench-empty = Vazio
 round-league = { $round }ª rodada
 round-leg = { $name } - { $leg }º jogo
 match-round = { $competition } - { $round }
+first-leg = Primeiro jogo: { $score }
+first-leg-score = { $home } { $home-goals } x { $away-goals } { $away }
 round-name-preliminary-1 = Preliminar 1
 round-name-preliminary-2 = Preliminar 2
 round-name-preliminary-stage = Fase Preliminar

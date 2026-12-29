@@ -191,18 +191,20 @@ pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Cont
         }
         // Km, Kn: auction (`dE`) or fixed price (`dD`)
         let modes = [t.text("sell-player-radio-auction", None), t.text("sell-player-radio-fixed", None)];
-        if ui.horizontal(|ui| {
-            menu::check(ui, state.auction, true);
-            ui.label(egui::RichText::new(&modes[0]).font(theme::regular(13.0)));
-        }).response.interact(egui::Sense::click()).clicked() {
-            state.auction = true;
-        }
-        if ui.horizontal(|ui| {
-            menu::check(ui, !state.auction, true);
-            ui.label(egui::RichText::new(&modes[1]).font(theme::regular(13.0)));
-        }).response.interact(egui::Sense::click()).clicked() {
-            state.auction = false;
-        }
+        ui.horizontal(|ui| {
+            let check = menu::check(ui, state.auction, true);
+            let label = ui.add(egui::Label::new(egui::RichText::new(&modes[0]).font(theme::regular(13.0))).sense(egui::Sense::click()));
+            if check.clicked() || label.clicked() {
+                state.auction = true;
+            }
+        });
+        ui.horizontal(|ui| {
+            let check = menu::check(ui, !state.auction, true);
+            let label = ui.add(egui::Label::new(egui::RichText::new(&modes[1]).font(theme::regular(13.0))).sense(egui::Sense::click()));
+            if check.clicked() || label.clicked() {
+                state.auction = false;
+            }
+        });
         ui.add_space(12.0);
         menu::field_label(ui, &t.text("sell-player-label-fixed-price", None));
         let edit = ui.add(egui::TextEdit::singleline(&mut state.price).desired_width(160.0).margin(egui::vec2(8.0, 6.0)));

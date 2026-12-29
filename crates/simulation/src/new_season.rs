@@ -1202,7 +1202,10 @@ impl Sim<'_> {
             if self.world.stage(stage).group_count <= 1 {
                 self.league_fixtures(stage, &clubs, two_rounds);
             } else {
-                self.group_fixtures(stage, false);
+                // Not in the original: 96-club Série D (16 regional groups of 6) fills groups
+                // contiguously from the region-sorted club list.
+                let by_rows = self.world.stage(stage).team_count == 96 && self.world.stage(stage).group_count == 16;
+                self.group_fixtures(stage, by_rows);
             }
         }
         let days = self.world.stage(stage).numbers.len() as i32;

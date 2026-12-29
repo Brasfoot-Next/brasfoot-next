@@ -405,6 +405,7 @@ calendar-column-competition = Competição
 calendar-column-venue = Local
 calendar-column-opponent = Adversário
 calendar-column-score = Placar
+calendar-column-income = Renda
 calendar-home = Casa
 calendar-away = Fora
 

@@ -874,9 +874,7 @@ fn crowd_and_income(ui: &egui::Ui, t: &Translator, row: Rect, crowd: i32, income
     }
     // clear of the list's scroll bar
     let right = row.right() - 16.0;
-    // cut, not rounded, as `format::money` does under the pitch
-    let income = income as i64;
-    let income = income - income % if income >= 1_000_000 { 100_000 } else { 1_000 };
+    let income = crate::format::cut_for_short(income as i64);
     let lines = [(20.0, "live-round-list-crowd", crate::format::thousands(t, crowd as i64)), (8.5, "live-round-list-income", crate::format::money_short(t, income))];
     for (up, key, value) in lines {
         let y = row.bottom() - up;

@@ -11,11 +11,16 @@ use brasfoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
+use crate::screens::player_status::{StatusMark, paint_mark};
 use crate::screens::{menu, round, widgets};
 use crate::{format, motion, theme};
 
 /// The row height of the main screen's table.
 pub const ROW_HEIGHT: f32 = 20.0;
+/// The width of a column of [`Cell::Status`]: three marks.
+pub const STATUS_WIDTH: f32 = 54.0;
+/// The room of each mark.
+const MARK_STEP: f32 = 17.0;
 /// The check box column's width.
 const CHECK_WIDTH: f32 = 24.0;
 
@@ -53,6 +58,8 @@ pub enum Cell {
     Injured,
     /// The red card of a suspended player.
     Suspended,
+    /// The marks of the player's situation, the first ones that fit; the mouse over them tells all.
+    Status(Vec<(StatusMark, String)>),
 }
 
 impl Cell {
@@ -292,6 +299,13 @@ impl Table<'_> {
                 for (w, (cell_kind, _)) in widths.iter().zip(row.cells) {
                     let cell = egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(*w, rect.height()));
                     left += w;
+                    if let Cell::Status(marks) = &cell_kind
+                        && !marks.is_empty()
+                        && response.hover_pos().is_some_and(|pos| cell.contains(pos))
+                    {
+                        let tips: Vec<&str> = marks.iter().map(|(_, tip)| tip.as_str()).collect();
+                        response.clone().on_hover_text_at_pointer(tips.join("\n"));
+                    }
                     paint_cell(ui, files, &ctx, cell, cell_kind, &small);
                 }
             }
@@ -317,6 +331,13 @@ fn paint_cell(ui: &egui::Ui, files: &GameFiles, ctx: &egui::Context, cell: egui:
             let font = if bold { theme::bold(11.0) } else { small.clone() };
             let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
             painter.text(egui::pos2(tx, cell.center().y), egui::Align2::LEFT_CENTER, text, font, color);
+        }
+        Cell::Status(marks) => {
+            let fit = ((cell.width() / MARK_STEP) as usize).max(1);
+            for (i, (mark, _)) in marks.into_iter().take(fit).enumerate() {
+                let center = egui::pos2(cell.left() + 2.0 + MARK_STEP * (i as f32 + 0.5), cell.center().y);
+                paint_mark(ui.painter(), egui::Rect::from_center_size(center, egui::vec2(14.0, 14.0)), mark);
+            }
         }
         Cell::Energy(fitness) => widgets::paint_energy_bar(ui.painter(), cell, fitness),
         Cell::Injured => {

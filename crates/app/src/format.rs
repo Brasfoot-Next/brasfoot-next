@@ -146,6 +146,15 @@ pub fn mi(t: &Translator, value: i64) -> String {
     t.text("money-mi", Some(&args([("value", decimal(t, value as f64 / 1e6, 1))])))
 }
 
+/// A positive amount cut, not rounded, to what `money_short` shows, as `money` does.
+pub fn cut_for_short(value: i64) -> i64 {
+    match value {
+        ..1_000 => value,
+        1_000..1_000_000 => value - value % 1_000,
+        _ => value - value % 100_000,
+    }
+}
+
 /// Port of `CaixaDialog.dinheiro(long)`: "1,25 bi", "12,3 mi", "350 mil", "800".
 pub fn money_short(t: &Translator, value: i64) -> String {
     let sign = if value < 0 { "-" } else { "" };

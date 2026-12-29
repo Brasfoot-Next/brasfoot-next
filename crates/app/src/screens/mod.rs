@@ -39,6 +39,7 @@ pub mod penalties;
 pub mod pitch;
 pub mod player;
 pub mod player_actions;
+pub mod player_status;
 pub mod player_table;
 pub mod proposals;
 pub mod preferences;

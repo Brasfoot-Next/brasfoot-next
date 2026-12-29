@@ -117,23 +117,30 @@ impl Sim<'_> {
         };
         let competition = self.world.stage(stage).competition.expect("a knockout belongs to a competition");
         let skip_two = self.world.stage(stage).phase_code == 14006;
-        let days = self.free_days(kind, skip_two);
-        for pair in clubs.chunks(2) {
-            r.first_leg.push(self.new_match(stage, round, pair[0], pair[1], days[0], competition, None));
+        let needed = if two_legged { 2 } else { 1 };
+        let days = self.knockout_days(kind, skip_two, needed);
+        let Some(&first_day) = days.first() else { return };
+        // Not in the original: if only a single day remains in the year, decide the tie in one leg
+        // instead of panicking on `days[1]`.
+        let actual_two_legged = two_legged && days.len() >= 2;
+        r.two_legged = actual_two_legged;
+        for pair in clubs.chunks_exact(2) {
+            r.first_leg.push(self.new_match(stage, round, pair[0], pair[1], first_day, competition, None));
         }
-        r.days.push(days[0] as i32);
-        if two_legged {
-            for pair in clubs.chunks(2) {
-                r.second_leg.push(self.new_match(stage, round, pair[1], pair[0], days[1], competition, None));
+        r.days.push(first_day as i32);
+        if actual_two_legged {
+            let second_day = days[1];
+            for pair in clubs.chunks_exact(2) {
+                r.second_leg.push(self.new_match(stage, round, pair[1], pair[0], second_day, competition, None));
             }
-            r.days.push(days[1] as i32);
+            r.days.push(second_day as i32);
         }
         let single = r.first_leg.len() == 1;
         self.world.stage_mut(stage).rounds.push(r);
         if single && self.world.competition(competition).third_place_match {
             let losers = self.semi_final_losers(stage);
             if losers.len() == 2 {
-                let m = self.new_match(stage, round, losers[0], losers[1], days[0], competition, None);
+                let m = self.new_match(stage, round, losers[0], losers[1], first_day, competition, None);
                 let s = self.world.stage_mut(stage);
                 let last = s.rounds.len() - 1;
                 s.rounds[last].first_leg.push(m);
@@ -393,5 +400,54 @@ impl Sim<'_> {
             }
             _ => crate::unported!(format!("f.G.b(boolean, boolean): the end of format {phase}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use brasfoot_engine::hooks::NoSystems;
+    use brasfoot_model::ids::{ClubId, CompetitionId};
+    use brasfoot_model::rng::RandomSource;
+    use brasfoot_model::runtime::Runtime;
+    use brasfoot_model::saved::{Club, Competition, Day};
+    use brasfoot_model::world::World;
+
+    use crate::Sim;
+
+    #[test]
+    fn new_knockout_round_does_not_panic_when_calendar_has_no_free_days_of_kind() {
+        let mut world = World::default();
+        // Simulate late December: every kind-4 day is already played, leaving two unplayed future days (363, 364).
+        world.game.days = (0..365)
+            .map(|i| Day { kind: if i < 360 { 4 } else { 0 }, done: i <= 362, ..Default::default() })
+            .collect();
+        world.game.day = 362;
+        let clubs: Vec<ClubId> = (0..4)
+            .map(|i| {
+                let id = ClubId(world.clubs.len() as u32);
+                world.clubs.push(Club { name: format!("Club {i}"), ..Default::default() });
+                id
+            })
+            .collect();
+        let comp = CompetitionId(0);
+        world.competitions.push(Competition { kind: 4, ..Default::default() });
+        let mut runtime = Runtime::new(RandomSource::deterministic(7));
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+        let stage = sim.new_knockout_stage(comp, None, 4, 4, 0, vec![true; 7], -1);
+        sim.new_knockout_round(stage, &clubs, 0, true, 0, 4, false);
+        let r = &sim.world.stage(stage).rounds[0];
+        assert_eq!(r.first_leg.len(), 2);
+        assert_eq!(r.second_leg.len(), 2);
+        assert!(r.two_legged);
+
+        // Even when every single day of the year is already marked done, degrade to single leg cleanly.
+        for d in &mut sim.world.game.days {
+            d.done = true;
+        }
+        sim.new_knockout_round(stage, &clubs[..2], 1, true, 0, 4, false);
+        let final_round = &sim.world.stage(stage).rounds[1];
+        assert_eq!(final_round.first_leg.len(), 1);
+        assert!(!final_round.two_legged);
     }
 }

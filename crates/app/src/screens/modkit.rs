@@ -176,25 +176,24 @@ pub fn spinner(ui: &mut egui::Ui, value: &mut i64, min: i64, max: i64, step: i64
 /// The reply once a button is clicked; the question is gone then.
 pub fn question_overlay(ctx: &egui::Context, t: &Translator, id: &str, question: &mut Option<Question>) -> Option<Reply> {
     let q = question.as_ref()?;
-    let mut reply = None;
-    let screen = ctx.content_rect();
+    // Not in the original: draw backdrop and card inside a single egui::Modal so the backdrop
+    // can never be raised above the card in the same Order and swallow clicks on Sim / Não.
+    let modal_id = egui::Id::unique((id, "question"));
+    let area = egui::Modal::default_area(modal_id).order(egui::Order::Tooltip).movable(false);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN);
+    let modal = egui::Modal::new(modal_id).area(area).backdrop_color(Color32::from_black_alpha(90)).frame(frame).show(ctx, |ui| {
+        ui.set_width(420.0);
+        crate::screens::form::question(ui, t, q)
+    });
+    let mut reply = modal.inner;
     // a click outside answers as Esc does
-    let outside = egui::Area::new(egui::Id::unique((id, "question-backdrop"))).order(egui::Order::Tooltip).fixed_pos(screen.min).interactable(true).show(ctx, |ui| {
-        let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(90));
-        response.clicked()
-    });
-    egui::Area::new(egui::Id::unique((id, "question"))).order(egui::Order::Tooltip).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-        egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN).show(ui, |ui| {
-            ui.set_width(420.0);
-            reply = crate::screens::form::question(ui, t, q);
-        });
-    });
-    if reply.is_none() && (outside.inner || ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
+    if reply.is_none() && (modal.backdrop_response.clicked() || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))) {
         reply = Some(if q.yes_no { Reply::No } else { Reply::Ok });
     }
     if reply.is_some() {
         *question = None;
+    } else {
+        crate::motion::mark_overlay(ctx);
     }
     reply
 }
@@ -285,43 +284,141 @@ pub struct Choice {
 /// clicked; the choice is gone then (also on cancel).
 pub fn choice_overlay(ctx: &egui::Context, t: &Translator, id: &str, choice: &mut Option<Choice>) -> Option<usize> {
     let c = choice.as_ref()?;
-    let mut picked = None;
-    let mut cancel = false;
-    let screen = ctx.content_rect();
-    // a click outside cancels, as Esc does
-    let outside = egui::Area::new(egui::Id::unique((id, "choice-backdrop"))).order(egui::Order::Tooltip).fixed_pos(screen.min).interactable(true).show(ctx, |ui| {
-        let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(90));
-        response.clicked()
-    });
-    egui::Area::new(egui::Id::unique((id, "choice"))).order(egui::Order::Tooltip).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-        egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN).show(ui, |ui| {
-            ui.set_width(480.0);
-            ui.label(egui::RichText::new(&c.title).font(theme::bold(14.0)).color(theme::ACCENT));
-            ui.add_space(6.0);
-            for line in c.text.lines() {
-                ui.add(egui::Label::new(egui::RichText::new(line).font(theme::regular(13.0))).wrap());
+    // Not in the original: single egui::Modal so the backdrop can never raise above the options.
+    let modal_id = egui::Id::unique((id, "choice"));
+    let area = egui::Modal::default_area(modal_id).order(egui::Order::Tooltip).movable(false);
+    let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN);
+    let modal = egui::Modal::new(modal_id).area(area).backdrop_color(Color32::from_black_alpha(90)).frame(frame).show(ctx, |ui| {
+        let mut picked = None;
+        let mut cancel = false;
+        ui.set_width(480.0);
+        ui.label(egui::RichText::new(&c.title).font(theme::bold(14.0)).color(theme::ACCENT));
+        ui.add_space(6.0);
+        for line in c.text.lines() {
+            ui.add(egui::Label::new(egui::RichText::new(line).font(theme::regular(13.0))).wrap());
+        }
+        ui.add_space(10.0);
+        for (i, option) in c.options.iter().enumerate() {
+            if crate::screens::controls::wide_button(ui, option, crate::screens::controls::Kind::Secondary, true).clicked() {
+                picked = Some(i);
             }
-            ui.add_space(10.0);
-            for (i, option) in c.options.iter().enumerate() {
-                if crate::screens::controls::wide_button(ui, option, crate::screens::controls::Kind::Secondary, true).clicked() {
-                    picked = Some(i);
-                }
-                ui.add_space(4.0);
+            ui.add_space(4.0);
+        }
+        ui.add_space(6.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::screens::controls::button(ui, &t.text("dialog-cancel", None), crate::screens::controls::Kind::Secondary, true).clicked() {
+                cancel = true;
             }
-            ui.add_space(6.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::screens::controls::button(ui, &t.text("dialog-cancel", None), crate::screens::controls::Kind::Secondary, true).clicked() {
-                    cancel = true;
-                }
-            });
         });
+        (picked, cancel)
     });
-    if outside.inner || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    let (picked, mut cancel) = modal.inner;
+    // a click outside cancels, as Esc does
+    if picked.is_none() && !cancel && (modal.backdrop_response.clicked() || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))) {
         cancel = true;
     }
     if picked.is_some() || cancel {
         *choice = None;
+    } else {
+        crate::motion::mark_overlay(ctx);
     }
     picked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame_input(rect: egui::Rect, time: f64, events: Vec<egui::Event>) -> egui::RawInput {
+        egui::RawInput {
+            screen_rect: Some(rect),
+            time: Some(time),
+            events,
+            ..Default::default()
+        }
+    }
+
+    fn click_events(pos: egui::Pos2) -> (Vec<egui::Event>, Vec<egui::Event>) {
+        let down = vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+        ];
+        let up = vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ];
+        (down, up)
+    }
+
+    #[test]
+    fn question_overlay_buttons_remain_clickable_and_keep_parent_dialog_open() {
+        let ctx = egui::Context::default();
+        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let screen = egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0));
+        let mut open = true;
+        let mut question = Some(confirm("Confirmar".into(), "Confirmar a contratação do empréstimo?".into()));
+        let mut time = 0.0;
+
+        let mut step = |open: &mut bool, question: &mut Option<Question>, events: Vec<egui::Event>| -> Option<Reply> {
+            time += 0.25;
+            let mut reply = None;
+            let mut out = ctx.run_ui(frame_input(screen, time, events), |ui| {
+                let ctx = ui.ctx();
+                crate::motion::dialog(ctx, "finances", open, vec2(900.0, 600.0), egui::Frame::new().fill(theme::PANEL), |ui, _| {
+                    ui.label("Banco e crédito");
+                });
+                reply = question_overlay(ctx, &t, "finances", question);
+            });
+            out.textures_delta.clear();
+            reply
+        };
+
+        // Warm up layout passes so both the parent dialog and the modal have settled rects.
+        assert_eq!(step(&mut open, &mut question, vec![]), None);
+        assert_eq!(step(&mut open, &mut question, vec![]), None);
+
+        // Press and drag on the backdrop (outside the centered card), then release outside -> must not
+        // pull the backdrop above the card or close the parent dialog.
+        let outside = pos2(40.0, 40.0);
+        let (down_out, _) = click_events(outside);
+        assert_eq!(step(&mut open, &mut question, down_out), None);
+        assert!(open, "pressing backdrop must not close parent dialog");
+        // Release after dragging far so it's not a click (modal stays open).
+        assert_eq!(
+            step(
+                &mut open,
+                &mut question,
+                vec![
+                    egui::Event::PointerMoved(pos2(140.0, 140.0)),
+                    egui::Event::PointerButton { pos: pos2(140.0, 140.0), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+                ]
+            ),
+            None
+        );
+        assert!(question.is_some());
+        assert!(open);
+
+        // Find the modal card rect and click on the "Sim" button (bottom-right of the card).
+        let modal_id = egui::Id::unique(("finances", "question"));
+        let card_rect = ctx.memory(|m| m.area_rect(modal_id)).expect("modal area rect");
+        let sim_pos = pos2(card_rect.right() - 76.0, card_rect.bottom() - 32.0);
+        let (down_sim, up_sim) = click_events(sim_pos);
+        assert_eq!(step(&mut open, &mut question, down_sim), None);
+        assert_eq!(step(&mut open, &mut question, up_sim), Some(Reply::Yes), "Sim button must receive the click over the backdrop");
+        assert!(question.is_none());
+        assert!(open, "clicking Sim must keep the Finances dialog open");
+
+        // Re-open confirmation and press Esc: only the overlay closes, not the parent dialog.
+        question = Some(confirm("Confirmar".into(), "Cancelar?".into()));
+        assert_eq!(step(&mut open, &mut question, vec![]), None);
+        assert_eq!(step(&mut open, &mut question, vec![]), None);
+        let esc = vec![egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+        assert_eq!(step(&mut open, &mut question, esc.clone()), Some(Reply::No));
+        assert!(question.is_none());
+        assert!(open, "Esc on question overlay must not close parent dialog");
+
+        // Pressing Esc once the overlay is gone closes the parent dialog as expected.
+        assert_eq!(step(&mut open, &mut question, esc), None);
+        assert!(!open, "Esc with no overlay active closes parent dialog");
+    }
 }

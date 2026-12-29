@@ -185,13 +185,34 @@ impl Sim<'_> {
         if c.division > 1 && c.promotion_knockout.is_none() && above_relegated > 0 && c.promotion_knockout_places > 0 {
             // the four after the direct places play for the rest (one, or two in one round)
             let places = c.promotion_knockout_places;
-            let from = (above_relegated - places) as usize;
-            let to = from + 4;
-            let table = self.world.stage(c.league.expect("a league has its table")).clubs.clone();
-            if table.len() >= to {
-                let clubs = table[from..to].to_vec();
-                let rounds = if places == 2 { 1 } else { 0 };
-                let legs = c.two_legged_promotion_knockout.clone();
+            let league_stage = c.league.expect("a league has its table");
+            let legs = c.two_legged_promotion_knockout.clone();
+            let rounds = if places == 2 { 1 } else { 0 };
+            // Not in the original: when a league decided by a knockout also has a 2-spot promotion
+            // playoff (Brazil's 96-club Série D, 2026+), the four quarter-final losers play two
+            // 2-legged ties for the remaining two promotion places alongside the four semifinalists.
+            let qf_losers = self.world.stage(league_stage).knockout.filter(|_| places == 2).and_then(|ko| {
+                let qf = self.world.stage(ko).rounds.iter().find(|r| r.first_leg.len() == 4)?;
+                let mut losers = Vec::with_capacity(4);
+                for &m in &qf.first_leg {
+                    let g = self.world.game_match(m);
+                    for club in [g.home, g.away].into_iter().flatten() {
+                        if !qf.winners.contains(&club) && !losers.contains(&club) {
+                            losers.push(club);
+                        }
+                    }
+                }
+                (losers.len() == 4).then(|| vec![losers[0], losers[3], losers[1], losers[2]])
+            });
+            let clubs = if let Some(losers) = qf_losers {
+                Some(losers)
+            } else {
+                let from = (above_relegated - places) as usize;
+                let to = from + 4;
+                let table = &self.world.stage(league_stage).clubs;
+                (table.len() >= to).then(|| table[from..to].to_vec())
+            };
+            if let Some(clubs) = clubs {
                 let stage = self.cup_knockout(league, &clubs, rounds, legs, 1099);
                 self.world.competition_mut(league).promotion_knockout = Some(stage);
                 return;

@@ -24,6 +24,53 @@ impl Sim<'_> {
         days
     }
 
+    /// Not in the original: guarantees at least `needed` dates for late-year knockouts (e.g.
+    /// custom league patches or compressed calendars) instead of panicking when `free_days` runs
+    /// out in late December. Returns the exact `free_days` untouched whenever enough dates exist.
+    pub(crate) fn knockout_days(&mut self, kind: i32, skip_two: bool, needed: usize) -> Vec<usize> {
+        let mut days = self.free_days(kind, skip_two);
+        if days.len() >= needed {
+            return days;
+        }
+        if skip_two {
+            days = self.free_days(kind, false);
+            if days.len() >= needed {
+                return days;
+            }
+        }
+        let today = self.world.game.day.max(0) as usize;
+        // First borrow unplayed empty days (`kind == 0`), giving them `kind` so `find_next_day` visits them.
+        for i in (today + 1)..self.world.game.days.len() {
+            if days.len() >= needed {
+                break;
+            }
+            if !self.world.game.days[i].done && self.world.game.days[i].kind == 0 && !days.contains(&i) {
+                self.world.game.days[i].kind = kind;
+                days.push(i);
+            }
+        }
+        // Next borrow any remaining unplayed match days in the year.
+        for i in (today + 1)..self.world.game.days.len() {
+            if days.len() >= needed {
+                break;
+            }
+            if !self.world.game.days[i].done && !days.contains(&i) {
+                days.push(i);
+            }
+        }
+        // Last resort (already on the very last day of the year): reuse the last day of the calendar.
+        if days.is_empty() && !self.world.game.days.is_empty() {
+            let last = self.world.game.days.len() - 1;
+            self.world.game.days[last].done = false;
+            if self.world.game.days[last].kind == 0 {
+                self.world.game.days[last].kind = kind;
+            }
+            days.push(last);
+        }
+        days.sort_unstable();
+        days
+    }
+
     /// `best.I(L, int, ah, ah, int, at, v)`: a match on a calendar day, at the home club's
     /// ground unless `stadium` says otherwise. `round` only picks the venue of continental finals.
     pub fn new_match(

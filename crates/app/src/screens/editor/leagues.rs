@@ -433,9 +433,9 @@ impl EditorScreen {
                             if controls::stepper(ui, "−", d.teams > 4).clicked() {
                                 d.teams = (d.teams - 2).max(4);
                             }
-                            ui.add(egui::DragValue::new(&mut d.teams).range(4..=68));
-                            if controls::stepper(ui, "+", d.teams < 68).clicked() {
-                                d.teams = (d.teams + 2).min(68);
+                            ui.add(egui::DragValue::new(&mut d.teams).range(4..=96));
+                            if controls::stepper(ui, "+", d.teams < 96).clicked() {
+                                d.teams = (d.teams + 2).min(96);
                             }
                         });
                     });
@@ -451,7 +451,7 @@ impl EditorScreen {
                 ui.columns(4, |cols| {
                     cols[0].vertical(|ui| {
                         menu::field_label(ui, &t.text("editor-div-groups", None));
-                        let group_options = [0, 2, 4, 8, 12];
+                        let group_options = [0, 2, 4, 8, 12, 16];
                         let selected_text = if d.groups <= 1 {
                             t.text("editor-div-groups-none", None)
                         } else {
@@ -462,6 +462,9 @@ impl EditorScreen {
                             .selected_text(selected_text)
                             .show_ui(ui, |ui| {
                                 for g in group_options {
+                                    if g > 1 && d.teams / g < 2 {
+                                        continue;
+                                    }
                                     let lbl = if g == 0 {
                                         t.text("editor-div-groups-none", None)
                                     } else {
@@ -473,23 +476,48 @@ impl EditorScreen {
                                 }
                             });
                     });
+                    if d.groups > 1 && d.teams / d.groups < 2 {
+                        d.groups = 0;
+                    }
+                    // When groups > 1 (and not overall table), `knockout_teams` is qualifiers PER GROUP.
+                    let ko_options: Vec<i32> = if d.groups > 1 && !d.qualify_by_overall_table {
+                        let per_group = d.teams / d.groups;
+                        [0, 1, 2, 4, 8]
+                            .into_iter()
+                            .filter(|&k| {
+                                k == 0
+                                    || (k <= per_group
+                                        && (k * d.groups) <= 64
+                                        && (d.best_third_places || ((k * d.groups) as u32).is_power_of_two()))
+                            })
+                            .collect()
+                    } else {
+                        [0, 2, 4, 8, 16, 32]
+                            .into_iter()
+                            .filter(|&k| k == 0 || k <= d.teams)
+                            .collect()
+                    };
+                    if !ko_options.contains(&d.knockout_teams) {
+                        d.knockout_teams = 0;
+                    }
                     cols[1].vertical(|ui| {
                         menu::field_label(ui, &t.text("editor-div-knockout", None));
-                        let ko_options = [0, 2, 4, 8, 16, 32];
+                        let total_ko = if d.groups > 1 && !d.qualify_by_overall_table { d.knockout_teams * d.groups } else { d.knockout_teams };
                         let ko_text = if d.knockout_teams == 0 {
                             t.text("editor-div-knockout-none", None)
                         } else {
-                            t.text("editor-div-knockout-teams", Some(&args([("count", d.knockout_teams)])))
+                            t.text("editor-div-knockout-teams", Some(&args([("count", total_ko)])))
                         };
                         egui::ComboBox::from_id_salt(("div-ko", idx))
                             .width(ui.available_width())
                             .selected_text(ko_text)
                             .show_ui(ui, |ui| {
-                                for k in ko_options {
+                                for &k in &ko_options {
+                                    let shown = if d.groups > 1 && !d.qualify_by_overall_table { k * d.groups } else { k };
                                     let lbl = if k == 0 {
                                         t.text("editor-div-knockout-none", None)
                                     } else {
-                                        t.text("editor-div-knockout-teams", Some(&args([("count", k)])))
+                                        t.text("editor-div-knockout-teams", Some(&args([("count", shown)])))
                                     };
                                     if ui.selectable_label(d.knockout_teams == k, lbl).clicked() {
                                         d.knockout_teams = k;

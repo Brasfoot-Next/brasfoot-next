@@ -700,3 +700,21 @@ pub fn icon_button(ui: &mut egui::Ui, glyph: &str, size: f32, color: egui::Color
     paint_icon(ui.painter(), rect.shrink(pad), glyph, tint);
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brasfoot_model::saved::{Competition, CompetitionKind};
+
+    #[test]
+    fn continental_super_cups_match_their_real_names() {
+        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let mut world = World::default();
+        let recopa = CompetitionId(0);
+        world.competitions.push(Competition { class: CompetitionKind::SuperCupE, ..Default::default() });
+        let uefa = CompetitionId(1);
+        world.competitions.push(Competition { class: CompetitionKind::SuperCupD, ..Default::default() });
+        assert_eq!(competition_name(&t, &world, recopa), "Recopa Sul-Americana");
+        assert_eq!(competition_name(&t, &world, uefa), "Supercopa da Europa");
+    }
+}

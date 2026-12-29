@@ -74,6 +74,15 @@ pub fn paint_pitch(painter: &egui::Painter, rect: Rect) {
         painter.rect_stroke(area(field.width() * 0.58, field.height() * 0.15), 0.0, line, egui::StrokeKind::Middle);
         painter.rect_stroke(area(field.width() * 0.28, field.height() * 0.055), 0.0, line, egui::StrokeKind::Middle);
         painter.circle_filled(pos2(field.center().x, edge + dir * field.height() * 0.105), 2.5, Color32::from_white_alpha(150));
+        // the arc at the edge of the area, by how wide and how deep it is
+        let (half, depth) = (field.width() * 0.1075, field.height() * 0.042);
+        let radius = (half * half + depth * depth) / (2.0 * depth);
+        let arc = (0..=24).map(|i| {
+            let x = half * (i as f32 / 12.0 - 1.0);
+            let y = (radius * radius - x * x).sqrt() - (radius - depth);
+            pos2(field.center().x + x, edge + dir * (field.height() * 0.15 + y))
+        });
+        painter.line(arc.collect(), line);
     }
 }
 

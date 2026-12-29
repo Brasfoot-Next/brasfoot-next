@@ -558,6 +558,7 @@ impl Career {
         let mut screen = ScreenDecisions::unattended();
         let result = catch_unwind(AssertUnwindSafe(|| brasfoot_simulation::advance_with(&mut self.world, &mut self.runtime, &mut self.systems, &mut screen)));
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         result.map_err(|panic| {
             let what = panic
                 .downcast_ref::<String>()
@@ -575,24 +576,27 @@ impl Career {
         use brasfoot_systems::windows;
         let before = windows::seen(&self.world);
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
-        // not in the game: the commercial department writes to the coach
-        let news = std::mem::take(&mut self.systems.sponsor_news);
-        if let Some(coach) = brasfoot_systems::staff::my_club(&self.world).and_then(|c| self.world.club(c).coach) {
-            for n in news {
-                brasfoot_engine::messages::send_sponsor(&mut self.world, coach, n);
-            }
-        }
+        self.deliver_sponsor_news();
         let result = result.map_err(|panic| {
             windows::calendar_tick(&mut self.world, &self.runtime.clock);
             CareerError::NotPortedYet(panic_text(panic))
         });
-        // not in the game: the coach is told that the transfer window opened or is about to close
-        if let Some(news) = windows::news_since(&before, &self.world, &self.runtime.clock)
-            && let Some(coach) = brasfoot_systems::staff::my_club(&self.world).and_then(|c| self.world.club(c).coach)
+        // not in the game: every human coach is told that the transfer window opened or is about to
+        // close
+        if windows::limits_the_player(&self.systems.config)
+            && let Some(news) = windows::news_since(&before, &self.world, &self.runtime.clock)
         {
-            brasfoot_engine::messages::send_transfer_window(&mut self.world, coach, news);
+            tell_transfer_window(&mut self.world, news);
         }
         result
+    }
+
+    /// Not in the game: the commercial department writes to the coach. Called after everything
+    /// that can end or sign a deal, so that a save or a new club never loses a message.
+    pub fn deliver_sponsor_news(&mut self) {
+        for (coach, news) in std::mem::take(&mut self.systems.sponsor_news) {
+            brasfoot_engine::messages::send_sponsor(&mut self.world, coach, news);
+        }
     }
 
     /// `eg.qr()` when the main screen opens on the human's club: the automatic renewal and the
@@ -629,6 +633,7 @@ impl Career {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         screen.substitutions
     }
 
@@ -637,6 +642,7 @@ impl Career {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_penalty_taker(round, taker);
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         screen.substitutions
     }
 
@@ -645,6 +651,7 @@ impl Career {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_shootout_order(round, order);
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
         screen.substitutions
     }
 
@@ -722,6 +729,7 @@ impl Career {
             Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         }
         self.job_offers.append(&mut screen.job_offers);
+        self.deliver_sponsor_news();
     }
 
     /// `a.gO.rT()`: the coach takes one of the clubs that asked for him, and the main screen
@@ -733,6 +741,16 @@ impl Career {
         self.sim().take_job(coach, club);
         let _ = self.mod_tick();
         true
+    }
+}
+
+/// The window is the same for all: online or with more than one human coach, each with a club
+/// gets the message.
+fn tell_transfer_window(world: &mut World, news: brasfoot_model::mods::WindowNews) {
+    for coach in world.game.human_coaches.clone() {
+        if world.coach(coach).club_id.is_some() {
+            brasfoot_engine::messages::send_transfer_window(world, coach, news);
+        }
     }
 }
 
@@ -871,5 +889,18 @@ mod tests {
         assert_eq!(screen.job_offers.len(), 1);
         assert_eq!(screen.job_offers[0].coach, CoachId(1));
         assert_eq!(screen.job_offers[0].clubs, clubs);
+    }
+
+    #[test]
+    fn every_human_coach_with_a_club_hears_of_the_transfer_window() {
+        let mut world = World::default();
+        for (i, club_id) in [Some(ClubId(0)), Some(ClubId(1)), None].into_iter().enumerate() {
+            world.coaches.push(brasfoot_model::saved::Coach { club_id, ..Default::default() });
+            world.game.human_coaches.push(CoachId(i as u32));
+        }
+        let news = brasfoot_model::mods::WindowNews { closes: 0, last_week: true };
+        tell_transfer_window(&mut world, news);
+        let told: Vec<usize> = world.coaches.iter().map(|c| c.messages.len()).collect();
+        assert_eq!(told, [1, 1, 0]);
     }
 }

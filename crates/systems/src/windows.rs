@@ -7,7 +7,7 @@ use brasfoot_model::mods::WindowNews;
 use brasfoot_model::world::World;
 
 use crate::{Mod, sorte};
-use crate::config::{ModConfig, Switch};
+use crate::config::{MarketIntensity, ModConfig, Switch};
 
 /// `Janelas.janelaDoDia(Calendar)`: 1 in January or in a late pre-season window, 2 in July and
 /// August, 0 otherwise.
@@ -30,6 +30,12 @@ pub fn window_of_day(world: &World, clock: &Clock, millis: i64) -> i32 {
 /// `Janelas.aberta()`
 pub fn is_open(world: &World, clock: &Clock) -> bool {
     window_of_day(world, clock, world.today_millis()) > 0
+}
+
+/// Not in the mod: the window keeps the player from buying outside it and the market moves with
+/// it; with either off in the configuration there is nothing to tell him.
+pub fn limits_the_player(config: &ModConfig) -> bool {
+    config.on(Switch::UserWindow) && config.market() != MarketIntensity::Off
 }
 
 /// Not in the mod: the open window's last day and how many days are left until it.
@@ -394,5 +400,19 @@ pub fn calendar_tick(world: &mut World, clock: &Clock) {
         }
     } else if world.mods.windows.current.is_some() {
         close(world);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_is_told_only_when_it_limits_the_player() {
+        assert!(limits_the_player(&ModConfig::default()));
+        let mut free = ModConfig::default();
+        free.set(Switch::UserWindow, false);
+        assert!(!limits_the_player(&free));
+        assert!(!limits_the_player(&ModConfig::parse("MERCADO=DESLIGADO")));
     }
 }

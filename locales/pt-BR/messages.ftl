@@ -46,6 +46,9 @@ message-sponsor-nobody = O departamento comercial terminou a busca de patrocíni
 message-sponsor-expired = As propostas de patrocínio para a cota { $slot } venceram sem resposta. Você pode mandar buscar de novo.
 message-sponsor-ended = O contrato com a { $brand } terminou e a cota { $slot } está livre para um novo patrocinador.
 message-sponsor-signed = Fechamos com a { $brand } para a cota { $slot }: { $deal }.
+message-sponsor-master = patrocinador master
+message-sponsor-master-signed = Fechamos com a { $brand } como patrocinadora master: { $deal }.
+message-sponsor-master-ended = O contrato com a { $brand }, patrocinadora master, terminou.
 # not in the original: the transfer window
 message-subject-37 = Janela de transferências aberta
 message-window-open = A janela de transferências está aberta e fecha em { $date }. Os clubes já podem negociar jogadores.

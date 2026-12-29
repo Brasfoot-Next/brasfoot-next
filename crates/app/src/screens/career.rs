@@ -740,7 +740,9 @@ impl CareerScreen {
         ui.horizontal(|ui| {
             // the buttons sit side by side, 64 apart, closer on a narrow window so all fit
             ui.spacing_mut().item_spacing.x = 0.0;
-            let width = ((ui.available_width() - 140.0 - 4.0 * 17.0) / 18.0).clamp(44.0, 64.0);
+            // the day and the pills by it took this much in the last frame
+            let day_room = ui.data(|d| d.get_temp::<f32>(egui::Id::unique(DAY_ROOM))).unwrap_or(130.0);
+            let width = ((ui.available_width() - day_room - 10.0 - 4.0 * 17.0) / 18.0).clamp(44.0, 64.0);
             ui.data_mut(|d| d.insert_temp(egui::Id::unique(TOOL_WIDTH), width));
             ui.add_space(6.0);
             let not_yet = t.text("toolbar-not-ported", None);
@@ -907,7 +909,7 @@ impl CareerScreen {
                     navigation = Navigation::CloseCareer;
                 }
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let day = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(14.0);
                 self.today(ui, t);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -917,7 +919,12 @@ impl CareerScreen {
                         self.updates_open = true;
                     }
                 }
+                ui.max_rect().right() - ui.cursor().right()
             });
+            if (day.inner - day_room).abs() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(egui::Id::unique(DAY_ROOM), day.inner));
+                ui.ctx().request_repaint();
+            }
         });
         navigation
     }
@@ -928,7 +935,8 @@ impl CareerScreen {
     fn today(&self, ui: &mut egui::Ui, t: &Translator) {
         let (world, clock) = (&self.career.world, &self.career.runtime.clock);
         let today = format::date(t, clock, world.today_millis());
-        let Some((closes, days)) = brasfoot_systems::windows::closing(world, clock) else {
+        let open = brasfoot_systems::windows::limits_the_player(&self.career.systems.config).then(|| brasfoot_systems::windows::closing(world, clock));
+        let Some((closes, days)) = open.flatten() else {
             ui.label(egui::RichText::new(today).font(theme::bold(13.0)).color(egui::Color32::WHITE));
             return;
         };
@@ -1136,6 +1144,8 @@ fn day_button(ui: &mut egui::Ui, rect: egui::Rect, id: &str, text: &str, glyph: 
 /// A 64x60 toolbar button: the 35-pixel icon above its text (`BarraPrincipal.padronizar`).
 /// Where the toolbar keeps its buttons' width for the frame.
 const TOOL_WIDTH: &str = "tool-button-width";
+/// How much of the toolbar the day and the pills by it take.
+const DAY_ROOM: &str = "tool-day-room";
 
 fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str, glyph: &str, enabled: bool, not_ported: &str) -> egui::Response {
     let width = ui.data(|d| d.get_temp::<f32>(egui::Id::unique(TOOL_WIDTH))).unwrap_or(64.0);

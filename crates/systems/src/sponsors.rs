@@ -180,6 +180,16 @@ impl Mod<'_> {
         if let Some(k) = &mut self.world.mods.master_sponsor.contract {
             k.years -= 1;
         }
+        if k.years <= 1 {
+            self.tell_sponsor_news(SponsorNews::MasterEnded { brand: k.brand });
+        }
+    }
+
+    /// Queues a message for the coach the commercial department works for now.
+    fn tell_sponsor_news(&mut self, news: SponsorNews) {
+        if let Some(coach) = my_club(self.world).and_then(|c| self.world.club(c).coach) {
+            self.sys.sponsor_news.push((coach, news));
+        }
     }
 
     /// `Cotas.tick()`: offers past their date go, a club change drops the deals, searches
@@ -197,7 +207,9 @@ impl Mod<'_> {
         state.offers.retain(|o| o.valid_until >= today);
         if id == state.club {
             expired.retain(|slot| !state.offers.iter().any(|o| o.slot == *slot));
-            self.sys.sponsor_news.extend(expired.into_iter().map(|slot| SponsorNews::Expired { slot }));
+            for slot in expired {
+                self.tell_sponsor_news(SponsorNews::Expired { slot });
+            }
         } else {
             if state.club >= 0 {
                 // the deals were the old club's
@@ -215,7 +227,7 @@ impl Mod<'_> {
                 let state = &self.world.mods.sponsor_slots;
                 if !state.auto {
                     let count = state.offers.iter().filter(|o| o.slot == slot).count() as i32;
-                    self.sys.sponsor_news.push(if count > 0 { SponsorNews::Offers { slot, count } } else { SponsorNews::Nobody { slot } });
+                    self.tell_sponsor_news(if count > 0 { SponsorNews::Offers { slot, count } } else { SponsorNews::Nobody { slot } });
                 }
             }
         }
@@ -232,13 +244,18 @@ impl Mod<'_> {
             && let Some(best) = (0..master.offers.len()).max_by_key(|&i| master.offers[i].yearly)
         {
             self.sign_master_sponsor(best);
+            if let Some(contract) = self.world.mods.master_sponsor.contract.clone() {
+                self.tell_sponsor_news(SponsorNews::MasterSigned { contract });
+            }
         }
         for slot in SponsorSlot::ALL {
             let offers = &self.world.mods.sponsor_slots.offers;
             if let Some(best) = (0..offers.len()).filter(|&i| offers[i].slot == slot).max_by_key(|&i| offers[i].yearly) {
                 self.sign_sponsor_slot(best);
                 let signed = self.world.mods.sponsor_slots.deals.iter().find(|k| k.slot == slot).cloned();
-                self.sys.sponsor_news.extend(signed.map(|contract| SponsorNews::Signed { contract }));
+                if let Some(contract) = signed {
+                    self.tell_sponsor_news(SponsorNews::Signed { contract });
+                }
             }
             let st = &self.world.mods.sponsor_slots;
             let free = !st.deals.iter().any(|k| k.slot == slot) && !st.searches.iter().any(|x| x.0 == slot) && !st.offers.iter().any(|o| o.slot == slot);
@@ -335,8 +352,11 @@ impl Mod<'_> {
             k.years -= 1;
         }
         // the ended deals' news is not ported: a message tells them
-        self.sys.sponsor_news.extend(deals.iter().filter(|k| k.years <= 0).map(|k| SponsorNews::Ended { slot: k.slot, brand: k.brand }));
+        let ended: Vec<SponsorNews> = deals.iter().filter(|k| k.years <= 0).map(|k| SponsorNews::Ended { slot: k.slot, brand: k.brand }).collect();
         deals.retain(|k| k.years > 0);
+        for news in ended {
+            self.tell_sponsor_news(news);
+        }
         if bonus > 0 {
             self.world.club_income(club, bonus.min(i32::MAX as i64) as i32, 6);
             self.world.mods.sponsor_slots.history.push(SlotNote::TitleBonus { year: t.year, amount: bonus });
@@ -408,5 +428,67 @@ impl Mod<'_> {
         let millis = self.runtime.clock.add_days(self.world.today_millis(), days);
         let f = self.runtime.clock.fields(millis);
         f.year * 10_000 + (f.month + 1) * 100 + f.day
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ModSystems;
+    use brasfoot_model::runtime::Runtime;
+    use brasfoot_model::ids::CoachId;
+    use brasfoot_model::saved::{Club, Coach};
+
+    fn world() -> World {
+        let mut world = World::default();
+        world.clubs.push(Club { name: "Vila Exemplo".into(), coach: Some(CoachId(0)), human: true, ..Default::default() });
+        world.coaches.push(Coach { club_id: Some(ClubId(0)), ..Default::default() });
+        world.game.human_coaches.push(CoachId(0));
+        world
+    }
+
+    fn master(years: i32) -> MasterContract {
+        MasterContract { brand: 0, kind: MasterKind::Fixed, yearly: 1_000, bonus_top4: 0, bonus_league: 0, bonus_continental: 0, years }
+    }
+
+    fn sleeve(years: i32, valid_until: i32) -> SlotContract {
+        SlotContract { slot: SponsorSlot::Sleeve, brand: (0, 0), kind: SlotKind::Fixed, yearly: 500, bonus: 0, years, valid_until }
+    }
+
+    #[test]
+    fn the_automatic_sponsors_tell_the_coach_what_they_signed() {
+        let (mut world, mut sys, mut runtime) = (world(), ModSystems::default(), Runtime::default());
+        world.mods.sponsor_slots.auto = true;
+        world.mods.master_sponsor.offers = vec![master(2)];
+        world.mods.sponsor_slots.offers = vec![sleeve(3, 99_999_999)];
+        sys.with(&mut world, &mut runtime, |m| m.auto_sponsors());
+        let news = std::mem::take(&mut sys.sponsor_news);
+        assert!(news.iter().all(|(coach, _)| *coach == CoachId(0)));
+        assert!(matches!(&news[0].1, SponsorNews::MasterSigned { contract } if contract.years == 2));
+        assert!(matches!(&news[1].1, SponsorNews::Signed { contract } if contract.slot == SponsorSlot::Sleeve));
+        assert_eq!(news.len(), 2);
+        // nothing new, nothing told
+        sys.with(&mut world, &mut runtime, |m| m.auto_sponsors());
+        assert!(sys.sponsor_news.is_empty());
+    }
+
+    #[test]
+    fn the_season_end_tells_only_the_deals_that_are_over() {
+        let (mut world, mut sys, mut runtime) = (world(), ModSystems::default(), Runtime::default());
+        world.mods.master_sponsor.contract = Some(master(2));
+        world.mods.sponsor_slots.deals = vec![sleeve(2, 0)];
+        let mut end = |world: &mut World, sys: &mut ModSystems| {
+            let t = Season::current(world);
+            sys.with(world, &mut runtime, |m| {
+                m.master_sponsor_season_end(&t);
+                m.sponsor_slots_season_end(&t);
+            });
+            std::mem::take(&mut sys.sponsor_news)
+        };
+        assert!(end(&mut world, &mut sys).is_empty());
+        let news: Vec<SponsorNews> = end(&mut world, &mut sys).into_iter().map(|(_, n)| n).collect();
+        assert_eq!(news, [SponsorNews::MasterEnded { brand: 0 }, SponsorNews::Ended { slot: SponsorSlot::Sleeve, brand: (0, 0) }]);
+        // told once
+        assert!(end(&mut world, &mut sys).is_empty());
     }
 }

@@ -319,7 +319,7 @@ pitch-tip-overall = Overall { $value }
 pitch-tip-energy = Energia { $value }%
 player-position-with-role = { $position } ({ $role })
 player-line = { $position } - Lado { $side } - { $age } anos
-player-strength = Força:
+player-strength = Força
 player-value = Valor:
 player-salary = Salário:
 player-average-rating = Nota Média:
@@ -342,8 +342,7 @@ player-status-for-sale = À venda
 player-contract-until = Contrato até: { $date }
 player-contract = Contrato até:
 player-injured = Fim contusão:
-player-traits = Características:
-player-rating-mod = Overall:
+player-traits = Características
 player-no-club = Sem clube
 player-seasons = Temporadas
 player-column-season = Ano
@@ -1195,6 +1194,8 @@ squad-numbers-none-selected = Selecione um jogador
 
 # a.dk: player history
 player-history-title = { $name } ({ $position })
+player-history-side-age = Lado { $side }  ·  { $age } anos
+player-history-contract = Contrato até
 player-history-career-heading = Histórico Carreira
 player-history-season-heading = Jogos na Temporada
 player-history-column-year = Ano

@@ -236,14 +236,13 @@ pub fn trait_short(t: &Translator, id: i32) -> String {
     t.text(&format!("trait-short-{id}"), None)
 }
 
-/// A value from 0 to 100 as a bar with the number on it.
-pub fn bar(ui: &mut egui::Ui, value: i32, width: f32) {
+/// A value from 0 to 100 as a bar over `rect` with `text` on it.
+pub fn bar_at(ui: &mut egui::Ui, rect: egui::Rect, value: i32, text: &str, color: egui::Color32) {
     if modern_bars() {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ui.spacing().interact_size.y), egui::Sense::hover());
-        paint_inset_bar(ui.painter(), rect, value, &value.to_string());
+        paint_inset_bar(ui.painter(), rect, value, text, color);
         return;
     }
-    ui.add(egui::ProgressBar::new(value.clamp(0, 100) as f32 / 100.0).desired_width(width).fill(theme::ACCENT).text(value.to_string()));
+    ui.put(rect, egui::ProgressBar::new(value.clamp(0, 100) as f32 / 100.0).desired_width(rect.width()).fill(color).text(text));
 }
 
 /// "2 x 1", or "x" when not played (`I.t(false)`).
@@ -324,15 +323,20 @@ fn inset_length(bar: f32, height: f32, value: i32, text: f32) -> f32 {
 }
 
 /// The bars of the modern layout, for a value from 0 to 100: a blue part in relief set into a
-/// dark groove, with the number at its end.
-pub fn paint_inset_bar(painter: &egui::Painter, cell: egui::Rect, value: i32, text: &str) {
+/// dark groove, with the number at its end. Another `color` than the accent takes its place.
+pub fn paint_inset_bar(painter: &egui::Painter, cell: egui::Rect, value: i32, text: &str, color: egui::Color32) {
     let bar = egui::Rect::from_center_size(cell.center(), egui::vec2(cell.width(), cell.height().min(INSET_BAR)));
     let text = painter.layout_no_wrap(text.to_owned(), theme::bold(if bar.height() < INSET_BAR { 10.0 } else { 11.0 }), egui::Color32::WHITE);
     paint_pill(painter, bar, egui::Color32::from_rgb(0x05, 0x08, 0x10), egui::Color32::from_rgb(0x11, 0x19, 0x2b));
-    let mut blue = bar.shrink(INSET_EDGE);
-    blue.set_width(inset_length(bar.width(), bar.height(), value, text.size().x));
-    paint_pill(painter, blue, egui::Color32::from_rgb(0x5b, 0x9b, 0xff), egui::Color32::from_rgb(0x25, 0x63, 0xd8));
-    painter.galley(egui::pos2(blue.right() - 6.0 - text.size().x, blue.center().y - text.size().y / 2.0), text, egui::Color32::WHITE);
+    let mut fill = bar.shrink(INSET_EDGE);
+    fill.set_width(inset_length(bar.width(), bar.height(), value, text.size().x));
+    let (top, bottom) = if color == theme::ACCENT {
+        (egui::Color32::from_rgb(0x5b, 0x9b, 0xff), egui::Color32::from_rgb(0x25, 0x63, 0xd8))
+    } else {
+        (color.lerp_to_gamma(egui::Color32::WHITE, 0.12), color.lerp_to_gamma(egui::Color32::BLACK, 0.35))
+    };
+    paint_pill(painter, fill, top, bottom);
+    painter.galley(egui::pos2(fill.right() - 6.0 - text.size().x, fill.center().y - text.size().y / 2.0), text, egui::Color32::WHITE);
 }
 
 /// A rect with round ends, from one color at the top to another at the bottom.
@@ -368,7 +372,7 @@ fn paint_pill(painter: &egui::Painter, rect: egui::Rect, top: egui::Color32, bot
 pub fn club_bar(ui: &mut egui::Ui, value: i32, color: egui::Color32) -> egui::Response {
     if modern_bars() {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(122.0), 15.0), egui::Sense::hover());
-        paint_inset_bar(ui.painter(), rect, value, &format!("{value}%"));
+        paint_inset_bar(ui.painter(), rect, value, &format!("{value}%"), theme::ACCENT);
         return response;
     }
     let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(122.0), 14.0), egui::Sense::hover());

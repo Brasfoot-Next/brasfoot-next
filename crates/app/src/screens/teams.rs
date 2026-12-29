@@ -51,7 +51,7 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
 /// part is too short for the text.
 fn confidence_bar(ui: &mut egui::Ui, bar: egui::Rect, value: i32) {
     if widgets::modern_bars() {
-        widgets::paint_inset_bar(ui.painter(), bar, value, &format!("{value}%"));
+        widgets::paint_inset_bar(ui.painter(), bar, value, &format!("{value}%"), theme::ACCENT);
         return;
     }
     const PADDING: f32 = 8.0;

@@ -6,7 +6,7 @@ use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::PlayerId;
 use brasfoot_model::player::attribute;
 use brasfoot_model::world::World;
-use eframe::egui::{self, Stroke};
+use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
@@ -37,64 +37,7 @@ pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
                 *open = false;
             }
         });
-        // who he is
-        egui::Frame::new().fill(theme::CARD).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(10).inner_margin(12).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(360.0);
-                    ui.label(egui::RichText::new(t.text("player-line", Some(&args([("position", widgets::position_with_role(t, world, p)), ("side", widgets::side_short(t, x.side)), ("age", x.age.to_string())])))).font(theme::bold(14.0)));
-                    ui.horizontal(|ui| match x.club {
-                        Some(c) => {
-                            widgets::crest(ui, files, world, c, 18.0);
-                            ui.label(egui::RichText::new(&world.club(c).name).color(theme::MUTED));
-                        }
-                        None => {
-                            ui.label(egui::RichText::new(t.text("player-no-club", None)).color(theme::MUTED));
-                        }
-                    });
-                    ui.add_space(6.0);
-                    egui::Grid::new("player-info").num_columns(4).spacing([14.0, 4.0]).show(ui, |ui| {
-                        let cell = |ui: &mut egui::Ui, key: &str, value: String| {
-                            ui.label(egui::RichText::new(t.text(key, None)).color(theme::MUTED));
-                            ui.label(egui::RichText::new(value).font(theme::bold(12.0)));
-                        };
-                        cell(ui, "player-strength", x.strength.to_string());
-                        cell(ui, "player-rating-mod", brasfoot_engine::tactics::best_value(world, p).to_string());
-                        ui.end_row();
-                        cell(ui, "player-value", format::money(t, x.market_value as i64));
-                        cell(ui, "player-salary", format::money(t, x.salary as i64));
-                        ui.end_row();
-                        cell(ui, "player-contract", format::date(t, &s.career.runtime.clock, x.contract_until));
-                        cell(ui, "player-traits", format!("{} / {}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2)));
-                        ui.end_row();
-                    });
-                });
-                if world.game.individual_skills {
-                    ui.add_space(16.0);
-                    egui::Grid::new("player-attributes").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
-                        for (i, (key, a)) in [
-                            ("squad-column-goalkeeping", attribute::GOALKEEPING),
-                            ("squad-column-defending", attribute::DEFENDING),
-                            ("squad-column-playmaking", attribute::PLAYMAKING),
-                            ("squad-column-finishing", attribute::FINISHING),
-                            ("squad-column-speed", attribute::SPEED),
-                            ("squad-column-technique", attribute::TECHNIQUE),
-                            ("squad-column-passing", attribute::PASSING),
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        {
-                            ui.label(egui::RichText::new(t.text(key, None)).color(theme::MUTED));
-                            widgets::bar(ui, x.attributes[a], 120.0);
-                            if i % 2 == 1 {
-                                ui.end_row();
-                            }
-                        }
-                    });
-                }
-            });
-        });
+        who_he_is(ui, s, t, files, p);
         ui.add_space(12.0);
         let height = ui.available_height();
         ui.columns(2, |cols| {
@@ -102,6 +45,83 @@ pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
             season_matches(&mut cols[1], t, files, s, p, height);
         });
     });
+}
+
+/// The height of the card at the top, and of each of its four rows.
+const CARD_HEIGHT: f32 = 146.0;
+const CARD_ROW: f32 = 30.0;
+
+/// The card at the top: his club, position, strength and traits; his value, salary, contract and
+/// energy; and, with individual skills, his attributes from the defense to the attack, with the
+/// overall as the last one.
+fn who_he_is(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFiles, p: PlayerId) {
+    let world = &s.career.world;
+    let x = world.player(p);
+    let overall = brasfoot_engine::tactics::best_value(world, p);
+    let (card, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CARD_HEIGHT), egui::Sense::hover());
+    let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(card));
+    ui.painter().rect(card, 10.0, theme::CARD, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    let at = |x: f32, row: usize| card.min + egui::vec2(x, 28.0 + row as f32 * CARD_ROW);
+    let label = |ui: &egui::Ui, x: f32, row: usize, text: String| ui.painter().text(at(x, row), egui::Align2::LEFT_CENTER, text, theme::regular(12.0), theme::MUTED);
+    let fact = |ui: &egui::Ui, x: f32, right: f32, row: usize, key: &str, value: String| {
+        let name = label(ui, x, row, t.text(key, None));
+        let value = widgets::fit_text(ui.painter(), value.trim_end(), theme::bold(12.5), at(right, row).x - name.right() - 8.0);
+        ui.painter().text(at(right, row), egui::Align2::RIGHT_CENTER, value, theme::bold(12.5), theme::TEXT);
+    };
+    let divider = |ui: &egui::Ui, x: f32| ui.painter().vline(card.left() + x, card.y_range().shrink(16.0), Stroke::new(1.0, theme::GRID));
+
+    // his club, with the position in its color
+    let (left, right) = if x.club.is_some() { (110.0, 289.0) } else { (24.0, 289.0) };
+    let club = match x.club {
+        Some(c) => {
+            let crest = egui::Rect::from_center_size(egui::pos2(card.left() + 56.0, card.center().y), egui::Vec2::splat(72.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(crest), |ui| widgets::crest(ui, files, world, c, 72.0));
+            world.club(c).name.clone()
+        }
+        None => t.text("player-no-club", None),
+    };
+    let club = widgets::fit_text(ui.painter(), &club, theme::bold(16.0), right - left);
+    ui.painter().text(at(left, 0), egui::Align2::LEFT_CENTER, club, theme::bold(16.0), theme::TEXT);
+    let side_and_age = t.text("player-history-side-age", Some(&args([("side", widgets::side_short(t, x.side)), ("age", x.age.to_string())])));
+    let side_and_age = ui.painter().layout_no_wrap(side_and_age, theme::regular(12.0), theme::TEXT);
+    let position = widgets::position_with_role(t, world, p);
+    let mut title = ui.painter().layout_no_wrap(position.clone(), theme::bold(12.0), Color32::WHITE);
+    // the window's title has the position already, so a long one leaves only the role
+    if title.size().x + 24.0 + side_and_age.size().x > right - left {
+        title = ui.painter().layout_no_wrap(widgets::role_name(t, brasfoot_engine::tactics::role(world, p)), theme::bold(12.0), Color32::WHITE);
+    }
+    let chip = egui::Rect::from_min_size(at(left, 1) - egui::vec2(0.0, 10.0), egui::vec2(title.size().x + 16.0, 20.0));
+    ui.painter().rect_filled(chip, 5.0, theme::position_color(x.position));
+    ui.painter().galley(chip.center() - title.size() * 0.5, title, Color32::WHITE);
+    ui.painter().galley(egui::pos2(chip.right() + 8.0, chip.center().y - side_and_age.size().y * 0.5), side_and_age, theme::TEXT);
+    ui.interact(chip, ui.scope_id().with("player-position"), egui::Sense::hover()).on_hover_text(position);
+    fact(ui, left, right, 2, "player-strength", x.strength.to_string());
+    fact(ui, left, right, 3, "player-traits", format!("{} / {}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2)));
+
+    divider(ui, 312.0);
+    fact(ui, 334.0, 538.0, 0, "squad-column-value", format::money(t, x.market_value as i64));
+    fact(ui, 334.0, 538.0, 1, "squad-column-salary", format::money(t, x.salary as i64));
+    fact(ui, 334.0, 538.0, 2, "player-history-contract", format::date(t, &s.career.runtime.clock, x.contract_until));
+    let bar = |x: f32, row: usize, width: f32| egui::Rect::from_min_size(at(x, row) - egui::vec2(0.0, 9.0), egui::vec2(width, 18.0));
+    label(ui, 334.0, 3, t.text("squad-column-energy", None));
+    widgets::bar_at(ui, bar(418.0, 3, 120.0), x.fitness, &format!("{}%", x.fitness), theme::energy_color(x.fitness));
+
+    divider(ui, 560.0);
+    if !world.game.individual_skills {
+        fact(ui, 584.0, 788.0, 0, "squad-column-rating", overall.to_string());
+        return;
+    }
+    let width = ((card.width() - 708.0) / 2.0).max(60.0);
+    let columns = [
+        (584.0, 34.0, [("goalkeeping", x.attributes[attribute::GOALKEEPING]), ("defending", x.attributes[attribute::DEFENDING]), ("passing", x.attributes[attribute::PASSING]), ("playmaking", x.attributes[attribute::PLAYMAKING])]),
+        (632.0 + width, 52.0, [("technique", x.attributes[attribute::TECHNIQUE]), ("speed", x.attributes[attribute::SPEED]), ("finishing", x.attributes[attribute::FINISHING]), ("rating", overall)]),
+    ];
+    for (left, label_width, values) in columns {
+        for (row, (key, value)) in values.into_iter().enumerate() {
+            label(ui, left, row, t.text(&format!("squad-column-{key}"), None));
+            widgets::bar_at(ui, bar(left + label_width, row, width), value, &value.to_string(), theme::ACCENT);
+        }
+    }
 }
 
 fn heading(ui: &mut egui::Ui, key: &str, t: &Translator) {

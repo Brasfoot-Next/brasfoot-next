@@ -8,7 +8,7 @@ use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::ClubId;
 use brasfoot_model::mods::{ClubAssets, Pillar};
 use brasfoot_model::world::World;
-use brasfoot_systems::assets::{self as sys, AssetsError, CAMPAIGN_COST, CAMPAIGN_MARKETING, LEVEL_COST, MAX_LEVEL, NamingOffer};
+use brasfoot_systems::assets::{self as sys, AssetsError, CAMPAIGN_COST, CAMPAIGN_MARKETING, LEVEL_COST, MAX_LEVEL};
 use brasfoot_systems::config::ModConfig;
 use brasfoot_systems::economy::is_national_team;
 use eframe::egui::{self, Color32, vec2};
@@ -18,7 +18,10 @@ use crate::screens::career::CareerScreen;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, Cell, GOLD, GOLD_DARK, GREEN, SOFT};
 use crate::{format, motion, theme};
-use crate::screens::controls;
+use crate::screens::{controls, widgets};
+use crate::glyphs;
+
+mod stadium_tab;
 
 /// `nomesSetores`
 const SECTORS: [&str; 4] = ["assets-sector-general", "assets-sector-stand", "assets-sector-chairs", "assets-sector-box"];
@@ -41,6 +44,8 @@ pub struct AssetsState {
     auto: bool,
     scope: usize,
     sort: usize,
+    /// The naming-rights offer picked, not signed yet.
+    offer: Option<usize>,
     question: Option<Question>,
     pending: Option<Pending>,
     /// The academy's button closes this and opens the youth panel.
@@ -54,7 +59,7 @@ impl AssetsState {
     pub fn new(s: &mut CareerScreen, club: ClubId) -> Self {
         let career = &mut s.career;
         career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_tick());
-        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, scope: 0, sort: 0, question: None, pending: None, open_youth: false, open_classic: false };
+        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, scope: 0, sort: 0, offer: None, question: None, pending: None, open_youth: false, open_classic: false };
         state.reset_prices(&career.world, club);
         state
     }
@@ -138,34 +143,15 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
         let career = &mut s.career;
         let data = career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_data(club));
         let upkeep_total = career.systems.with(&mut career.world, &mut career.runtime, |m| m.monthly_upkeep(club));
-        let world = &career.world;
-        let Some(stadium) = world.club(club).stadium else { return };
-        let st = world.stadium(stadium);
-        // the header: the title, and the summary on the right (below it when there is no room)
-        let name = world.club(club).name.to_uppercase();
-        let capacity: i32 = st.capacity.iter().sum();
-        let summary = t.text(
-            "assets-summary",
-            Some(&args([
-                ("cash", format::money(t, world.club(club).cash)),
-                ("stadium", st.name.clone()),
-                ("capacity", format::thousands(t, capacity as i64)),
-                ("limit", format::thousands(t, sys::total_limit(world) as i64)),
-                ("upkeep", format::mi(t, upkeep_total)),
-            ])),
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(t.text("assets-header", Some(&args([("club", name)])))).font(theme::bold(18.0)).color(GOLD));
-            ui.add_space(12.0);
-            ui.label(egui::RichText::new(summary).font(theme::regular(12.0)).color(theme::MUTED));
-        });
-        ui.add_space(8.0);
+        if widgets::dialog_title(ui, files, Some(glyphs::STADIUM), &t.text("assets-header", None)) {
+            *open = false;
+        }
         let names: Vec<String> = TABS.iter().map(|k| t.text(k, None)).collect();
         if let Some(i) = controls::tabs(ui, &names, state.tab) {
             state.tab = i;
         }
         ui.add_space(10.0);
-        let footer = 34.0;
+        let footer = 42.0;
         let body = (ui.available_height() - footer).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
@@ -175,13 +161,19 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
                 return;
             }
             egui::ScrollArea::vertical().id_salt(("assets-body", state.tab)).auto_shrink([false, false]).show(ui, |ui| match state.tab {
-                0 => stadium_tab(ui, s, state, club, &data, t),
+                0 => stadium_tab::show(ui, s, state, club, &data, upkeep_total, t, files),
                 1 => infra_tab(ui, s, state, club, t),
                 _ => marketing_tab(ui, s, state, club, &data, t),
             });
         });
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
-            modkit::text(ui, &t.text("assets-tip", None), 11.0, theme::MUTED);
+            if state.tab == 0 {
+                state.open_classic = controls::button(ui, &t.text("assets-button-classic", None), controls::Kind::Secondary, true).clicked();
+            } else {
+                let summary = args([("cash", format::money(t, s.career.world.club(club).cash)), ("upkeep", format::mi(t, upkeep_total))]);
+                ui.label(egui::RichText::new(t.text("assets-summary", Some(&summary))).font(theme::regular(12.0)).color(theme::MUTED));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if controls::button(ui, &t.text("assets-button-close", None), controls::Kind::Secondary, true).clicked() {
                     *open = false;
@@ -208,196 +200,6 @@ fn act(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, t: &Translat
     let career = &mut s.career;
     if let Err(e) = career.systems.with(&mut career.world, &mut career.runtime, action) {
         state.question = Some(modkit::message(title, error_text(t, &career.world, club, kind, e)));
-    }
-}
-
-// Tab 1: the stadium, its sectors and prices, the arena and the naming rights
-
-fn stadium_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
-    ui.columns(2, |cols| {
-        stadium_card(&mut cols[0], s, state, club, data, t);
-        cols[0].add_space(10.0);
-        prices_card(&mut cols[0], s, state, club, t);
-        pillar_card(&mut cols[1], s, state, club, Pillar::Arena, data, t);
-        cols[1].add_space(10.0);
-        naming_card(&mut cols[1], s, state, club, data, t);
-    });
-}
-
-fn stadium_card(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
-    let world = &s.career.world;
-    let Some(stadium) = world.club(club).stadium else { return };
-    let st = world.stadium(stadium);
-    let current: Vec<i32> = (0..4).map(|i| st.capacity.get(i).copied().unwrap_or(0)).collect();
-    let limits = sys::sector_limits(world);
-    let work = world.game.stadium_works.iter().find(|w| w.stadium == Some(stadium)).map(|w| w.until);
-    let mut start = false;
-    modkit::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        modkit::title(ui, &st.name.to_uppercase(), 15.0);
-        ui.add_space(4.0);
-        let mut pitch = t.text(&format!("assets-pitch-{}", st.condition.clamp(0, 3)), None);
-        if data.arena >= 1 {
-            pitch = t.text("assets-pitch-hybrid", Some(&args([("pitch", pitch)])));
-        }
-        let capacity: i32 = current.iter().sum();
-        modkit::text(
-            ui,
-            &t.text("assets-capacity", Some(&args([("capacity", format::thousands(t, capacity as i64)), ("limit", format::thousands(t, sys::total_limit(world) as i64)), ("pitch", pitch)]))),
-            12.0,
-            theme::TEXT,
-        );
-        let year = brasfoot_systems::economy::year(world);
-        if !data.naming_brand.is_empty() && year <= data.naming_until {
-            ui.add_space(3.0);
-            let line = t.text(
-                "assets-naming-line",
-                Some(&args([("brand", data.naming_brand.clone()), ("amount", format::mi(t, data.naming_yearly)), ("year", data.naming_until.to_string()), ("original", data.stadium_base_name.clone())])),
-            );
-            modkit::strong(ui, &line, 11.0, GREEN);
-        }
-        ui.add_space(10.0);
-        modkit::title(ui, &t.text("assets-expansion-title", None), 12.0);
-        ui.add_space(6.0);
-        if let Some(until) = work {
-            let date = format::date_medium(t, &s.career.runtime.clock, until);
-            modkit::strong(ui, &t.text("assets-works-ongoing", Some(&args([("date", date)]))), 12.0, GREEN);
-            ui.add_space(6.0);
-        }
-        let mut available = 0;
-        egui::Grid::new("assets-sectors").num_columns(3).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-            for sector in 0..4 {
-                let room = (limits[sector] - current[sector]).max(0) as i64;
-                available += room;
-                let line = t.text(
-                    "assets-sector-line",
-                    Some(&args([("sector", t.text(SECTORS[sector], None)), ("current", format::thousands(t, current[sector] as i64)), ("limit", format::thousands(t, limits[sector] as i64))])),
-                );
-                ui.label(egui::RichText::new(line).font(theme::regular(12.0)));
-                ui.label(egui::RichText::new(t.text("assets-sector-max", Some(&args([("n", format::thousands(t, room))])))).font(theme::regular(11.0)).color(theme::MUTED));
-                let step = if sector == 3 { 50 } else { 500 };
-                state.add[sector] = state.add[sector].min(room);
-                modkit::spinner(ui, &mut state.add[sector], 0, room, step.min(room.max(1)), work.is_none() && room > 0);
-                ui.end_row();
-            }
-        });
-        ui.add_space(8.0);
-        let seats: i64 = state.add.iter().sum();
-        let budget = if seats <= 0 {
-            t.text("assets-budget-empty", None)
-        } else {
-            let cost: i64 = 100_000 + (0..4).map(|i| sys::sector_cost(i, current[i], state.add[i] as i32)).sum::<i64>();
-            t.text("assets-budget", Some(&args([("seats", format::thousands(t, seats)), ("cost", format::money(t, cost)), ("days", sys::work_days(seats as i32).to_string())])))
-        };
-        modkit::text(ui, &budget, 11.0, theme::MUTED);
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            if controls::button(ui, &t.text("assets-button-fill-max", None), controls::Kind::Secondary, work.is_none() && available > 0).clicked() {
-                for sector in 0..4 {
-                    state.add[sector] = (limits[sector] - current[sector]).max(0) as i64;
-                }
-            }
-            if controls::button(ui, &t.text("assets-button-start-works", None), controls::Kind::Primary, work.is_none() && available > 0).clicked() {
-                start = true;
-            }
-        });
-    });
-    if start {
-        let add = state.add.map(|v| v as i32);
-        act(s, state, club, t, t.text("assets-works-error-title", None), Action::Works, |m| m.start_stadium_expansion(club, add));
-        if state.question.is_none() {
-            state.add = [0; 4];
-        }
-    }
-}
-
-fn prices_card(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, t: &Translator) {
-    let world = &s.career.world;
-    let suggested = brasfoot_engine::stadium::default_prices(world, 1, club);
-    let mut save = false;
-    let mut classic = false;
-    let mut auto_changed = false;
-    modkit::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        modkit::title(ui, &t.text("assets-prices-title", None), 13.0);
-        ui.add_space(4.0);
-        let line = t.text(
-            "assets-prices-suggested",
-            Some(&args([("general", suggested[0].to_string()), ("stand", suggested[1].to_string()), ("chairs", suggested[2].to_string()), ("box", suggested[3].to_string())])),
-        );
-        modkit::text(ui, &line, 11.0, theme::MUTED);
-        ui.add_space(6.0);
-        if crate::screens::menu::check_row(ui, &mut state.auto, &t.text("assets-check-auto-prices", None), true) {
-            auto_changed = true;
-        }
-        ui.add_space(6.0);
-        egui::Grid::new("assets-prices").num_columns(4).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-            for key in SECTORS {
-                ui.label(egui::RichText::new(t.text(key, None)).font(theme::bold(11.0)));
-            }
-            ui.end_row();
-            for sector in 0..4 {
-                modkit::spinner(ui, &mut state.prices[sector], 1, MAX_PRICE[sector], 1, !state.auto);
-            }
-            ui.end_row();
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            save = controls::button(ui, &t.text("assets-button-save-prices", None), controls::Kind::Secondary, true).clicked();
-            classic = controls::button(ui, &t.text("assets-button-classic", None), controls::Kind::Secondary, true).clicked();
-        });
-    });
-    let Some(stadium) = s.career.world.club(club).stadium else { return };
-    // chkSugeridos: the stadium switches at once, and the spinners show the suggested prices
-    if auto_changed {
-        s.career.world.stadium_mut(stadium).automatic_prices = state.auto;
-        if state.auto {
-            for sector in 0..4 {
-                state.prices[sector] = suggested[sector] as i64;
-            }
-        }
-    }
-    if save {
-        let st = s.career.world.stadium_mut(stadium);
-        st.automatic_prices = state.auto;
-        if !state.auto {
-            st.ticket_prices = state.prices.iter().map(|&p| p as i32).collect();
-        }
-        state.question = Some(modkit::message(t.text("assets-prices-saved-title", None), t.text("assets-prices-saved", None)));
-    }
-    if classic {
-        state.open_classic = true;
-    }
-}
-
-/// `cardPilar`: the pillar's level, the next one and its button.
-fn pillar_card(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, p: Pillar, data: &ClubAssets, t: &Translator) {
-    let level = data.level(p);
-    let key = pillar_key(p);
-    let pillar_title = t.text(key, None);
-    let mut upgrade = false;
-    modkit::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        modkit::title(ui, &t.text("assets-pillar-header", Some(&args([("pillar", pillar_title.to_uppercase()), ("level", level.to_string())]))), 14.0);
-        ui.add_space(4.0);
-        let current = t.text("assets-pillar-current", Some(&args([("name", t.text(&format!("{key}-level-{level}"), None)), ("upkeep", format::mi(t, upkeep(p, level)))])));
-        modkit::text(ui, &current, 12.0, theme::TEXT);
-        modkit::text(ui, &t.text(&format!("{key}-effect-{level}"), None), 12.0, SOFT);
-        ui.add_space(8.0);
-        if level < MAX_LEVEL {
-            let next = level + 1;
-            let cost = LEVEL_COST[next as usize];
-            modkit::strong(ui, &t.text("assets-pillar-next", Some(&args([("level", next.to_string()), ("name", t.text(&format!("{key}-level-{next}"), None))]))), 11.0, theme::TEXT);
-            modkit::text(ui, &t.text("assets-pillar-next-cost", Some(&args([("cost", format::mi(t, cost)), ("upkeep", format::mi(t, upkeep(p, next)))]))), 11.0, theme::TEXT);
-            modkit::text(ui, &t.text(&format!("{key}-effect-{next}"), None), 11.0, Color32::from_rgb(0x80, 0xd8, 0x98));
-            ui.add_space(8.0);
-            upgrade = controls::button(ui, &t.text("assets-pillar-button-upgrade", Some(&args([("level", next.to_string()), ("cost", format::mi(t, cost))]))), controls::Kind::Primary, true).clicked();
-        } else {
-            modkit::strong(ui, &t.text("assets-pillar-max", None), 12.0, GREEN);
-        }
-    });
-    if upgrade {
-        act(s, state, club, t, pillar_title, Action::Upgrade(p), |m| m.upgrade_pillar(club, p));
     }
 }
 
@@ -455,73 +257,6 @@ fn pillar_detail_card(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Asset
     });
     if upgrade {
         act(s, state, club, t, pillar_title, Action::Upgrade(p), |m| m.upgrade_pillar(club, p));
-    }
-}
-
-fn naming_card(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
-    let career = &mut s.career;
-    let year = brasfoot_systems::economy::year(&career.world);
-    let active = !data.naming_brand.is_empty() && year <= data.naming_until;
-    let offers: Vec<NamingOffer> = if active || data.arena < 3 || data.marketing < 2 { Vec::new() } else { career.systems.with(&mut career.world, &mut career.runtime, |m| m.naming_offers(club)) };
-    let fine = if active { career.systems.with(&mut career.world, &mut career.runtime, |m| m.naming_fine(club)) } else { 0 };
-    let world = &career.world;
-    let mut sign = None;
-    let mut cancel = false;
-    modkit::card().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        modkit::title(ui, &t.text("assets-naming-title", None), 14.0);
-        ui.add_space(4.0);
-        if active {
-            let name = world.club(club).stadium.map(|st| world.stadium(st).name.clone()).unwrap_or_default();
-            for (key, a) in [
-                ("assets-naming-active-1", args([("brand", data.naming_brand.clone()), ("year", data.naming_until.to_string())])),
-                ("assets-naming-active-2", args([("name", name), ("original", data.stadium_base_name.clone())])),
-                ("assets-naming-active-3", args([("amount", format::mi(t, data.naming_yearly)), ("monthly", format::mi(t, data.naming_yearly / 12))])),
-            ] {
-                modkit::text(ui, &t.text(key, Some(&a)), 12.0, theme::TEXT);
-            }
-            ui.add_space(8.0);
-            cancel = controls::button(ui, &t.text("assets-naming-cancel-button", Some(&args([("fine", format::mi(t, fine))]))), controls::Kind::Secondary, true).clicked();
-            return;
-        }
-        if data.arena < 3 || data.marketing < 2 {
-            modkit::text(ui, &t.text("assets-naming-requirements", None), 12.0, theme::MUTED);
-            modkit::text(ui, &t.text("assets-naming-requirement-arena", Some(&args([("level", data.arena)]))), 12.0, theme::MUTED);
-            modkit::text(ui, &t.text("assets-naming-requirement-marketing", Some(&args([("level", data.marketing)]))), 12.0, theme::MUTED);
-            return;
-        }
-        modkit::text(ui, &t.text("assets-naming-offers-intro", None), 11.0, theme::MUTED);
-        ui.add_space(6.0);
-        for (i, offer) in offers.iter().enumerate() {
-            modkit::item(None, None).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(ui.available_width() - 90.0);
-                        let brand = brasfoot_model::brands::NAMING_BRANDS[offer.brand];
-                        modkit::strong(ui, &t.text("assets-naming-offer-name", Some(&args([("stadium", offer.stadium_name.clone()), ("brand", brand.to_owned())]))), 11.0, theme::TEXT);
-                        let profile = t.text(&format!("assets-naming-profile-{}", offer.years), None);
-                        let line = t.text("assets-naming-offer-terms", Some(&args([("profile", profile), ("upfront", format::mi(t, offer.signing_fee)), ("annual", format::mi(t, offer.yearly))])));
-                        modkit::text(ui, &line, 11.0, SOFT);
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if controls::button(ui, &t.text("assets-button-sign", None), controls::Kind::Primary, true).clicked() {
-                            sign = Some(i);
-                        }
-                    });
-                });
-            });
-            ui.add_space(5.0);
-        }
-    });
-    if cancel {
-        let text = t.text("assets-naming-cancel-confirm", Some(&args([("fine", format::mi(t, fine)), ("brand", data.naming_brand.clone()), ("original", data.stadium_base_name.clone())])));
-        state.question = Some(modkit::confirm(t.text("assets-naming-cancel-title", None), text));
-        state.pending = Some(Pending::EndNaming);
-    }
-    if let Some(i) = sign {
-        let offer = offers[i].clone();
-        act(s, state, club, t, t.text("assets-naming-error-title", None), Action::Naming, |m| m.sign_naming(club, &offer));
     }
 }
 

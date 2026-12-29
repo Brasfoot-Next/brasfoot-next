@@ -71,6 +71,17 @@ pub fn total_limit(world: &World) -> i32 {
     sector_limits(world).iter().sum()
 }
 
+/// What each level of the arena adds to the gate, to the crowd and to the home side's strength.
+const GATE_ARENA: [f64; 6] = [0.0, 0.04, 0.08, 0.14, 0.22, 0.32];
+const CROWD_ARENA: [f64; 6] = [0.0, 0.0, 0.02, 0.04, 0.08, 0.12];
+const HOME_ARENA: [f64; 6] = [0.0, 0.0, 0.010, 0.015, 0.022, 0.030];
+
+/// The gate, the crowd and the home factor a level of the arena adds, as fractions.
+pub fn arena_gains(level: i32) -> [f64; 3] {
+    let level = level.clamp(0, MAX_LEVEL) as usize;
+    [GATE_ARENA[level], CROWD_ARENA[level], HOME_ARENA[level]]
+}
+
 /// `Patrimonio.custoSetor(int, int, int)`: the cost of adding seats to a sector.
 pub fn sector_cost(sector: usize, current: i32, add: i32) -> i64 {
     if add <= 0 {
@@ -161,8 +172,7 @@ pub fn match_bonus(world: &World, config: &ModConfig, m: MatchId, side: usize) -
     let e = assets_of(world, club).cloned().unwrap_or_default();
     let mut bonus = 1.0 + 0.004 * e.training_centre as f64;
     if side == 0 && !g.knockout {
-        const HOME: [f64; 6] = [0.0, 0.0, 0.010, 0.015, 0.022, 0.030];
-        bonus += HOME[at(e.arena)];
+        bonus += HOME_ARENA[at(e.arena)];
     }
     bonus
 }
@@ -791,9 +801,7 @@ impl Mod<'_> {
         if e.arena >= 1 {
             self.world.stadium_mut(stadium).condition = 0;
         }
-        const CROWD_ARENA: [f64; 6] = [0.0, 0.0, 0.02, 0.04, 0.08, 0.12];
         const CROWD_MARKETING: [f64; 6] = [0.0, 0.0, 0.03, 0.06, 0.10, 0.15];
-        const GATE_ARENA: [f64; 6] = [0.0, 0.04, 0.08, 0.14, 0.22, 0.32];
         let mut crowd = 1.0 + CROWD_ARENA[e.arena as usize] + CROWD_MARKETING[e.marketing as usize];
         if e.campaign_season == self.world.season() {
             const CAMPAIGN: [f64; 4] = [0.0, 0.05, 0.08, 0.12];

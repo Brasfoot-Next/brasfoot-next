@@ -17,6 +17,7 @@ clubs/<país>/<clube>/club.toml
                      youth.csv        (opcional: juniores)
                      crest.png        (escudo)
                      kit.png          (camisa 1; kit2.png e kit3.png opcionais)
+                     stadium.png      (opcional: desenho do estádio, com fundo transparente)
 leagues/<país>.toml
 state-leagues/<estado>.toml
 national-teams/<país>/crest.png, kit.png, kit2.png

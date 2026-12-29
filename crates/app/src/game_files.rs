@@ -122,6 +122,17 @@ impl GameFiles {
             .clone()
     }
 
+    /// The drawing of a club's stadium as an image URI: the data packs' one, or the same for every
+    /// club without it.
+    pub fn stadium(&self, ctx: &eframe::egui::Context, file_ref: &str) -> String {
+        let own = file_ref.contains('/').then(|| self.patches.picture(ctx, &format!("clubs/{file_ref}/{}", brasfoot_datapack::format::STADIUM))).flatten();
+        own.unwrap_or_else(|| {
+            const URI: &str = "bytes://stadium.png";
+            ctx.include_bytes(URI, &include_bytes!("../assets/stadium.png")[..]);
+            URI.to_owned()
+        })
+    }
+
     /// A file inside the game's jar, or, without the game (the web build, a desktop without
     /// it installed), inside the copy of its pictures and lists the app carries (`bundled`).
     pub fn jar_bytes(&self, path: &str) -> Option<Vec<u8>> {

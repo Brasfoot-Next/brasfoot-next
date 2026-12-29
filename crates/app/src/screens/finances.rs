@@ -24,6 +24,8 @@ use crate::screens::controls;
 mod analysis;
 
 const TABS: [&str; 8] = ["finances-tab-summary", "finances-tab-analysis", "finances-tab-statement", "finances-tab-wages", "finances-tab-sponsors", "finances-tab-transfers", "finances-tab-bank", "finances-tab-comparison"];
+/// The tab of the sponsorship slots.
+pub const SPONSORS_TAB: usize = 4;
 const BLUE: Color32 = Color32::from_rgb(0x39, 0x87, 0xe5);
 const ORANGE: Color32 = Color32::from_rgb(0xd9, 0x59, 0x26);
 const GRID: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 24);
@@ -60,7 +62,7 @@ pub struct FinancesState {
 }
 
 impl FinancesState {
-    /// `CaixaDialog.mostrar` (tab 0) or `mostrarPatrocinios` (tab 3).
+    /// `CaixaDialog.mostrar` (tab 0) or `mostrarPatrocinios` ([`SPONSORS_TAB`]).
     pub fn new(tab: usize) -> Self {
         FinancesState {
             tab: tab.min(TABS.len() - 1),
@@ -141,7 +143,7 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
                 1 => analysis::tab(ui, s, &mut state.analysis, me, t, files),
                 2 => statement_tab(ui, s, t, files),
                 3 => wages_tab(ui, s, me, t, files),
-                4 => sponsors_tab(ui, s, state, me, t, files),
+                SPONSORS_TAB => sponsors_tab(ui, s, state, me, t, files),
                 5 => transfers_tab(ui, s, me, t, files),
                 6 => bank_tab(ui, s, state, me, t, files),
                 _ => comparison_tab(ui, s, me, t, files),

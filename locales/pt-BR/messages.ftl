@@ -36,6 +36,16 @@ message-subject-32 = Vaga na Sul-Americana
 message-subject-33 = Vaga nas Oitavas da Sul-Americana
 message-subject-34 = Desejo de aposentadoria
 message-subject-35 = Vaga na Conference League
+# not in the original: the commercial department
+message-subject-36 = Patrocínio:
+message-sponsor-offers = O departamento comercial terminou a busca de patrocínio para a cota { $slot } e trouxe { $count ->
+    [1] uma proposta. Ela vale
+   *[other] { $count } propostas. Elas valem
+} por 30 dias.
+message-sponsor-nobody = O departamento comercial terminou a busca de patrocínio para a cota { $slot }, mas nenhuma empresa se interessou. Você pode mandar buscar de novo.
+message-sponsor-expired = As propostas de patrocínio para a cota { $slot } venceram sem resposta. Você pode mandar buscar de novo.
+message-sponsor-ended = O contrato com a { $brand } terminou e a cota { $slot } está livre para um novo patrocinador.
+message-sponsor-signed = Fechamos com a { $brand } para a cota { $slot }: { $deal }.
 message-body-0 = O jogador simplesmente cuspiu na cara do árbitro. 10 jogos de suspensão até que foi uma pena leve.
 message-body-1 = Ele foi punido com 10 jogos por ofensas morais ao árbitro. Essa pena foi bem pesada.
 message-body-2 = O STJD puniu o jogador por um carrinho desleal por trás, 5 jogos foi uma pena dura demais.

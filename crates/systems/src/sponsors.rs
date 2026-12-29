@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use brasfoot_model::brands;
 use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{MasterBonusReason, MasterContract, MasterKind, MasterNote, SlotContract, SlotKind, SlotNote, SponsorSlot};
+use brasfoot_model::mods::{MasterBonusReason, MasterContract, MasterKind, MasterNote, SlotContract, SlotKind, SlotNote, SponsorNews, SponsorSlot};
 use brasfoot_model::rng::java_round;
 use brasfoot_model::world::World;
 
@@ -192,8 +192,13 @@ impl Mod<'_> {
         let today = self.today_date();
         let id = self.world.club(club).id;
         let state = &mut self.world.mods.sponsor_slots;
+        let mut expired: Vec<SponsorSlot> = state.offers.iter().filter(|o| o.valid_until < today).map(|o| o.slot).collect();
+        expired.dedup();
         state.offers.retain(|o| o.valid_until >= today);
-        if id != state.club {
+        if id == state.club {
+            expired.retain(|slot| !state.offers.iter().any(|o| o.slot == *slot));
+            self.sys.sponsor_news.extend(expired.into_iter().map(|slot| SponsorNews::Expired { slot }));
+        } else {
             if state.club >= 0 {
                 // the deals were the old club's
                 state.deals.clear();
@@ -206,6 +211,12 @@ impl Mod<'_> {
             if today >= day {
                 self.world.mods.sponsor_slots.searches.retain(|s| s.0 != slot);
                 self.slot_search_result(club, slot);
+                // the automatic sponsors tell what they signed, and search again by themselves
+                let state = &self.world.mods.sponsor_slots;
+                if !state.auto {
+                    let count = state.offers.iter().filter(|o| o.slot == slot).count() as i32;
+                    self.sys.sponsor_news.push(if count > 0 { SponsorNews::Offers { slot, count } } else { SponsorNews::Nobody { slot } });
+                }
             }
         }
     }
@@ -226,6 +237,8 @@ impl Mod<'_> {
             let offers = &self.world.mods.sponsor_slots.offers;
             if let Some(best) = (0..offers.len()).filter(|&i| offers[i].slot == slot).max_by_key(|&i| offers[i].yearly) {
                 self.sign_sponsor_slot(best);
+                let signed = self.world.mods.sponsor_slots.deals.iter().find(|k| k.slot == slot).cloned();
+                self.sys.sponsor_news.extend(signed.map(|contract| SponsorNews::Signed { contract }));
             }
             let st = &self.world.mods.sponsor_slots;
             let free = !st.deals.iter().any(|k| k.slot == slot) && !st.searches.iter().any(|x| x.0 == slot) && !st.offers.iter().any(|o| o.slot == slot);
@@ -321,7 +334,8 @@ impl Mod<'_> {
             }
             k.years -= 1;
         }
-        // the ended deals' news is not ported
+        // the ended deals' news is not ported: a message tells them
+        self.sys.sponsor_news.extend(deals.iter().filter(|k| k.years <= 0).map(|k| SponsorNews::Ended { slot: k.slot, brand: k.brand }));
         deals.retain(|k| k.years > 0);
         if bonus > 0 {
             self.world.club_income(club, bonus.min(i32::MAX as i64) as i32, 6);
@@ -357,7 +371,7 @@ impl Mod<'_> {
         }
         let n = n.min(3);
         if n == 0 {
-            // the news that nobody came is not ported
+            // the news that nobody came is not ported: a message tells it
             return;
         }
         let value = self.slot_market_value(club, slot);
@@ -386,7 +400,7 @@ impl Mod<'_> {
             };
             self.world.mods.sponsor_slots.offers.push(SlotContract { slot, brand, kind, yearly, bonus, years, valid_until });
         }
-        // Jornal.noticia: the offers' news is not ported
+        // Jornal.noticia: the offers' news is not ported, a message tells them
     }
 
     /// `Caixa.daquiA(int)`: the date (yyyymmdd) that many days from today.

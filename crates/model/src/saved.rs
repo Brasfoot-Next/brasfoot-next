@@ -1374,6 +1374,9 @@ pub struct Message {
     /// The confederation (`ah.gg()`) of a continental title the new game congratulates, whose cup the original names in the text. Not in the original save.
     #[serde(default)]
     pub confederation: Option<i32>,
+    /// What a message of the commercial department says; the screens compose its text. Not in the original save.
+    #[serde(default)]
+    pub sponsor: Option<crate::mods::SponsorNews>,
 }
 
 /// The Java field initialisers of `components.as`.
@@ -1410,6 +1413,7 @@ impl Message {
             competition: Default::default(),
             money: Default::default(),
             confederation: Default::default(),
+            sponsor: Default::default(),
         }
     }
 }

@@ -573,6 +573,13 @@ impl Career {
     /// the purchases depend on, is still brought up to date.
     pub fn mod_tick(&mut self) -> Result<(), CareerError> {
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
+        // not in the game: the commercial department writes to the coach
+        let news = std::mem::take(&mut self.systems.sponsor_news);
+        if let Some(coach) = brasfoot_systems::staff::my_club(&self.world).and_then(|c| self.world.club(c).coach) {
+            for n in news {
+                brasfoot_engine::messages::send_sponsor(&mut self.world, coach, n);
+            }
+        }
         result.map_err(|panic| {
             brasfoot_systems::windows::calendar_tick(&mut self.world, &self.runtime.clock);
             CareerError::NotPortedYet(panic_text(panic))

@@ -284,6 +284,10 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
                     if let (Some(k), Some(day)) = (crate::kickoff::Kickoffs::new(world).of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
                         ui.label(egui::RichText::new(format::kickoff_with_date(t, clock, day.date, k)).font(theme::regular(11.0)).color(theme::MUTED));
                     }
+                    // not in the game: the first leg, before the second; room for the icon on the right
+                    if let Some(first) = widgets::first_leg_fitted(ui.painter(), t, world, m, theme::bold(11.0), ui.available_width() - 36.0) {
+                        ui.label(egui::RichText::new(first).font(theme::bold(11.0)).color(theme::STAR));
+                    }
                 });
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -294,8 +298,15 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
             });
         });
     }).response;
+    let tip = |r: ClubId| {
+        let open = t.text("home-open-club", Some(&args([("club", world.club(r).name.clone())])));
+        match widgets::first_leg_text(t, world, m) {
+            Some(first) => format!("{open}\n{}", t.text("first-leg", Some(&args([("score", first)])))),
+            None => open,
+        }
+    };
     if let Some(r) = rival
-        && link(ui, under, block, t.text("home-open-club", Some(&args([("club", world.club(r).name.clone())]))))
+        && link(ui, under, block, tip(r))
     {
         opens = Some(Opens::Rival(r));
     }

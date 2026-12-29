@@ -27,7 +27,7 @@ use crate::screens::menu::{self, Glyph};
 use crate::screens::match_view::{self, Live, PitchPlay, SIDE_COLORS};
 use crate::screens::pitch::{paint_pitch, slot_center};
 use crate::screens::widgets::{self, crest};
-use crate::{motion, theme};
+use crate::{motion, theme, view};
 use crate::screens::controls;
 
 /// `aq.rz`: milliseconds between ticks with a human club playing, by speed (`getVelocidade()`).
@@ -337,10 +337,42 @@ fn score_on_corner(state: &RoundState) -> bool {
     layout::match_score() == MatchScore::Corner && state.round.on && state.featured.is_some()
 }
 
+/// Where a score and, in a tie's second leg, the first leg's under it are written.
+struct ScorePlace {
+    center: egui::Pos2,
+    size: f32,
+    /// With the first leg: how far each goes from the center, and the first leg's size.
+    up: f32,
+    down: f32,
+    first_size: f32,
+}
+
+/// The score of a match in its box. Not in the original: the first leg's score under it, with the
+/// "x" of both on one axis.
+fn paint_score(ui: &egui::Ui, t: &Translator, world: &World, m: MatchId, goals: [i32; 2], area: Rect, place: ScorePlace) {
+    let line = |goals: [i32; 2], y: f32, size: f32, color: Color32| {
+        let layout = |text: String| ui.painter().layout_no_wrap(text, theme::bold(size), color);
+        let [home, away] = goals.map(|g| layout(g.to_string()).size().x);
+        let score = layout(t.text("live-round-score", Some(&args([("home", goals[0]), ("away", goals[1])]))));
+        // what is between the goals stays in the center, whatever the numbers' widths
+        let left = place.center.x - (score.size().x + home - away) / 2.0;
+        ui.painter().galley(pos2(left, y - score.size().y / 2.0), score, color);
+    };
+    let Some(first) = view::first_leg_goals(world, m) else {
+        line(goals, place.center.y, place.size, Color32::WHITE);
+        return;
+    };
+    line(goals, place.center.y - place.up, place.size, Color32::WHITE);
+    line(first, place.center.y + place.down, place.first_size, theme::STAR);
+    if let Some(tip) = widgets::first_leg_text(t, world, m) {
+        ui.interact(area, ui.scope_id().with(("first-leg", m)), egui::Sense::hover()).on_hover_text(t.text("first-leg", Some(&args([("score", tip)]))));
+    }
+}
+
 /// Not in the original: the score on the pitch's top left corner. The crests, each over its
 /// side's color, and the clock.
 #[allow(clippy::too_many_arguments)]
-fn score_board(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &RoundState, clubs: [ClubId; 2], goals: [i32; 2], pitch: Rect) {
+fn score_board(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &RoundState, m: MatchId, clubs: [ClubId; 2], goals: [i32; 2], pitch: Rect) {
     let board = Rect::from_min_size(pitch.min + egui::Vec2::splat(BOARD_MARGIN), BOARD);
     ui.painter().rect_filled(board, 10.0, theme::HEADER.gamma_multiply(0.88));
     let y = board.center().y;
@@ -350,8 +382,8 @@ fn score_board(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &Wor
         ui.painter().rect_filled(Rect::from_center_size(pos2(center.x, board.bottom() - 7.0), vec2(24.0, 3.0)), 1.5, SIDE_COLORS[side]);
         ui.interact(Rect::from_center_size(center, vec2(34.0, 40.0)), ui.scope_id().with(("board-crest", side)), egui::Sense::hover()).on_hover_text(&world.club(club).name);
     }
-    let score = t.text("live-round-score", Some(&args([("home", goals[0]), ("away", goals[1])])));
-    ui.painter().text(pos2(board.left() + 75.0, y), egui::Align2::CENTER_CENTER, score, theme::bold(22.0), Color32::WHITE);
+    let center = pos2(board.left() + 75.0, y);
+    paint_score(ui, t, world, m, goals, Rect::from_center_size(center, vec2(62.0, BOARD.y)), ScorePlace { center, size: 22.0, up: 7.0, down: 14.0, first_size: 12.0 });
     clock_dial(ui, t, state, pos2(board.right() - 29.0, y));
 }
 
@@ -460,7 +492,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
         let top = ui.cursor().top();
         let width = ui.available_width();
         if !corner {
-            score_line(ui, t, files, world, [h, a], goals);
+            score_line(ui, t, files, world, m, [h, a], goals);
         }
         // the shoot-out, once it is played (`gi` is {-1, -1} before)
         if let [p0, p1] = g.penalty_shootout[..]
@@ -489,7 +521,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
             if let Some(play) = state.pitch.as_mut() {
                 let pitch = ui.vertical_centered(|ui| match_view::pitch(ui, t, world, play, &live, size)).inner;
                 if corner {
-                    score_board(ui, t, files, world, state, [h, a], goals, pitch);
+                    score_board(ui, t, files, world, state, m, [h, a], goals, pitch);
                 }
                 if let Some(play) = state.pitch.as_ref() {
                     change_of_ends(ui, t, files, world, play, [h, a], pitch);
@@ -586,12 +618,12 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
 }
 
 /// The clubs with the score on one line, over the pitch.
-fn score_line(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clubs: [ClubId; 2], goals: [i32; 2]) {
+fn score_line(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, m: MatchId, clubs: [ClubId; 2], goals: [i32; 2]) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, 56.0), egui::Sense::hover());
     let score = Rect::from_center_size(rect.center(), vec2(120.0, 48.0));
     ui.painter().rect_filled(score, 10.0, theme::HEADER);
-    ui.painter().text(score.center(), egui::Align2::CENTER_CENTER, t.text("live-round-score", Some(&args([("home", goals[0]), ("away", goals[1])]))), theme::bold(28.0), Color32::WHITE);
+    paint_score(ui, t, world, m, goals, score, ScorePlace { center: score.center(), size: 28.0, up: 7.0, down: 14.0, first_size: 12.0 });
     for (side, club) in clubs.into_iter().enumerate() {
         let crest_center = if side == 0 { pos2(score.left() - 30.0, rect.center().y) } else { pos2(score.right() + 30.0, rect.center().y) };
         paint_crest(ui, files, world, club, Rect::from_center_size(crest_center, vec2(40.0, 40.0)));
@@ -946,8 +978,11 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 2.0, theme::ACCENT);
                 }
                 let score = Rect::from_center_size(pos2(rect.center().x, rect.top() + 16.0), vec2(56.0, 24.0));
-                p.rect_filled(score, 6.0, theme::HEADER);
-                p.text(score.center(), egui::Align2::CENTER_CENTER, t.text("live-round-score", Some(&args([("home", goals[0]), ("away", goals[1])]))), theme::bold(14.0), Color32::WHITE);
+                // the first leg makes the box taller, and the event under it goes down
+                let second_leg = view::first_leg_goals(world, m).is_some();
+                let box_rect = if second_leg { score.expand2(vec2(0.0, 4.0)) } else { score };
+                p.rect_filled(box_rect, 6.0, theme::HEADER);
+                paint_score(ui, t, world, m, goals, box_rect, ScorePlace { center: score.center(), size: 14.0, up: 5.5, down: 8.5, first_size: 10.5 });
                 for (side, club) in [(0, h), (1, a)] {
                     let crest_center = if side == 0 { pos2(score.left() - 16.0, score.center().y) } else { pos2(score.right() + 16.0, score.center().y) };
                     paint_crest(ui, files, world, club, Rect::from_center_size(crest_center, vec2(20.0, 20.0)));
@@ -966,10 +1001,11 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     let text = event_text(t, world, e);
                     let galley = ui.painter().layout_no_wrap(text, theme::regular(11.0), theme::MUTED);
                     let width = galley.size().x + 20.0;
+                    let y = rect.bottom() - if second_leg { 16.0 } else { 18.0 };
                     // in the middle, or as far to the left as the crowd needs
                     let x = (rect.center().x - width / 2.0).min(crowd_left - 8.0 - width);
-                    paint_event_icon(ui.painter(), Rect::from_min_size(pos2(x, rect.bottom() - 18.0), vec2(14.0, 14.0)), e);
-                    ui.painter().galley(pos2(x + 20.0, rect.bottom() - 18.0), galley, theme::MUTED);
+                    paint_event_icon(ui.painter(), Rect::from_min_size(pos2(x, y), vec2(14.0, 14.0)), e);
+                    ui.painter().galley(pos2(x + 20.0, y), galley, theme::MUTED);
                 }
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

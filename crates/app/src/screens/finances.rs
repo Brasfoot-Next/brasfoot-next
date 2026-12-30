@@ -127,7 +127,7 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
     let career = &mut s.career;
     career.systems.with(&mut career.world, &mut career.runtime, |m| m.cash_tick());
     let frame = egui::Frame::new().fill(theme::PANEL);
-    motion::dialog(ctx, "finances", open, vec2(1060.0, 730.0), frame, |ui, open| {
+    motion::dialog(ctx, "finances", open, motion::DialogSize::Large, frame, |ui, open| {
         header(ui, s, me, t, files);
         ui.add_space(8.0);
         let names: Vec<String> = TABS.iter().map(|k| t.text(k, None)).collect();

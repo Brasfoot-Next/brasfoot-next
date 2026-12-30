@@ -19,7 +19,6 @@ use crate::screens::modkit::{GOLD, GOLD_DARK};
 use crate::screens::widgets;
 use crate::{glyphs, motion, theme, view};
 
-const SIZE: egui::Vec2 = vec2(1088.0, 688.0);
 const SILVER: Color32 = Color32::from_rgb(0xc8, 0xd0, 0xdc);
 const BRONZE: Color32 = Color32::from_rgb(0xcd, 0x8a, 0x4c);
 
@@ -181,7 +180,7 @@ pub fn window(s: &mut CareerScreen, state: &SummaryState, ctx: &egui::Context, t
     let mut open = true;
     let world = &s.career.world;
     let frame = egui::Frame::new().fill(theme::PANEL);
-    motion::dialog(ctx, "season-summary", &mut open, SIZE, frame, |ui, open| {
+    motion::dialog(ctx, "season-summary", &mut open, motion::DialogSize::Large, frame, |ui, open| {
         hero(ui, t, files, world, state, open);
         ui.scope(|ui| {
             ui.add_space(12.0);

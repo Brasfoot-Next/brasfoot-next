@@ -245,7 +245,7 @@ fn role_key(r: LoanRole) -> &'static str {
 
 pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL);
-    motion::dialog(ctx, "satellites", open, vec2(1320.0, 820.0), frame, |ui, open| {
+    motion::dialog(ctx, "satellites", open, motion::DialogSize::Large, frame, |ui, open| {
         header(ui, s, t);
         ui.add_space(8.0);
         let names: Vec<String> = TABS.iter().map(|k| t.text(k, None)).collect();

@@ -105,7 +105,7 @@ pub fn window(
         .fill(theme::PANEL)
         .stroke(Stroke::new(1.0, GOLD_DARK));
 
-    motion::dialog(ctx, "youth_dialog", open, vec2(1240.0, 690.0), frame, |ui, open| {
+    motion::dialog(ctx, "youth_dialog", open, motion::DialogSize::Large, frame, |ui, open| {
         body(s, opt_state, ui, t, files, open);
     });
     if let Some(state) = opt_state.as_mut()

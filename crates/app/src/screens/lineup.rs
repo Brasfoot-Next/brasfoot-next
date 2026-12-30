@@ -329,7 +329,7 @@ fn player(painter: &egui::Painter, t: &Translator, world: &World, state: &Lineup
     // away from the pitch, by his own position
     let in_goal = slot.map_or(world.player(p).position == 0, |s| s == 1);
     match if in_goal { keeper } else { team }.and_then(|i| kits[i]) {
-        Some(kit) => super::pitch::kit_token(painter, t, world, p, center, room, &Worn { kit, side, slot, selected, captain, marks: state.marks_of(p) }),
+        Some(kit) => super::pitch::kit_token(painter, t, world, p, center, room, &Worn { kit, side, slot, selected, captain, marks: state.marks_of(p), events: &[], injured: false }),
         None => super::pitch::player_token(painter, t, world, p, center, true, selected, captain),
     }
 }

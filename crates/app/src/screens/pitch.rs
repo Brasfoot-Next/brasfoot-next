@@ -216,6 +216,28 @@ pub struct Worn<'a> {
     pub selected: bool,
     pub captain: bool,
     pub marks: &'a [(StatusMark, String)],
+    /// In a match: the kinds of what he did in it, after his name, and whether he is hurt.
+    pub events: &'a [i32],
+    pub injured: bool,
+}
+
+/// The most events after a name.
+const EVENTS: usize = 4;
+
+/// The events of a player drawn as a disc, at its right, and his injury.
+pub fn disc_events(painter: &egui::Painter, center: Pos2, events: &[i32], injured: bool) {
+    for (i, &kind) in events.iter().take(EVENTS).enumerate() {
+        let c = center + vec2(TOKEN + 9.0 + 14.0 * i as f32, 2.0);
+        crate::screens::round::paint_event_kind(painter, Rect::from_center_size(c, vec2(13.0, 13.0)), kind);
+    }
+    if injured {
+        injury_badge(painter, center + vec2(TOKEN * 0.8, -TOKEN * 0.8));
+    }
+}
+
+fn injury_badge(painter: &egui::Painter, center: Pos2) {
+    painter.circle(center, 9.5, Color32::WHITE, Stroke::new(1.5, theme::BAD));
+    crate::screens::round::paint_event_kind(painter, Rect::from_center_size(center, vec2(13.0, 13.0)), brasfoot_engine::simulate::event_kind::INJURY);
 }
 
 /// A player on the line-up's pitch: his kit, the role of the place at its top left, and under it
@@ -233,10 +255,11 @@ pub fn kit_token(painter: &egui::Painter, t: &Translator, world: &World, p: Play
     painter.image(w.kit, shirt, UV, Color32::WHITE);
 
     let marks = &w.marks[..w.marks.len().min(2)];
+    let events = &w.events[..w.events.len().min(EVENTS)];
     let mut job = egui::text::LayoutJob::simple_singleline(x.name.clone(), theme::bold(10.5), Color32::WHITE);
     job.wrap = egui::text::TextWrapping::truncate_at_width(100.0);
     let name = painter.layout_job(job);
-    let width = NUMBER + 5.0 + name.size().x + 6.0 + (MARK + 3.0) * marks.len() as f32;
+    let width = NUMBER + 5.0 + name.size().x + 6.0 + (MARK + 3.0) * (marks.len() + events.len()) as f32;
     let line = Rect::from_center_size(center + vec2(0.0, w.side / 2.0 + 9.0), vec2(width, 17.0));
     let shift = (room.left() - line.left()).max(0.0) + (room.right() - line.right()).min(0.0);
     let line = line.translate(vec2(shift, 0.0));
@@ -250,6 +273,10 @@ pub fn kit_token(painter: &egui::Painter, t: &Translator, world: &World, p: Play
         let c = pos2(after + (MARK + 2.0) * i as f32 + MARK / 2.0, line.center().y);
         paint_mark(painter, Rect::from_center_size(c, vec2(MARK, MARK)), *mark);
     }
+    for (i, &kind) in events.iter().enumerate() {
+        let c = pos2(after + (MARK + 2.0) * (marks.len() + i) as f32 + MARK / 2.0, line.center().y);
+        crate::screens::round::paint_event_kind(painter, Rect::from_center_size(c, vec2(MARK, MARK)), kind);
+    }
     let bar = Rect::from_min_size(pos2(line.left() + 2.0, line.bottom() + 1.5), vec2(line.width() - 4.0, 3.5));
     painter.rect_filled(bar, 2.0, Color32::from_black_alpha(190));
     let energy = x.fitness.clamp(0, 100);
@@ -260,8 +287,12 @@ pub fn kit_token(painter: &egui::Painter, t: &Translator, world: &World, p: Play
         None => widgets::role_short(t, brasfoot_engine::tactics::role(world, p)),
     };
     role_tag(painter, center + vec2(-w.side * 0.48, -w.side * 0.34), &tag);
+    let badge = center + vec2(w.side * 0.46, -w.side * 0.34);
     if w.captain {
-        captain_badge(painter, center + vec2(w.side * 0.46, -w.side * 0.34));
+        captain_badge(painter, badge + vec2(0.0, if w.injured { 18.0 } else { 0.0 }));
+    }
+    if w.injured {
+        injury_badge(painter, badge);
     }
 }
 

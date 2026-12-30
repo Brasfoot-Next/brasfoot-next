@@ -22,7 +22,7 @@ use crate::screens::widgets;
 use crate::{format, theme};
 
 /// `MatchEvent::detail` of a goal.
-const OWN_GOAL: i32 = 2;
+pub const OWN_GOAL: i32 = 2;
 const PENALTY: i32 = 3;
 const FREE_KICK: i32 = 4;
 

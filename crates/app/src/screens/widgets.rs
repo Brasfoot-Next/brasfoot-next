@@ -744,6 +744,50 @@ const TACTICS: [(&str, &[&str]); 3] = [
     ("lineup-attack-focus", &["lineup-attack-center", "lineup-attack-flanks"]),
 ];
 
+/// The picture of a tactic (`assets/tactics`) by its catalog key, for the modern layout.
+fn tactic_picture(key: &str) -> Option<menu::Picture> {
+    macro_rules! picture {
+        ($name:literal) => {
+            Some((concat!("bytes://tactics/", $name, ".png"), &include_bytes!(concat!("../../assets/tactics/", $name, ".png"))[..]))
+        };
+    }
+    match key {
+        "lineup-style-balanced" => picture!("balanced"),
+        "lineup-style-all-out-attack" => picture!("all-out-attack"),
+        "lineup-style-counter-attack" => picture!("counter-attack"),
+        "lineup-marking-light" => picture!("marking-light"),
+        "lineup-marking-heavy" => picture!("marking-heavy"),
+        "lineup-marking-very-heavy" => picture!("marking-very-heavy"),
+        "lineup-attack-center" => picture!("center"),
+        "lineup-attack-flanks" => picture!("flanks"),
+        _ => None,
+    }
+}
+
+/// A tactic's name, after its picture in the modern layout.
+fn tactic(t: &Translator, key: &str, side: f32) -> egui::Atoms<'static> {
+    let name = t.text(key, None);
+    match tactic_picture(key).filter(|_| layout::current() == Layout::Modern) {
+        Some((uri, bytes)) => (egui::Image::from_bytes(uri, bytes).fit_to_exact_size(egui::Vec2::splat(side)), name).into_atoms(),
+        None => name.into_atoms(),
+    }
+}
+
+/// `Taticas.texto(int[])`: a club's style, marking and where it attacks on one line, each clamped
+/// as `estilo`, `marcacao` and `concentrar` do.
+pub fn tactics_line(ui: &mut egui::Ui, t: &Translator, tactics: &[i32]) {
+    for (i, (_, keys)) in TACTICS.iter().enumerate() {
+        let current = (tactics.get(i + 1).copied().unwrap_or(0).max(0) as usize).min(keys.len() - 1);
+        ui.add_space(6.0);
+        if let Some(picture) = tactic_picture(keys[current]).filter(|_| layout::current() == Layout::Modern) {
+            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(17.0), egui::Sense::hover());
+            menu::modern_picture(ui.painter(), rect, Some(picture), true);
+        }
+        let name = if i == 1 { t.text("match-substitutions-marking", Some(&args([("marking", current as i32)]))) } else { t.text(keys[current], None) };
+        ui.label(egui::RichText::new(name).font(theme::regular(12.0)).color(theme::TEXT));
+    }
+}
+
 /// The three tactics combos side by side (`bz.Bg`, `Bh`, `Bi`; `cD.Do`, `Dp`, `Dn`): each
 /// writes its index into `kj()[1..=3]`.
 pub fn tactics_combos(ui: &mut egui::Ui, t: &Translator, id: &str, tactics: &mut Vec<i32>) {
@@ -758,9 +802,11 @@ pub fn tactics_combos(ui: &mut egui::Ui, t: &Translator, id: &str, tactics: &mut
                 ui.set_width(width);
                 ui.label(egui::RichText::new(t.text(label, None)).font(theme::bold(12.0)).color(theme::MUTED));
                 let current = (tactics[index].max(0) as usize).min(keys.len() - 1);
-                egui::ComboBox::from_id_salt((id, index)).width(width - 8.0).selected_text(t.text(keys[current], None)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt((id, index)).width(width - 8.0).selected_text(tactic(t, keys[current], 15.0)).show_ui(ui, |ui| {
+                    // of a height of their own: the list is measured before its pictures load
+                    ui.spacing_mut().interact_size.y = 24.0;
                     for (k, key) in keys.iter().enumerate() {
-                        if ui.selectable_label(current == k, t.text(key, None)).clicked() {
+                        if ui.selectable_label(current == k, tactic(t, key, 18.0)).clicked() {
                             tactics[index] = k as i32;
                         }
                     }

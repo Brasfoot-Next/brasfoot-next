@@ -155,6 +155,7 @@ impl App {
                         screen.newspaper_open = true;
                     }
                     Ok("preferences") => screen.preferences_open = true,
+                    Ok("credits") => screen.credits_open = true,
                     Ok("training") => screen.training_open = true,
                     Ok("stadium") => screen.open_stadium(),
                     Ok(tab) if tab.starts_with("market-") => screen.market = Some(screens::market::MarketState::new(tab["market-".len()..].parse().unwrap_or(0))),

@@ -26,6 +26,19 @@ pub fn compact_button(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool) 
     button_sized(ui, text, kind, enabled, 0.0)
 }
 
+/// A secondary button with an icon (`glyphs`) before its text, as wide as both.
+pub fn icon_button(ui: &mut egui::Ui, glyph: &str, text: &str) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::bold(12.5), theme::TEXT);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 53.0, 30.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let hover = crate::motion::toward(ui.ctx(), response.id, response.hovered(), crate::motion::HOVER);
+    ui.painter().rect(rect, 8.0, crate::motion::mix(theme::CARD, theme::HOVER, hover), Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    let icon = egui::Rect::from_center_size(egui::pos2(rect.left() + 22.0, rect.center().y), vec2(18.0, 18.0));
+    crate::screens::widgets::paint_icon(ui.painter(), icon, glyph, theme::ACCENT);
+    ui.painter().galley(egui::pos2(rect.left() + 39.0, rect.center().y - galley.size().y / 2.0), galley, theme::TEXT);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// A button as wide as the space it is in (the options of a choice).
 pub fn wide_button(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool) -> egui::Response {
     let width = ui.available_width();

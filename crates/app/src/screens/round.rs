@@ -298,8 +298,9 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
     header(state, ui, t);
     ui.add_space(12.0);
     let mut open_window = None;
+    let mut table = None;
     // the two panels take the height the controls leave
-    let corner = layout::match_score() == MatchScore::Corner;
+    let corner = layout::match_score() == MatchScore::Corner && state.round.on;
     let list_height = (ui.available_height() - if corner { 0.0 } else { 50.0 }).max(240.0);
     // with the score on the corner the controls are under the pitch, and the list goes down to the
     // window's edge
@@ -335,14 +336,19 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
         ui.add_space(14.0);
         ui.vertical(|ui| {
             ui.set_width(ui.available_width());
-            if let Some(m) = match_list(state, ui, t, files, &s.career.world, &s.career.runtime.clock, list_height) {
-                open_window = Some(m);
+            match match_list(state, ui, t, files, &s.career.world, &s.career.runtime.clock, list_height) {
+                Some(FromList::Match(m)) => open_window = Some(m),
+                Some(FromList::Table(c)) => table = Some(c),
+                None => {}
             }
         });
     });
     if !corner {
         ui.add_space(12.0);
         controls(s, state, ui, t, open);
+    }
+    if let Some(c) = table {
+        s.open_table(Some(c));
     }
     // dW: Space and Enter ask for the window of the human's match
     if state.substitutions.is_none() && ui.input(|i| i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter)) && state.round.on {
@@ -487,14 +493,15 @@ fn header(state: &RoundState, ui: &mut egui::Ui, t: &Translator) {
     ui.horizontal(|ui| {
         widgets::icon_glyph(ui, glyphs::SOCCER_BALL, 24.0, theme::ACCENT);
         ui.add_space(6.0);
-        ui.label(egui::RichText::new(t.text("live-round-title", None)).font(theme::bold(18.0)));
+        let title = if state.round.on { "live-round-title" } else { "live-round-full-time" };
+        ui.label(egui::RichText::new(t.text(title, None)).font(theme::bold(18.0)));
         // the competitions and their rounds (`dV.Hg`) are the titles of the list
         // with the score on the pitch's corner the clock is there, around the minute
-        if score_on_corner(state) {
+        if score_on_corner(state) || !state.round.on {
             return;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let progress = if state.round.on { (state.round.minute().clamp(0, 45) as f32 / 45.0).clamp(0.0, 1.0) } else { 1.0 };
+            let progress = state.round.minute().clamp(0, 45) as f32 / 45.0;
             let (bar, _) = ui.allocate_exact_size(vec2(160.0, 8.0), egui::Sense::hover());
             ui.painter().rect_filled(bar, 4.0, theme::HEADER);
             ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * progress, bar.height())), 4.0, theme::GOOD);
@@ -513,7 +520,10 @@ fn header(state: &RoundState, ui: &mut egui::Ui, t: &Translator) {
 fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, state: &mut RoundState, m: MatchId, goals: [i32; 2], height: f32, live_numbers: bool, speed: usize) -> bool {
     let g = world.game_match(m);
     let (Some(h), Some(a)) = (g.home, g.away) else { return false };
-    let finished = !state.round.on;
+    if !state.round.on {
+        final_match(ui, t, files, world, m, [h, a], goals, height);
+        return false;
+    }
     let corner = score_on_corner(state);
     let now = ui.input(|i| i.time);
     let held = state.held_penalties(world, m, now);
@@ -528,14 +538,12 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
         held: held.iter().map(|(event, _)| *event).collect(),
         board: if corner { BOARD.x + BOARD_MARGIN } else { 0.0 },
     };
-    if !finished {
-        if state.pitch.as_ref().is_none_or(|p| p.game_match() != m) {
-            state.pitch = Some(PitchPlay::new(m));
-        }
-        // before the score: the minute's goals wait for the pitch from this frame on
-        if let Some(play) = state.pitch.as_mut() {
-            play.step(ui.ctx(), t, world, &live);
-        }
+    if state.pitch.as_ref().is_none_or(|p| p.game_match() != m) {
+        state.pitch = Some(PitchPlay::new(m));
+    }
+    // before the score: the minute's goals wait for the pitch from this frame on
+    if let Some(play) = state.pitch.as_mut() {
+        play.step(ui.ctx(), t, world, &live);
     }
     // goals the pitch has not scored yet wait, in the score and in the events
     let goals = state.shown_goals(world, m, goals, now);
@@ -548,49 +556,29 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
         if !corner {
             score_line(ui, t, files, world, m, [h, a], goals);
         }
-        // the shoot-out, once it is played (`gi` is {-1, -1} before)
-        if let [p0, p1] = g.penalty_shootout[..]
-            && p0 >= 0
-            && p1 >= 0
-        {
-            ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new(t.text("live-round-penalties", Some(&args([("home", p0), ("away", p1)])))).font(theme::bold(12.0)).color(theme::ACCENT));
-            });
-        }
+        shootout(ui, t, g);
         if !corner {
             ui.add_space(8.0);
         }
         // what is left under the score, the button and the numbers apart
         let used = ui.cursor().top() - top;
         let room = (height - 28.0 - used).max(200.0);
-        if finished {
-            // the numbers and the crowd under the list take about 90
-            match_view::ratings(ui, t, world, m, (room - 36.0 - 90.0).max(120.0));
-            ui.add_space(8.0);
-        } else {
-            // clamp() panics with its max under its min: a narrow window keeps the 150
-            let under = if corner { 10.0 + UNDER_PITCH } else { 22.0 + 40.0 + 96.0 + 44.0 };
-            let pitch_height = (room - under).clamp(150.0, (width * 0.5).max(150.0));
-            let size = vec2(width.min(pitch_height * 2.1), pitch_height);
-            if let Some(play) = state.pitch.as_mut() {
-                let pitch = ui.vertical_centered(|ui| match_view::pitch(ui, t, world, play, &live, size)).inner;
-                if corner {
-                    score_board(ui, t, files, world, state, m, [h, a], goals, pitch);
-                }
-                if let Some(play) = state.pitch.as_ref() {
-                    change_of_ends(ui, t, files, world, play, [h, a], pitch);
-                }
+        // clamp() panics with its max under its min: a narrow window keeps the 150
+        let under = if corner { 10.0 + UNDER_PITCH } else { 22.0 + 40.0 + 96.0 + 44.0 };
+        let pitch_height = (room - under).clamp(150.0, (width * 0.5).max(150.0));
+        let size = vec2(width.min(pitch_height * 2.1), pitch_height);
+        if let Some(play) = state.pitch.as_mut() {
+            let pitch = ui.vertical_centered(|ui| match_view::pitch(ui, t, world, play, &live, size)).inner;
+            if corner {
+                score_board(ui, t, files, world, state, m, [h, a], goals, pitch);
             }
-            ui.add_space(if corner { 10.0 } else { 4.0 });
+            if let Some(play) = state.pitch.as_ref() {
+                change_of_ends(ui, t, files, world, play, [h, a], pitch);
+            }
         }
+        ui.add_space(if corner { 10.0 } else { 4.0 });
         // the numbers, side by side
-        let stats = [
-            ("live-round-stat-possession", g.possession.first().copied().unwrap_or(50), g.possession.get(1).copied().unwrap_or(50), true),
-            ("live-round-stat-shots", g.shots.first().copied().unwrap_or(0), g.shots.get(1).copied().unwrap_or(0), false),
-            ("live-round-stat-on-target", g.shots_on_target.first().copied().unwrap_or(0), g.shots_on_target.get(1).copied().unwrap_or(0), false),
-            ("live-round-stat-tackles", g.tackles.first().copied().unwrap_or(0), g.tackles.get(1).copied().unwrap_or(0), false),
-            ("live-round-stat-misplaced", g.values_gc.first().copied().unwrap_or(0), g.values_gc.get(1).copied().unwrap_or(0), false),
-        ];
+        let stats = numbers(g);
         if corner {
             // the numbers one under the other, the narration and the events beside them
             let events_height = (height - 28.0 - (ui.cursor().top() - top)).max(UNDER_PITCH);
@@ -630,7 +618,7 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
                 }
             });
         }
-        if !finished && !corner {
+        if !corner {
             ui.add_space(6.0);
             // the events of each side, as far as the screen has shown them, the last ones in view
             let events_height = (height - 28.0 - (ui.cursor().top() - top) - 44.0).max(40.0);
@@ -661,14 +649,153 @@ fn featured_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
                 ui.label(egui::RichText::new(text).font(theme::regular(11.0)).color(theme::MUTED));
             });
         }
-        if !finished {
-            ui.add_space(4.0);
-            ui.vertical_centered(|ui| {
-                clicked = controls::button(ui, &lineups_button(t, world, m), controls::Kind::Secondary, state.round.on).clicked();
-            });
-        }
+        ui.add_space(4.0);
+        ui.vertical_centered(|ui| {
+            clicked = controls::button(ui, &lineups_button(t, world, m), controls::Kind::Secondary, state.round.on).clicked();
+        });
     });
     clicked
+}
+
+/// The numbers of a match: the catalog key, each side's, and whether they are percentages.
+fn numbers(g: &Match) -> [(&'static str, i32, i32, bool); 5] {
+    let at = |list: &[i32], side: usize, none: i32| list.get(side).copied().unwrap_or(none);
+    [
+        ("live-round-stat-possession", at(&g.possession, 0, 50), at(&g.possession, 1, 50), true),
+        ("live-round-stat-shots", at(&g.shots, 0, 0), at(&g.shots, 1, 0), false),
+        ("live-round-stat-on-target", at(&g.shots_on_target, 0, 0), at(&g.shots_on_target, 1, 0), false),
+        ("live-round-stat-tackles", at(&g.tackles, 0, 0), at(&g.tackles, 1, 0), false),
+        ("live-round-stat-misplaced", at(&g.values_gc, 0, 0), at(&g.values_gc, 1, 0), false),
+    ]
+}
+
+/// The shoot-out, once it is played (`gi` is {-1, -1} before).
+fn shootout(ui: &mut egui::Ui, t: &Translator, g: &Match) {
+    if let [p0, p1] = g.penalty_shootout[..]
+        && p0 >= 0
+        && p1 >= 0
+    {
+        ui.vertical_centered(|ui| {
+            ui.label(egui::RichText::new(t.text("live-round-penalties", Some(&args([("home", p0), ("away", p1)])))).font(theme::bold(12.0)).color(theme::ACCENT));
+        });
+    }
+}
+
+/// The match on top once the round is over: the score with who scored, the best on the pitch and
+/// the players' ratings; in a panel of their own, the numbers.
+#[allow(clippy::too_many_arguments)] // the match, its clubs and its shown score, as score_line
+fn final_match(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, m: MatchId, clubs: [ClubId; 2], goals: [i32; 2], height: f32) {
+    const GAP: f32 = 10.0;
+    const MARGIN: f32 = 12.0;
+    let g = world.game_match(m);
+    let stats = numbers(g);
+    let under = 2.0 * MARGIN + 28.0 + DUEL_HEIGHT * stats.len() as f32;
+    let above = height - under - GAP;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    menu::panel().inner_margin(egui::Margin::symmetric(16, MARGIN as i8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let top = ui.cursor().top();
+        score_line(ui, t, files, world, m, clubs, goals);
+        shootout(ui, t, g);
+        scorers(ui, t, world, g, clubs);
+        ui.add_space(6.0);
+        let room = above - 2.0 * MARGIN - (ui.cursor().top() - top);
+        match_view::final_ratings(ui, t, files, world, m, room);
+    });
+    ui.add_space(GAP);
+    menu::panel().inner_margin(egui::Margin::symmetric(16, MARGIN as i8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        menu::panel_title(ui, &t.text("match-details-stats-heading", None), |_| {});
+        for (key, home, away, percent) in stats {
+            duel_bar(ui, &t.text(key, None), [home, away], percent);
+        }
+    });
+}
+
+/// Who scored, under his side of the score: each name once, with all his minutes.
+fn scorers(ui: &mut egui::Ui, t: &Translator, world: &World, g: &Match, clubs: [ClubId; 2]) {
+    let sides = clubs.map(|club| goals_by_player(g, club));
+    if sides.iter().all(|s| s.is_empty()) {
+        return;
+    }
+    // one player a line, his minutes next to the ball; from the fifth on, in a second column, so
+    // that a rout leaves the ratings their room
+    const LINE: f32 = 19.0;
+    const LINES: usize = 4;
+    ui.add_space(2.0);
+    let lines = sides.iter().map(Vec::len).max().unwrap_or(0).min(LINES);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE * lines as f32), egui::Sense::hover());
+    for (side, list) in sides.into_iter().enumerate() {
+        let out = if side == 0 { -1.0 } else { 1.0 };
+        let all = rect.width() / 2.0 - 8.0;
+        let width = if list.len() > LINES { all / 2.0 } else { all };
+        let texts: Vec<String> = list
+            .into_iter()
+            .map(|(p, own, minutes)| {
+                let player = p.map(|p| world.player(p).name.clone()).unwrap_or_default();
+                t.text(if own { "live-round-scorer-own" } else { "live-round-scorer" }, Some(&args([("player", player), ("minutes", minutes.join(", "))])))
+            })
+            .collect();
+        let mut cut = texts.len() > 2 * LINES;
+        for (i, text) in texts.iter().take(2 * LINES).enumerate() {
+            let y = rect.top() + LINE * ((i % LINES) as f32 + 0.5);
+            let x = rect.center().x + out * (8.0 + width * (i / LINES) as f32);
+            paint_event_kind(ui.painter(), Rect::from_center_size(pos2(x + out * 8.0, y), vec2(13.0, 13.0)), event_kind::GOAL);
+            let shown = widgets::fit_text(ui.painter(), text, theme::regular(12.5), width - 26.0);
+            cut |= shown != *text;
+            let align = if side == 0 { egui::Align2::RIGHT_CENTER } else { egui::Align2::LEFT_CENTER };
+            ui.painter().text(pos2(x + out * 20.0, y), align, shown, theme::regular(12.5), theme::TEXT);
+        }
+        if cut {
+            let half = Rect::from_two_pos(pos2(rect.center().x, rect.top()), pos2(rect.center().x + out * rect.width() / 2.0, rect.bottom()));
+            ui.interact(half, ui.scope_id().with(("scorers", side)), egui::Sense::hover()).on_hover_text(texts.join("\n"));
+        }
+    }
+}
+
+/// The minute of an event in the whole match, the added time apart. Not in the original, which
+/// counts each half from zero.
+fn match_minute(e: &MatchEvent) -> String {
+    let before = if e.half == 2 { 45 } else { 0 };
+    if e.minute > 45 { format!("{}+{}'", before + 45, e.minute - 45) } else { format!("{}'", before + e.minute) }
+}
+
+/// The goals of a side by who scored them, in the order of each one's first; his own goals apart.
+fn goals_by_player(g: &Match, club: ClubId) -> Vec<(Option<PlayerId>, bool, Vec<String>)> {
+    let mut list: Vec<(Option<PlayerId>, bool, Vec<String>)> = Vec::new();
+    for e in g.events.iter().filter(|e| e.done && e.kind == event_kind::GOAL && e.club == Some(club)) {
+        let own = e.detail == match_view::OWN_GOAL;
+        match list.iter_mut().find(|(p, o, _)| *p == e.player && *o == own) {
+            Some((_, _, minutes)) => minutes.push(match_minute(e)),
+            None => list.push((e.player, own, vec![match_minute(e)])),
+        }
+    }
+    list
+}
+
+const DUEL_HEIGHT: f32 = 22.0;
+
+/// A number of both sides, each with its bar in its color from the middle out.
+fn duel_bar(ui: &mut egui::Ui, label: &str, values: [i32; 2], percent: bool) {
+    const NUMBER: f32 = 44.0;
+    const NAME: f32 = 116.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), DUEL_HEIGHT), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    p.text(c, egui::Align2::CENTER_CENTER, label, theme::regular(12.0), theme::MUTED);
+    let total = values[0] + values[1];
+    let width = rect.width() / 2.0 - NAME / 2.0 - NUMBER;
+    for (side, value) in values.into_iter().enumerate() {
+        let out = if side == 0 { -1.0 } else { 1.0 };
+        let inner = c.x + out * NAME / 2.0;
+        let bar = |width: f32| Rect::from_two_pos(pos2(inner, c.y - 3.5), pos2(inner + out * width, c.y + 3.5));
+        p.rect_filled(bar(width), 3.0, theme::HEADER);
+        if value > 0 {
+            p.rect_filled(bar(width * value as f32 / total as f32), 3.0, SIDE_COLORS[side]);
+        }
+        let text = if percent { format!("{value}%") } else { value.to_string() };
+        p.text(pos2(inner + out * (width + NUMBER / 2.0), c.y), egui::Align2::CENTER_CENTER, text, theme::bold(12.5), theme::TEXT);
+    }
 }
 
 /// The clubs with the score on one line, over the pitch.
@@ -919,13 +1046,23 @@ pub(super) fn event_line(ui: &mut egui::Ui, t: &Translator, world: &World, e: &M
     });
 }
 
-/// The height of a match in the list.
+/// The height of a match in the list, and once the round is over.
 const LIST_ROW: f32 = 50.0;
+const FINAL_ROW: f32 = 46.0;
+
+/// What a click in the list asks for.
+enum FromList {
+    /// The window of a match.
+    Match(MatchId),
+    /// The table of a competition.
+    Table(CompetitionId),
+}
 
 /// A club's name in the list of matches, next to its crest. Not in the original: the places it is
 /// winning or losing in the table with the scores of now, on the name's outer side, the arrow
 /// next to the name.
-fn club_name(ui: &mut egui::Ui, t: &Translator, room: Rect, side: usize, name: &str, places: i32, id: egui::Id) {
+#[allow(clippy::too_many_arguments)] // a name with its place in the row and its marks
+fn club_name(ui: &mut egui::Ui, t: &Translator, room: Rect, side: usize, name: &str, winner: bool, places: i32, id: egui::Id) {
     const ARROW: egui::Vec2 = vec2(8.0, 7.0);
     const GAP: f32 = 7.0;
     // from the crest outwards: to the left for the home club
@@ -938,8 +1075,9 @@ fn club_name(ui: &mut egui::Ui, t: &Translator, room: Rect, side: usize, name: &
     let number = (places != 0).then(|| ui.painter().layout_no_wrap(places.abs().to_string(), theme::bold(11.0), color));
     let mark = number.as_ref().map_or(0.0, |n| ARROW.x + 3.0 + n.size().x);
     let most = room.width() - if places != 0 { mark + GAP } else { 0.0 };
-    let name = widgets::fit_text(ui.painter(), name, theme::regular(13.0), most);
-    let name = ui.painter().layout_no_wrap(name, theme::regular(13.0), theme::TEXT);
+    let font = if winner { theme::bold(13.0) } else { theme::regular(13.0) };
+    let name = widgets::fit_text(ui.painter(), name, font.clone(), most);
+    let name = ui.painter().layout_no_wrap(name, font, theme::TEXT);
     let width = name.size().x;
     ui.painter().galley(pos2(span(0.0, width).left(), y - name.size().y / 2.0), name, theme::TEXT);
     let Some(number) = number else { return };
@@ -971,6 +1109,26 @@ fn crowd_and_income(ui: &egui::Ui, t: &Translator, row: Rect, crowd: i32, income
     right - WIDTH
 }
 
+/// Once the round is over: the day and the time, the crowd and the income on one line, in the
+/// middle under the score.
+fn day_and_crowd(ui: &egui::Ui, t: &Translator, row: Rect, kickoff: Option<String>, crowd: i32, income: i32, color: Color32) {
+    const GAP: f32 = 14.0;
+    let mut parts: Vec<String> = kickoff.into_iter().collect();
+    if crowd > 0 {
+        let income = crate::format::money_short(t, crate::format::cut_for_short(income as i64));
+        parts.push(format!("{} {}", t.text("live-round-list-crowd", None), crate::format::thousands(t, crowd as i64)));
+        parts.push(format!("{} {income}", t.text("live-round-list-income", None)));
+    }
+    let parts: Vec<_> = parts.into_iter().map(|text| ui.painter().layout_no_wrap(text, theme::regular(10.5), color)).collect();
+    let width = parts.iter().map(|g| g.size().x + GAP).sum::<f32>() - GAP;
+    let mut x = row.center().x - width / 2.0;
+    for part in parts {
+        let size = part.size();
+        ui.painter().galley(pos2(x, row.bottom() - 10.0 - size.y / 2.0), part, color);
+        x += size.x + GAP;
+    }
+}
+
 /// A competition's title in the list: its name and the round its matches are of.
 fn competition_title(t: &Translator, world: &World, rows: &[LiveRow], c: CompetitionId) -> String {
     let first = rows.iter().filter_map(|r| r.game_match).find(|&m| world.game_match(m).competition == Some(c));
@@ -978,8 +1136,9 @@ fn competition_title(t: &Translator, world: &World, rows: &[LiveRow], c: Competi
 }
 
 /// `dV.Hs`: the matches of the group by competition. A click puts a match on top, a double
-/// click opens its window (`dV.ef`). Returns the match to open.
-fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clock: &brasfoot_model::clock::Clock, height: f32) -> Option<MatchId> {
+/// click opens its window (`dV.ef`). Once the round is over, the competition of the match on top
+/// has the button of its table.
+fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clock: &brasfoot_model::clock::Clock, height: f32) -> Option<FromList> {
     let mut open = None;
     let kickoffs = crate::kickoff::Kickoffs::new(world);
     let rows = state.shown_rows();
@@ -992,6 +1151,8 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
         Some(Score { stage: g.stage?, clubs: [g.home?, g.away?], goals: shown_goals(state, row, m) })
     };
     let scores: Vec<Score> = rows.iter().filter_map(score).collect();
+    let over = !state.round.on;
+    let featured = state.featured.and_then(|m| world.game_match(m).competition);
     let moves = state.tables.as_ref().map(|tables| tables.moves(&scores)).unwrap_or_default();
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1002,7 +1163,18 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                 let Some(m) = row.game_match else {
                     if let Some(c) = row.competition {
                         ui.add_space(4.0);
-                        ui.label(egui::RichText::new(competition_title(t, world, &rows, c)).font(theme::bold(12.0)).color(theme::MUTED));
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(competition_title(t, world, &rows, c)).font(theme::bold(12.0)).color(theme::MUTED));
+                            if over && featured == Some(c) {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    // clear of the list's scroll bar
+                                    ui.add_space(8.0);
+                                    if controls::icon_button(ui, glyphs::TABLES, &t.text("live-round-open-table", None)).clicked() {
+                                        open = Some(FromList::Table(c));
+                                    }
+                                });
+                            }
+                        });
                         ui.add_space(2.0);
                     }
                     continue;
@@ -1011,12 +1183,12 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                 let (Some(h), Some(a)) = (g.home, g.away) else { continue };
                 let held = state.held_penalties(world, m, now);
                 let goals = shown_goals(state, row, m);
-                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_ROW), egui::Sense::click());
+                let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), if over { FINAL_ROW } else { LIST_ROW }), egui::Sense::click());
                 if response.clicked() {
                     state.featured = Some(m);
                 }
                 if response.double_clicked() && state.round.on {
-                    open = Some(m);
+                    open = Some(FromList::Match(m));
                 }
                 let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
                 // a goal lights the row for a moment
@@ -1039,12 +1211,22 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     paint_crest(ui, files, world, club, Rect::from_center_size(crest_center, vec2(20.0, 20.0)));
                     let room = if side == 0 { Rect::from_x_y_ranges(rect.left() + 8.0..=crest_center.x - 16.0, score.y_range()) } else { Rect::from_x_y_ranges(crest_center.x + 16.0..=rect.right() - 8.0, score.y_range()) };
                     let places = g.stage.and_then(|stage| moves.get(&(stage, club))).copied().unwrap_or(0);
-                    club_name(ui, t, room, side, &world.club(club).name, places, response.id.with(side));
+                    let winner = over && goals[side] > goals[1 - side];
+                    club_name(ui, t, room, side, &world.club(club).name, winner, places, response.id.with(side));
+                }
+                if response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                let kickoff = kickoffs.of(world, clock, m).zip(world.game.days.get(g.day.max(0) as usize)).map(|(k, day)| crate::format::kickoff(t, clock, day.date, k));
+                if over {
+                    let color = if state.featured == Some(m) { theme::TEXT } else { theme::MUTED };
+                    day_and_crowd(ui, t, rect, kickoff, g.attendance.iter().sum(), g.income, color);
+                    continue;
                 }
                 let crowd_left = crowd_and_income(ui, t, rect, g.attendance.iter().sum(), g.income);
                 // not in the game: the kick-off slot, in the bottom-left corner
-                if let (Some(k), Some(day)) = (kickoffs.of(world, clock, m), world.game.days.get(g.day.max(0) as usize)) {
-                    ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 11.0), egui::Align2::LEFT_CENTER, crate::format::kickoff(t, clock, day.date, k), theme::regular(10.0), theme::MUTED.gamma_multiply(0.8));
+                if let Some(kickoff) = kickoff {
+                    ui.painter().text(pos2(rect.left() + 10.0, rect.bottom() - 11.0), egui::Align2::LEFT_CENTER, kickoff, theme::regular(10.0), theme::MUTED.gamma_multiply(0.8));
                 }
                 // `v.tV()`: the last event shown, under the score
                 let last = g.events.iter().enumerate().rev().find(|(i, e)| e.done && e.kind != event_kind::ASSIST && (e.club == Some(h) || e.club == Some(a)) && !state.waits(m, *i, &held));
@@ -1057,9 +1239,6 @@ fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: 
                     let x = (rect.center().x - width / 2.0).min(crowd_left - 8.0 - width);
                     paint_event_icon(ui.painter(), Rect::from_min_size(pos2(x, y), vec2(14.0, 14.0)), e);
                     ui.painter().galley(pos2(x + 20.0, y), galley, theme::MUTED);
-                }
-                if response.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
             }
         });
@@ -1539,6 +1718,15 @@ mod tests {
         let g = Match { events, ..Default::default() };
         assert_eq!(done_in_match(&g, PlayerId(7)), (false, vec![event_kind::SUBSTITUTION, event_kind::GOAL, event_kind::YELLOW]));
         assert_eq!(done_in_match(&g, PlayerId(5)), (true, vec![]));
+    }
+
+    #[test]
+    fn who_scored_twice_is_told_once_and_his_own_goal_apart() {
+        let goal = |half, minute, player, detail, club| MatchEvent { half, minute, player: Some(PlayerId(player)), ..event(event_kind::GOAL, detail, club) };
+        let events = vec![goal(1, 5, 7, 0, 1), goal(1, 16, 9, 0, 2), goal(1, 47, 7, match_view::OWN_GOAL, 2), goal(2, 3, 9, PENALTY, 2), goal(2, 48, 9, 0, 2), event(event_kind::YELLOW, 0, 2)];
+        let g = Match { events, ..Default::default() };
+        assert_eq!(goals_by_player(&g, ClubId(1)), [(Some(PlayerId(7)), false, vec!["5'".to_owned()])]);
+        assert_eq!(goals_by_player(&g, ClubId(2)), [(Some(PlayerId(9)), false, ["16'", "48'", "90+3'"].map(str::to_owned).to_vec()), (Some(PlayerId(7)), true, vec!["45+2'".to_owned()])]);
     }
 
     #[test]

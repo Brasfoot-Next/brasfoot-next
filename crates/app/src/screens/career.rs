@@ -1158,7 +1158,7 @@ const DAY_ROOM: &str = "tool-day-room";
 fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str, glyph: &str, enabled: bool, not_ported: &str) -> egui::Response {
     let width = ui.data(|d| d.get_temp::<f32>(egui::Id::unique(TOOL_WIDTH))).unwrap_or(64.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 60.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    // the modern touch: the button lights up and its icon rises a little under the mouse
+    // the modern touch: the button lights up under the mouse; its icon stays still
     let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
     if hover > 0.0 {
         ui.painter().rect_filled(rect, 6.0, theme::PANEL_HIGH.gamma_multiply(hover));
@@ -1166,10 +1166,9 @@ fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str,
     if enabled && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let pressed = if enabled && response.is_pointer_button_down_on() { 0.94 } else { 1.0 };
     // on a narrow window the buttons come closer, the icons keep their size
     let icon_size = (width * 0.7).min(35.0);
-    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0 - 2.0 * hover), egui::vec2(icon_size, icon_size) * pressed);
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0), egui::vec2(icon_size, icon_size));
     // the icon (Phosphor) in the text color, the accent under the mouse, or its picture in the
     // modern layout; the screens not ported yet are dimmed and their tooltip says so
     if layout::current() == Layout::Modern && let Some((uri, bytes)) = menu_picture(glyph) {

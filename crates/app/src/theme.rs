@@ -124,6 +124,9 @@ pub fn apply(ctx: &egui::Context) {
     v.widgets.hovered.expansion = 0.0;
     v.widgets.active.expansion = 0.0;
     v.widgets.open.expansion = 0.0;
+    // the border counts in the size of a button with its own, and egui takes the state's one out
+    // of the padding: with the same width at rest and under the mouse the button keeps its size
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::TRANSPARENT);
     // every window and popup rounded like the dialogs
     v.window_corner_radius = CornerRadius::same(12);
     v.menu_corner_radius = CornerRadius::same(10);

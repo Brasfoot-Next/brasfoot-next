@@ -389,7 +389,7 @@ fn more_row(ui: &mut egui::Ui, text: &str, open: bool, on: bool) -> egui::Respon
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn triangle(painter: &egui::Painter, center: egui::Pos2, half: f32, down: bool, color: egui::Color32) {
+pub(super) fn triangle(painter: &egui::Painter, center: egui::Pos2, half: f32, down: bool, color: egui::Color32) {
     let y = if down { half * 0.7 } else { -half * 0.7 };
     // egui fills the points of a triangle clockwise
     let mut points = vec![center + egui::vec2(-half, -y), center + egui::vec2(half, -y), center + egui::vec2(0.0, y)];

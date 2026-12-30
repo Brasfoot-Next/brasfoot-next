@@ -51,6 +51,16 @@ pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: C
     }
 }
 
+/// A club's crest in the row of a table, with volume even that small in the modern layout.
+pub fn paint_row_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: ClubId, rect: egui::Rect) {
+    let c = world.club(club);
+    if let Some(design) = designed_crest(world, club) {
+        crate::screens::crest_art::paint(ui, rect, design, &c.name);
+    } else if let Some(uri) = files.crest(ui.ctx(), &c.file_ref) {
+        crate::screens::crest_volume::small(ui.ctx(), uri, rect.height()).paint_at(ui, rect);
+    }
+}
+
 /// The crest a satellite's owner designed for it, worn instead of the game's picture.
 pub fn designed_crest(world: &World, club: ClubId) -> Option<&neofoot_model::mods::CrestDesign> {
     world.mods.satellites.as_ref().and_then(|s| s.management(world.club(club).id)).and_then(|m| m.crest_design.as_ref())

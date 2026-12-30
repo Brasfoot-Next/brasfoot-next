@@ -120,7 +120,7 @@ pub fn window(s: &mut CareerScreen, state: &mut ManagementState, ctx: &egui::Con
             state.tab = i;
         }
         ui.add_space(8.0);
-        let body = (ui.available_height() - 40.0).max(0.0);
+        let body = (ui.available_height() - 42.0).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
             let Some(me) = s.career.human_club() else {

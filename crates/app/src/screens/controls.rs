@@ -121,3 +121,48 @@ pub fn segmented(ui: &mut egui::Ui, choices: &[String], selected: usize) -> Opti
     });
     clicked
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where a widget is at rest, under the mouse and pressed.
+    fn rects(add: fn(&mut egui::Ui) -> egui::Response) -> [egui::Rect; 3] {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 0.5;
+            let mut rect = egui::Rect::NOTHING;
+            let input = egui::RawInput { screen_rect: Some(screen), time: Some(time), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| rect = add(ui).rect);
+            out.textures_delta.clear();
+            rect
+        };
+        frame(vec![]);
+        let rest = frame(vec![]);
+        let pos = rest.center();
+        frame(vec![egui::Event::PointerMoved(pos)]);
+        let hovered = frame(vec![]);
+        frame(vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+        [rest, hovered, frame(vec![])]
+    }
+
+    #[test]
+    fn a_button_keeps_its_size_under_the_mouse_and_pressed() {
+        let widgets: [(&str, fn(&mut egui::Ui) -> egui::Response); 6] = [
+            ("primary", |ui| compact_button(ui, "Um texto comprido de exemplo", Kind::Primary, true)),
+            ("secondary", |ui| compact_button(ui, "Um texto comprido de exemplo", Kind::Secondary, true)),
+            ("stepper", |ui| stepper(ui, "+", true)),
+            ("tab", |ui| tab(ui, "Um texto comprido de exemplo", false, true, "")),
+            ("plain", |ui| ui.button("Exemplo")),
+            ("outlined", |ui| ui.add(egui::Button::new("Exemplo").stroke(Stroke::new(1.0, theme::BORDER)))),
+        ];
+        for (name, add) in widgets {
+            let [rest, hovered, pressed] = rects(add);
+            assert_eq!(rest, hovered, "{name} under the mouse");
+            assert_eq!(rest, pressed, "{name} pressed");
+        }
+    }
+}

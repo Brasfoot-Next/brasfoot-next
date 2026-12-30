@@ -705,7 +705,7 @@ impl Career {
             return Err(CareerError::NotPortedYet(panic_text(panic)));
         }
         let mut round = self.start_live_round()?;
-        self.finish_live_round(&mut round);
+        self.finish_live_round(&mut round, |_| {});
         Ok(())
     }
 
@@ -723,10 +723,13 @@ impl Career {
         }
     }
 
-    pub fn finish_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) {
+    /// The rest of the round at once, without its questions. `seen` gets the round after each
+    /// tick: it drops the rows of a group of matches as it goes on to the next.
+    pub fn finish_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, mut seen: impl FnMut(&brasfoot_simulation::human::round::LiveRound)) {
         let mut screen = ScreenDecisions::unattended();
         while round.on {
             Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
+            seen(round);
         }
         self.job_offers.append(&mut screen.job_offers);
         self.deliver_sponsor_news();

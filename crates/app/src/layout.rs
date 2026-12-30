@@ -26,12 +26,57 @@ pub enum MatchScore {
     Corner,
 }
 
+/// UI scale preference chosen in Options, persisted locally (not in the save).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UiScale {
+    /// Fits the window automatically (`zoom_for`).
+    #[default]
+    Auto,
+    P80,
+    P90,
+    P100,
+    P110,
+    P125,
+    P140,
+}
+
+impl UiScale {
+    pub const ALL: [UiScale; 7] = [UiScale::Auto, UiScale::P80, UiScale::P90, UiScale::P100, UiScale::P110, UiScale::P125, UiScale::P140];
+
+    pub fn factor(self) -> Option<f32> {
+        match self {
+            UiScale::Auto => None,
+            UiScale::P80 => Some(0.80),
+            UiScale::P90 => Some(0.90),
+            UiScale::P100 => Some(1.00),
+            UiScale::P110 => Some(1.10),
+            UiScale::P125 => Some(1.25),
+            UiScale::P140 => Some(1.40),
+        }
+    }
+
+    pub fn percent(self) -> Option<i32> {
+        match self {
+            UiScale::Auto => None,
+            UiScale::P80 => Some(80),
+            UiScale::P90 => Some(90),
+            UiScale::P100 => Some(100),
+            UiScale::P110 => Some(110),
+            UiScale::P125 => Some(125),
+            UiScale::P140 => Some(140),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Stored {
     #[serde(default)]
     layout: Layout,
     #[serde(default)]
     match_score: MatchScore,
+    #[serde(default)]
+    ui_scale: UiScale,
 }
 
 /// The choices in use, read from the disk once.
@@ -78,6 +123,15 @@ pub fn set_match_score(match_score: MatchScore) {
     change(|s| s.match_score = match_score);
 }
 
+/// The UI scale the player chose (`Auto` follows the window size).
+pub fn ui_scale() -> UiScale {
+    choices().ui_scale
+}
+
+pub fn set_ui_scale(ui_scale: UiScale) {
+    change(|s| s.ui_scale = ui_scale);
+}
+
 /// The stored choice; a file that cannot be read, or a layout this version does not know, is the modern.
 fn parse(text: &str) -> Stored {
     serde_json::from_str(text).unwrap_or_default()
@@ -88,8 +142,8 @@ fn load() -> Stored {
     // BF_MATCH_SCORE=corner the place of the match's score
     let match_score = if std::env::var("BF_MATCH_SCORE").as_deref() == Ok("corner") { MatchScore::Corner } else { MatchScore::Above };
     match std::env::var("BF_LAYOUT").as_deref() {
-        Ok("classic") => return Stored { layout: Layout::Classic, match_score },
-        Ok("modern") => return Stored { layout: Layout::Modern, match_score },
+        Ok("classic") => return Stored { layout: Layout::Classic, match_score, ui_scale: UiScale::Auto },
+        Ok("modern") => return Stored { layout: Layout::Modern, match_score, ui_scale: UiScale::Auto },
         _ => {}
     }
     // tests and screenshots: nothing remembered, nothing written
@@ -130,8 +184,10 @@ mod tests {
     fn the_stored_choice_comes_back() {
         for layout in [Layout::Classic, Layout::Modern] {
             for match_score in [MatchScore::Above, MatchScore::Corner] {
-                let stored = Stored { layout, match_score };
-                assert_eq!(parse(&serde_json::to_string(&stored).unwrap()), stored);
+                for ui_scale in UiScale::ALL {
+                    let stored = Stored { layout, match_score, ui_scale };
+                    assert_eq!(parse(&serde_json::to_string(&stored).unwrap()), stored);
+                }
             }
         }
     }
@@ -145,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_file_without_the_match_score_keeps_its_layout() {
-        assert_eq!(parse(r#"{"layout":"modern"}"#), Stored { layout: Layout::Modern, match_score: MatchScore::Above });
+        assert_eq!(parse(r#"{"layout":"modern"}"#), Stored { layout: Layout::Modern, match_score: MatchScore::Above, ui_scale: UiScale::Auto });
     }
 
     #[test]

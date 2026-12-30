@@ -53,14 +53,22 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
             }
             ui.painter().text(egui::pos2(rect.left() + income_right, rect.center().y), egui::Align2::RIGHT_CENTER, t.text("calendar-column-income", None), theme::bold(12.0), theme::TEXT);
             let kickoffs = crate::kickoff::Kickoffs::new(world);
+            let mut inspected = None;
             egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
                 for (i, m) in view::club_matches(world, club).into_iter().enumerate() {
                     let g = world.game_match(m);
                     let home = g.home == Some(club);
-                    let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH, 26.0), egui::Sense::hover());
+                    let sense = if g.played { egui::Sense::click() } else { egui::Sense::hover() };
+                    let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH, 26.0), sense);
                     let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
                     let base = if i % 2 == 0 { theme::PANEL } else { theme::ROW_ALT };
                     ui.painter().rect_filled(rect, 0.0, motion::mix(base, theme::HOVER, hover));
+                    if g.played {
+                        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t.text("match-details-row-tip", None));
+                        if response.clicked() {
+                            inspected = Some(m);
+                        }
+                    }
                     let mut x = rect.left() + 6.0;
                     let y = rect.center().y;
                     let date = world.game.days.get(g.day as usize).map(|d| d.date).unwrap_or(0);
@@ -101,6 +109,9 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
                     }
                 }
             });
+            if let Some(m) = inspected {
+                s.open_match = Some(m);
+            }
             let _ = crest;
         });
 }

@@ -2,7 +2,7 @@
 //! the main screen, and the game's dialogs as windows above it.
 
 use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
+use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
 use brasfoot_systems::config::Switch;
 use eframe::egui;
 
@@ -11,7 +11,7 @@ use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
 use crate::layout::{self, Layout};
 use crate::screens::{
-    assets, awards, calendar, champions, friendlies, season_summary, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, job_offers, leaders, lineup, loans, management, market, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
+    assets, awards, calendar, champions, friendlies, season_summary, finances, club_history, club_ranking, coaches, contract, head_to_head, history, home, job_offers, leaders, lineup, loans, management, market, match_details, messages, newspaper, offer, player, player_actions, preferences, proposals, retire, round, satellites, search, simulate, squad_offer, stadium, standings, team_of_round, teams, training, trophies, widgets, youth,
 };
 use crate::{format, glyphs, motion, theme, view};
 
@@ -23,6 +23,7 @@ pub struct CareerScreen {
     /// The squad table's sort (`eg.zj`'s sorter): the column's key and whether descending.
     pub squad_sort: Option<(&'static str, bool)>,
     pub open_player: Option<PlayerId>,
+    pub open_match: Option<MatchId>,
     pub tables_open: bool,
     pub calendar_open: bool,
     /// The club whose matches the calendar shows; `None` is the main screen's.
@@ -130,6 +131,7 @@ impl CareerScreen {
             selected_player: None,
             squad_sort: None,
             open_player: None,
+            open_match: None,
             tables_open: false,
             calendar_open: false,
             calendar_club: None,
@@ -298,6 +300,7 @@ impl CareerScreen {
             }
         }
         // the dialogs are drawn while they fade out too
+        match_details::take_escape(&ctx, &mut self.open_match);
         let mut open = self.tables_open;
         standings::window(self, &ctx, t, files, &mut open);
         self.tables_open = open;
@@ -552,11 +555,16 @@ impl CareerScreen {
         }
         if let Some(p) = self.open_player {
             let mut open = true;
-            player::window(self, &ctx, t, files, p, &mut open);
+            if let Some(m) = player::window(self, &ctx, t, files, p, &mut open) {
+                self.open_match = Some(m);
+            }
             if !open {
                 self.open_player = None;
             }
         }
+        let mut open_match = self.open_match;
+        match_details::window(self, &ctx, t, files, &mut open_match);
+        self.open_match = open_match;
         if let Some(mut state) = self.awards.take() {
             let mut open = true;
             awards::window(self, &mut state, &ctx, t, files, &mut open);

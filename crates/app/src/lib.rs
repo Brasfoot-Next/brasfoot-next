@@ -283,15 +283,16 @@ fn limit_window(ctx: &egui::Context) {
     let Some(screen) = ctx.input(|i| i.viewport().monitor_size) else { return };
     let smallest = smallest_window(screen * zoom);
     let id = egui::Id::unique("smallest-window");
-    let told: Option<egui::Vec2> = ctx.data(|d| d.get_temp(id));
-    if told.is_none_or(|t| (t - smallest).length() > 1.0) {
-        ctx.data_mut(|d| d.insert_temp(id, smallest));
+    let told: Option<(egui::Vec2, f32)> = ctx.data(|d| d.get_temp(id));
+    if told.is_none_or(|(t, z)| (t - smallest).length() > 1.0 || (z - zoom).abs() > 0.01) {
+        ctx.data_mut(|d| d.insert_temp(id, (smallest, zoom)));
         ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(smallest / zoom));
     }
 }
 
-/// The screens follow the window's size ([`zoom_for`]) instead of being cut or leaving it
-/// empty; the text is drawn again at the new size, so it stays sharp. `BF_ZOOM` fixes the zoom.
+/// The screens follow the window's size ([`zoom_for`]) or the player's UI scale choice, instead
+/// of being cut or leaving empty space; the text is drawn again at the new size, so it stays
+/// sharp. `BF_ZOOM` overrides both.
 fn fit_to_window(ctx: &egui::Context) {
     if std::env::var_os("BF_ZOOM").is_some() {
         return;
@@ -301,7 +302,10 @@ fn fit_to_window(ctx: &egui::Context) {
     if native.x <= 0.0 || native.y <= 0.0 {
         return;
     }
-    let zoom = zoom_for(native);
+    let zoom = match crate::layout::ui_scale().factor() {
+        Some(fixed) => fixed.clamp(ZOOM.0, ZOOM.1),
+        None => zoom_for(native),
+    };
     if (zoom - ctx.zoom_factor()).abs() > 0.01 {
         ctx.set_zoom_factor(zoom);
     }

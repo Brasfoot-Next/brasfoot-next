@@ -410,6 +410,18 @@ calendar-column-income = Renda
 calendar-home = Casa
 calendar-away = Fora
 
+# Match details (not in the original)
+match-details-title = Detalhes da partida
+match-details-row-tip = Clique para ver estatísticas e lances da partida
+match-details-stats-heading = Estatísticas
+match-details-stat-yellow = Cartões amarelos
+match-details-stat-red = Cartões vermelhos
+match-details-crowd = Público: { $crowd }
+match-details-income = Renda: { $income }
+match-details-penalties = Pênaltis: { $home } x { $away }
+match-details-no-events = Nenhum lance registrado.
+match-details-no-lineups = Escalações não disponíveis para esta partida.
+
 # Teams (a.iA - Ver time)
 teams-title = Times
 teams-transfers = Transferências
@@ -810,6 +822,9 @@ preferences-layout-modern = Moderno
 preferences-label-match-score = Placar da partida
 preferences-match-score-above = Acima do campo
 preferences-match-score-corner = No campo
+preferences-label-scale = Escala da interface
+preferences-scale-auto = Automática
+preferences-scale-percent = { $value }%
 preferences-label-autosave = Salvar automaticamente
 preferences-autosave-none = Não usar auto-save
 preferences-autosave-3-games = A cada 3 jogos

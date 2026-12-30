@@ -25,7 +25,7 @@ use crate::live_table::{LiveTables, Score};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu::{self, Glyph};
 use crate::screens::match_view::{self, Live, PitchPlay, SIDE_COLORS};
-use crate::screens::pitch::{paint_pitch, slot_center};
+use crate::screens::pitch::{Kits, Worn, kit_area, kit_center, kit_side, paint_pitch};
 use crate::screens::widgets::{self, crest};
 use crate::{motion, theme, view};
 use crate::screens::controls;
@@ -200,7 +200,7 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
     });
     if let Some(mut window) = state.substitutions.take() {
         let mut keep = true;
-        substitutions_window(s, state, &mut window, ctx, t, &mut keep);
+        substitutions_window(s, state, &mut window, ctx, t, files, &mut keep);
         if keep {
             state.substitutions = Some(window);
         } else {
@@ -724,7 +724,7 @@ fn change_of_ends(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &
 }
 
 /// A comparison bar: the home share from the left in the accent, the away share in grey.
-fn stat_bar(ui: &mut egui::Ui, label: &str, home: i32, away: i32, percent: bool) {
+pub(super) fn stat_bar(ui: &mut egui::Ui, label: &str, home: i32, away: i32, percent: bool) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, STAT_HEIGHT), egui::Sense::hover());
     let p = ui.painter();
@@ -901,7 +901,7 @@ pub(crate) fn event_picture(kind: i32) -> Option<menu::Picture> {
     }
 }
 
-fn event_line(ui: &mut egui::Ui, t: &Translator, world: &World, e: &MatchEvent, icon_last: bool) {
+pub(super) fn event_line(ui: &mut egui::Ui, t: &Translator, world: &World, e: &MatchEvent, icon_last: bool) {
     let text = event_text(t, world, e);
     let draw_icon = |ui: &mut egui::Ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
@@ -1107,12 +1107,49 @@ fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: 
     });
 }
 
+/// A player on the substitutions pitch: in his club's kit, or as a disc when it has none.
+#[allow(clippy::too_many_arguments)] // matches lineup::player's kit/disc painting context
+fn paint_match_player(
+    painter: &egui::Painter,
+    t: &Translator,
+    world: &World,
+    kits: &Kits,
+    chosen_kit: i32,
+    p: brasfoot_model::ids::PlayerId,
+    center: egui::Pos2,
+    room: Rect,
+    side: f32,
+    slot: Option<usize>,
+    selected: bool,
+    captain: bool,
+) {
+    let (team, keeper) = super::pitch::worn(kits, chosen_kit);
+    let in_goal = slot.map_or(world.player(p).position == 0, |s| s == 1);
+    match if in_goal { keeper } else { team }.and_then(|i| kits[i]) {
+        Some(kit) => super::pitch::kit_token(painter, t, world, p, center, room, &Worn { kit, side, slot, selected, captain, marks: &[] }),
+        None => super::pitch::player_token(painter, t, world, p, center, true, selected, captain),
+    }
+}
+
+/// The average of what the players on the pitch are worth in their places, big and faint on the grass.
+fn paint_match_average(painter: &egui::Painter, rect: Rect, grid: &MatchGrid, world: &World) {
+    let values: Vec<i32> = (1..=25).filter_map(|slot| grid.places[slot].map(|p| super::pitch::value_at(world, p, Some(slot)))).collect();
+    if values.is_empty() {
+        return;
+    }
+    let average = (values.iter().sum::<i32>() as f32 / values.len() as f32).round() as i32;
+    let size = (rect.height() * 0.6 / 20.0).floor() * 20.0;
+    painter.text(rect.center(), egui::Align2::CENTER_CENTER, average.to_string(), theme::bold(size), Color32::from_white_alpha(28));
+}
+
 /// `a.cD`: the two sides on the pitch with their benches, the human's moves on his side, the
 /// tactics, the events and "Voltar ao jogo".
-fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ctx: &egui::Context, t: &Translator, keep: &mut bool) {
+fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ctx: &egui::Context, t: &Translator, files: &GameFiles, keep: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut open = true;
-    motion::dialog(ctx, "match-substitutions", &mut open, vec2(1060.0, 700.0), frame, |ui, _| {
+    let screen = ctx.content_rect().size();
+    let dialog_size = vec2(1180.0, 760.0).min(screen - vec2(64.0, 64.0));
+    motion::dialog(ctx, "match-substitutions", &mut open, dialog_size, frame, |ui, _| {
         let m = w.game_match;
         let (h, a) = {
             let g = s.career.world.game_match(m);
@@ -1144,41 +1181,74 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
         rival_tactic(s, state, w, ui, t);
         ui.add_space(8.0);
         let editable = w.editable == Some(w.tab);
+        let side_club = if w.tab == 0 { h } else { a };
+        let kits = side_club.map_or([None; 3], |c| super::pitch::kits(ui.ctx(), files, &s.career.world, c));
+        let has_kits = kits.iter().any(Option::is_some);
+        let chosen_kit = side_club.map_or(0, |c| s.career.world.club(c).kit);
+        let captain = side_club.and_then(|c| s.career.world.club(c).captain);
+        let empty = super::pitch::worn(&kits, chosen_kit).0.and_then(|i| kits[i]);
         let mut targets: Vec<(usize, Rect)> = Vec::new();
+        let all = ui.available_width();
+        let pitch_w = (all * 0.46).round().clamp(360.0, 560.0);
         ui.horizontal_top(|ui| {
-            // the pitch
+            // the pitch, using the same kit layout as the pre-match line-up screen
             ui.vertical(|ui| {
-                // the pitch takes the height there is, at the original's 2:3
-                let height = (ui.available_height() - 58.0).clamp(300.0, 600.0);
-                let size = vec2(height * 2.0 / 3.0, height);
-                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                ui.set_width(pitch_w);
+                let height = (ui.available_height() - 56.0).clamp(360.0, 620.0);
+                let size = vec2(pitch_w, height);
+                let (rect, grass) = ui.allocate_exact_size(size, egui::Sense::hover());
                 paint_pitch(ui.painter(), rect);
+                paint_match_average(ui.painter(), rect, &w.grids[w.tab], &s.career.world);
+                if w.dragging.is_none() {
+                    grass.on_hover_text(t.text("lineup-average-tip", None));
+                }
+                let side = kit_side(rect);
                 let pointer = ui.input(|i| i.pointer.latest_pos());
+                let dragging_on_pitch = w.dragging.is_some_and(|d| (2..=25).contains(&d));
                 for slot in 1..=25 {
-                    let center = slot_center(rect, slot);
-                    let area = Rect::from_center_size(center, vec2(64.0, 52.0));
+                    let center = kit_center(rect, slot);
+                    let area = kit_area(center, side);
                     targets.push((slot, area));
-                    let response = ui.interact(area, ui.make_persistent_id(("match-place", w.tab, slot)), if editable { egui::Sense::click_and_drag() } else { egui::Sense::hover() });
-                    if editable {
-                        handle(s, state, w, slot, &response);
-                    }
+                    let player = w.grids[w.tab].places[slot];
+                    let active = player.is_some() || (editable && (w.dragging.is_some() || w.selected.is_some()));
+                    let response = active.then(|| {
+                        let r = ui.interact(area, ui.make_persistent_id(("match-place", w.tab, slot)), if editable { egui::Sense::click_and_drag() } else { egui::Sense::hover() });
+                        if editable {
+                            handle(s, state, w, slot, &r);
+                        }
+                        r
+                    });
                     let target = w.dragging.is_some() && pointer.is_some_and(|p| area.contains(p));
-                    if let Some(p) = w.grids[w.tab].places[slot]
+                    if let Some(p) = player
                         && w.dragging != Some(slot)
                     {
-                        super::pitch::player_token(ui.painter(), t, &s.career.world, p, center, true, w.selected == Some(slot) || target, false);
-                        if w.dragging.is_none() && response.hovered() {
-                            egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
+                        paint_match_player(ui.painter(), t, &s.career.world, &kits, chosen_kit, p, center, rect.shrink(3.0), side, Some(slot), w.selected == Some(slot) || target, captain == Some(p));
+                        if let Some(response) = response {
+                            if editable && w.dragging.is_none() && response.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                            }
+                            if w.dragging.is_none() && response.hovered() {
+                                egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
+                            }
                         }
-                    } else if w.dragging.is_some_and(|d| (2..=25).contains(&d)) {
-                        ui.painter().circle_filled(center, if target { 9.0 } else { 4.0 }, Color32::from_white_alpha(if target { 200 } else { 70 }));
+                    } else if dragging_on_pitch {
+                        match empty {
+                            Some(kit) => super::pitch::empty_kit(ui.painter(), kit, side, center, target),
+                            None => {
+                                ui.painter().circle_filled(center, if target { 9.0 } else { 4.0 }, Color32::from_white_alpha(if target { 200 } else { 70 }));
+                            }
+                        }
                     }
                 }
                 let lines = formation(&w.grids[w.tab]);
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(t.text("match-substitutions-formation", Some(&args([("d", lines[0]), ("m", lines[1]), ("a", lines[2])])))).font(theme::bold(13.0)).color(theme::MUTED));
                 ui.set_max_width(size.x);
-                super::pitch::legend(ui, t, true);
+                if has_kits {
+                    super::pitch::kit_legend(ui, t);
+                } else {
+                    super::pitch::legend(ui, t, true);
+                }
             });
             ui.add_space(16.0);
             ui.vertical(|ui| {
@@ -1253,7 +1323,7 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                 });
             });
         });
-        drop_in_match(s, state, w, ui, t, &targets);
+        drop_in_match(s, state, w, ui, t, &kits, chosen_kit, &targets);
     });
     // Esc, Space and Enter go back to the match (`pb()`)
     if !open || (!w.fresh && ctx.input(|i| i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter))) {
@@ -1288,7 +1358,8 @@ fn move_player(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWi
     crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Swap { game_match: w.game_match, side: tab, from, to });
 }
 
-fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ui: &egui::Ui, t: &Translator, targets: &[(usize, Rect)]) {
+#[allow(clippy::too_many_arguments)] // drag overlay needs match state, kits and drop targets
+fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ui: &egui::Ui, t: &Translator, kits: &Kits, chosen_kit: i32, targets: &[(usize, Rect)]) {
     let Some(from) = w.dragging else { return };
     let (pointer, down) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
     if let Some(pos) = pointer
@@ -1296,7 +1367,8 @@ fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut Substitutions
         && let Some(p) = w.grids[w.tab].places[from]
     {
         let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("match-drag")));
-        super::pitch::player_token(&painter, t, &s.career.world, p, pos, true, true, false);
+        let over = targets.iter().find(|(slot, r)| *slot <= 25 && r.contains(pos)).map(|&(slot, _)| slot);
+        paint_match_player(&painter, t, &s.career.world, kits, chosen_kit, p, pos, ui.ctx().content_rect(), 50.0, over, true, false);
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     if !down {

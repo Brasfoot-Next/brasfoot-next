@@ -3,7 +3,7 @@
 //! and this season's matches with his rating (`F.gv()`, `b.T`, `b.aN`).
 
 use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::PlayerId;
+use brasfoot_model::ids::{MatchId, PlayerId};
 use brasfoot_model::player::attribute;
 use brasfoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
@@ -24,9 +24,10 @@ fn rating_text(t: &Translator, r: f64) -> String {
     }
 }
 
-pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, p: PlayerId, open: &mut bool) {
+pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, p: PlayerId, open: &mut bool) -> Option<MatchId> {
     let world = &s.career.world;
     let x = world.player(p);
+    let mut inspected = None;
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "player-history", open, egui::vec2(980.0, 640.0), frame, |ui, open| {
         let title = t.text("player-history-title", Some(&args([("name", x.name.clone()), ("position", widgets::position_short(t, x.position))])));
@@ -42,9 +43,12 @@ pub fn window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &Gam
         let height = ui.available_height();
         ui.columns(2, |cols| {
             career(&mut cols[0], t, files, world, p, height);
-            season_matches(&mut cols[1], t, files, s, p, height);
+            if let Some(m) = season_matches(&mut cols[1], t, files, s, p, height) {
+                inspected = Some(m);
+            }
         });
     });
+    inspected
 }
 
 /// The height of the card at the top, and of each of its four rows.
@@ -257,8 +261,8 @@ fn table_row(ui: &mut egui::Ui, rect: egui::Rect, cells: &[String], shares: &[f3
 }
 
 /// `dk.vN` (`b.T`, `b.aN`): this season's matches, the date, the clubs, the score and his
-/// rating (red under 5, green over 7).
-fn season_matches(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, s: &CareerScreen, p: PlayerId, height: f32) {
+/// rating (red under 5, green over 7). Clicking a played match opens its details.
+fn season_matches(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, s: &CareerScreen, p: PlayerId, height: f32) -> Option<MatchId> {
     let world = &s.career.world;
     heading(ui, "player-history-season-heading", t);
     let shares = [0.20, 0.30, 0.12, 0.26, 0.12];
@@ -266,6 +270,7 @@ fn season_matches(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, s: &Car
     header_row(ui, &header.into_iter().zip(shares).collect::<Vec<_>>());
     let width = ui.available_width();
     let x = world.player(p);
+    let mut inspected = None;
     egui::ScrollArea::vertical().id_salt(("player-matches", p)).max_height(height - 40.0).auto_shrink([false, true]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         if x.ratings.is_empty() {
@@ -275,9 +280,19 @@ fn season_matches(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, s: &Car
             // best.J: the day of the calendar and the match of that day
             let day = usize::try_from(r.day).ok().and_then(|d| world.game.days.get(d));
             let m = day.and_then(|d| usize::try_from(r.match_index).ok().and_then(|i| d.matches.get(i))).copied();
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 26.0), egui::Sense::hover());
-            if i % 2 == 1 {
-                ui.painter().rect_filled(rect, 4.0, theme::ROW_ALT);
+            let clickable = m.is_some_and(|id| world.game_match(id).played);
+            let sense = if clickable { egui::Sense::click() } else { egui::Sense::hover() };
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 26.0), sense);
+            let base = if i % 2 == 1 { theme::ROW_ALT } else { theme::PANEL };
+            let hover = if clickable { motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER) } else { 0.0 };
+            if i % 2 == 1 || hover > 0.0 {
+                ui.painter().rect_filled(rect, 4.0, motion::mix(base, theme::HOVER, hover));
+            }
+            if clickable {
+                let response = response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t.text("match-details-row-tip", None));
+                if response.clicked() {
+                    inspected = m;
+                }
             }
             let mut x0 = rect.left();
             let mut next = |share: f32| {
@@ -304,4 +319,5 @@ fn season_matches(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, s: &Car
             ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, rating_text(t, r.rating), theme::bold(12.0), widgets::rating_color(r.rating));
         }
     });
+    inspected
 }

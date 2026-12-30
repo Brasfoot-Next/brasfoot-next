@@ -3,13 +3,13 @@
 //! which leagues and competitions without human clubs it shows. The window theme, the
 //! scoreboard color and the list colors of the original are left out: the app has one theme.
 
-use brasfoot_i18n::Translator;
+use brasfoot_i18n::{Translator, args};
 use brasfoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::glyphs;
-use crate::layout::{self, Layout, MatchScore};
+use crate::layout::{self, Layout, MatchScore, UiScale};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
 use crate::screens::new_game::country_name;
@@ -101,6 +101,22 @@ fn match_score_choice(ui: &mut egui::Ui, t: &Translator) {
     }
 }
 
+/// Not in the original: global UI scale factor, kept locally with the layout.
+fn ui_scale_choice(ui: &mut egui::Ui, t: &Translator) {
+    let label = |scale: UiScale| match scale.percent() {
+        Some(pct) => t.text("preferences-scale-percent", Some(&args([("value", pct.to_string())]))),
+        None => t.text("preferences-scale-auto", None),
+    };
+    let current = layout::ui_scale();
+    egui::ComboBox::from_id_salt("pref-ui-scale").width(ui.available_width() - 8.0).selected_text(label(current)).show_ui(ui, |ui| {
+        for scale in UiScale::ALL {
+            if ui.selectable_label(current == scale, label(scale)).clicked() {
+                layout::set_ui_scale(scale);
+            }
+        }
+    });
+}
+
 fn toggle(ui: &mut egui::Ui, text: &str, value: &mut bool) {
     ui.horizontal(|ui| {
         let r = menu::check(ui, *value, true);
@@ -132,28 +148,31 @@ fn game_options(ui: &mut egui::Ui, t: &Translator, world: &mut World) {
                 match_score_choice(ui, t);
             });
         });
-        ui.add_space(8.0);
+        ui.add_space(6.0);
+        menu::field_label(ui, &t.text("preferences-label-scale", None));
+        ui_scale_choice(ui, t);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-autosave", None));
         combo(ui, "pref-autosave", t, &AUTOSAVE, &mut g.autosave);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-speed", None));
         combo(ui, "pref-speed", t, &SPEEDS, &mut g.speed);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-speed-no-humans", None));
         combo(ui, "pref-speed-nh", t, &SPEEDS, &mut g.speed_non_human);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-halftime-subs", None));
         yes_no(ui, t, &mut g.show_substitutions_window);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-penalties", None));
         yes_no(ui, t, &mut g.show_ai_penalties);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-coach-changes", None));
         yes_no(ui, t, &mut g.show_coach_changes);
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         menu::field_label(ui, &t.text("preferences-label-contract-warning", None));
         combo(ui, "pref-contract", t, &CONTRACT_WARNING, &mut g.contract_end_warning);
-        ui.add_space(10.0);
+        ui.add_space(8.0);
         toggle(ui, &t.text("preferences-check-auctions", None), &mut g.show_auctions);
         toggle(ui, &t.text("preferences-check-auto-renew", None), &mut g.auto_renew_contracts);
         toggle(ui, &t.text("preferences-check-sounds", None), &mut g.use_sounds);

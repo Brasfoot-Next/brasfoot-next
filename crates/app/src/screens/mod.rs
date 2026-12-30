@@ -22,6 +22,7 @@ pub mod home;
 pub mod leaders;
 pub mod lineup;
 pub mod management;
+pub mod match_details;
 pub mod match_view;
 pub mod market;
 pub mod loans;

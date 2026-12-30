@@ -15,54 +15,80 @@ use crate::layout::{self, Layout};
 const MIN_SIZE: f32 = 28.0;
 /// The largest side made, in pixels; a bigger crest is scaled from it.
 const MAX_SIDE: usize = 256;
-/// The most crests kept; past it they are made again when shown.
+/// Past this many crests, the ones no longer on the screen go; they are made again when shown.
 const MAX_KEPT: usize = 300;
+/// The small crests made in one pass; one with volume takes a whole pass.
+const SMALL_A_PASS: usize = 8;
 
 #[derive(Default)]
 struct Cache {
-    /// By the address of the crest's picture and its side in pixels; `None` when the picture
+    /// By the address of the crest's picture, its side in pixels and whether it has volume; `None` when the picture
     /// could not be read.
-    crests: HashMap<(String, usize), Option<TextureHandle>>,
-    /// The pass the last crest was made in: one a pass, so a screen full of them never stutters.
-    made_in: Option<u64>,
+    crests: HashMap<(String, usize, bool), Kept>,
+    /// The last pass crests were made in, and the room it has left for more: only some a pass, so
+    /// a screen full of them never stutters.
+    made_in: (u64, usize),
+}
+
+struct Kept {
+    texture: Option<TextureHandle>,
+    /// The last pass it was asked for.
+    shown: u64,
+}
+
+impl Cache {
+    /// Makes room for one more. A list may ask for more crests than are kept: the ones of this
+    /// pass and of the last stay, or they would be made again without end.
+    fn make_room(&mut self, pass: u64) {
+        if self.crests.len() >= MAX_KEPT {
+            self.crests.retain(|_, kept| kept.shown + 1 >= pass);
+        }
+    }
 }
 
 /// The crest at `uri` as the layout wants it at `size` points: with volume in the modern layout,
-/// or the picture as it is (also while the one with volume is not ready).
+/// or the picture as it is (also while the other is not ready). A small one is scaled down here
+/// in every layout: the graphics card reads only some of the picture's pixels, and the crest of
+/// a list came out jagged.
 pub fn image(ctx: &egui::Context, uri: String, size: f32) -> egui::Image<'static> {
-    if layout::current() == Layout::Modern && size >= MIN_SIZE {
+    let volume = layout::current() == Layout::Modern && size >= MIN_SIZE;
+    if volume || size < MIN_SIZE {
         let side = ((size * ctx.pixels_per_point()).round() as usize).clamp(1, MAX_SIDE);
-        if let Some(texture) = texture(ctx, &uri, side) {
+        if let Some(texture) = texture(ctx, &uri, side, volume) {
             return egui::Image::from_texture(egui::load::SizedTexture::from_handle(&texture));
         }
     }
     egui::Image::new(uri)
 }
 
-fn texture(ctx: &egui::Context, uri: &str, side: usize) -> Option<TextureHandle> {
+fn texture(ctx: &egui::Context, uri: &str, side: usize, volume: bool) -> Option<TextureHandle> {
     let cache = ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Cache>>>(egui::Id::unique("crest-volume")).clone());
     let mut cache = cache.lock().ok()?;
-    let key = (uri.to_owned(), side);
-    if let Some(made) = cache.crests.get(&key) {
-        return made.clone();
-    }
+    let key = (uri.to_owned(), side, volume);
     let pass = ctx.cumulative_pass_nr();
-    if cache.made_in == Some(pass) {
+    if let Some(kept) = cache.crests.get_mut(&key) {
+        kept.shown = pass;
+        return kept.texture.clone();
+    }
+    if cache.made_in.0 != pass {
+        cache.made_in = (pass, SMALL_A_PASS);
+    }
+    let cost = if volume { SMALL_A_PASS } else { 1 };
+    if cache.made_in.1 < cost {
         ctx.request_repaint();
         return None;
     }
     let made = match ctx.try_load_image(uri, SizeHint::default()) {
         Ok(ImagePoll::Ready { image }) => {
-            cache.made_in = Some(pass);
-            Some(ctx.load_texture(format!("volume-{side}/{uri}"), with_volume(&image, side), TextureOptions::LINEAR))
+            cache.made_in.1 -= cost;
+            let made = if volume { with_volume(&image, side) } else { scaled(&image, side) };
+            Some(ctx.load_texture(format!("volume-{side}-{volume}/{uri}"), made, TextureOptions::LINEAR))
         }
         Ok(ImagePoll::Pending { .. }) => return None,
         Err(_) => None,
     };
-    if cache.crests.len() >= MAX_KEPT {
-        cache.crests.clear();
-    }
-    cache.crests.insert(key, made.clone());
+    cache.make_room(pass);
+    cache.crests.insert(key, Kept { texture: made.clone(), shown: pass });
     made
 }
 
@@ -111,6 +137,14 @@ fn with_volume(picture: &ColorImage, side: usize) -> ColorImage {
             pixels.push(Color32::from_rgba_premultiplied(r, g, b, ((a + shade).min(1.0) * 255.0).round() as u8));
         }
     }
+    ColorImage::new([side, side], pixels)
+}
+
+/// The picture at `side` pixels, as it is.
+fn scaled(picture: &ColorImage, side: usize) -> ColorImage {
+    let ([r, g, b], a) = placed(picture, side, 0);
+    let byte = |v: f32| (v * 255.0).round() as u8;
+    let pixels = (0..side * side).map(|i| Color32::from_rgba_premultiplied(byte(r[i]), byte(g[i]), byte(b[i]), byte(a[i]))).collect();
     ColorImage::new([side, side], pixels)
 }
 
@@ -206,6 +240,37 @@ mod tests {
                 assert!(v.pixels.iter().all(|p| p.r() <= p.a() && p.g() <= p.a() && p.b() <= p.a()));
             }
         }
+    }
+
+    #[test]
+    fn a_long_list_keeps_all_its_crests_and_the_old_ones_go() {
+        let mut cache = Cache::default();
+        let show = |cache: &mut Cache, name: String, pass: u64| {
+            cache.make_room(pass);
+            cache.crests.insert((name, 18, false), Kept { texture: None, shown: pass });
+        };
+        for i in 0..50 {
+            show(&mut cache, format!("old {i}"), 1);
+        }
+        // more than are kept, all in one list
+        for i in 0..MAX_KEPT + 100 {
+            show(&mut cache, format!("list {i}"), 5);
+        }
+        assert_eq!(cache.crests.len(), MAX_KEPT + 100);
+        // the list closed
+        show(&mut cache, "another".into(), 9);
+        assert_eq!(cache.crests.len(), 1);
+    }
+
+    #[test]
+    fn a_small_crest_keeps_every_line_of_the_picture() {
+        // lines of one pixel: read here and there they would come out black or white
+        let lines = ColorImage::new([60, 60], (0..3600).map(|i| if i % 60 % 2 == 0 { Color32::WHITE } else { Color32::BLACK }).collect());
+        let small = scaled(&lines, 20);
+        assert_eq!(small.size, [20, 20]);
+        assert!(small.pixels.iter().all(|p| p.a() == 255));
+        let middle = &small.pixels[10 * 20 + 5..10 * 20 + 15];
+        assert!(middle.iter().all(|p| (90..=165).contains(&p.r())), "{middle:?}");
     }
 
     #[test]

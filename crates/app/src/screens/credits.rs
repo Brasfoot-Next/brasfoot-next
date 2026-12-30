@@ -2,14 +2,20 @@
 //! what it is built on.
 
 use brasfoot_i18n::Translator;
-use eframe::egui::{self, Align2, Stroke, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
 use crate::screens::{modkit, widgets};
 use crate::{glyphs, motion, theme};
 
-/// Who has commits in the project, by the name they sign with, most commits first.
-const TEAM: [&str; 4] = ["Pedro Henrique", "rodrigoluiz1990", "joaovjohn", "PauloViniciusAF"];
+/// Who works on the project: the name, the catalog's key of what they do and the color of the
+/// badge.
+const TEAM: [(&str, &str, Color32); 4] = [
+    ("Pedro Henrique", "credits-founder", modkit::GOLD_DARK),
+    ("Rodrigo", "credits-layout", theme::SELECTION),
+    ("joaovjohn", "credits-developer", theme::PANEL_HIGH),
+    ("PauloViniciusAF", "credits-developer", theme::PANEL_HIGH),
+];
 
 /// What the project is built on: the catalog's keys of the name and of what comes from it.
 const REFERENCES: [(&str, &str); 6] = [
@@ -22,7 +28,7 @@ const REFERENCES: [(&str, &str); 6] = [
 ];
 
 pub fn window(ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    motion::dialog(ctx, "credits", open, vec2(540.0, 456.0), egui::Frame::new().fill(theme::PANEL), |ui, open| {
+    motion::dialog(ctx, "credits", open, vec2(540.0, 492.0), egui::Frame::new().fill(theme::PANEL), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::USERS), &t.text("credits-title", None)) {
             *open = false;
         }
@@ -35,10 +41,15 @@ pub fn window(ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut
         let width = (ui.available_width() - 8.0) / 2.0;
         for pair in TEAM.chunks(2) {
             ui.horizontal(|ui| {
-                for name in pair {
-                    let (rect, _) = ui.allocate_exact_size(vec2(width, 44.0), egui::Sense::hover());
+                for &(name, role, color) in pair {
+                    let (rect, _) = ui.allocate_exact_size(vec2(width, 62.0), egui::Sense::hover());
                     ui.painter().rect(rect, 8.0, theme::CARD, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
-                    ui.painter().text(pos2(rect.left() + 14.0, rect.center().y), Align2::LEFT_CENTER, name, theme::bold(14.0), theme::TEXT);
+                    let badge = pos2(rect.left() + 32.0, rect.center().y);
+                    ui.painter().circle_filled(badge, 18.0, color);
+                    let initial: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
+                    ui.painter().text(badge, Align2::CENTER_CENTER, initial, theme::bold(15.0), Color32::WHITE);
+                    ui.painter().text(pos2(rect.left() + 62.0, rect.center().y - 9.0), Align2::LEFT_CENTER, name, theme::bold(14.0), theme::TEXT);
+                    ui.painter().text(pos2(rect.left() + 62.0, rect.center().y + 10.0), Align2::LEFT_CENTER, t.text(role, None), theme::regular(12.0), theme::MUTED);
                 }
             });
         }
@@ -62,8 +73,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_reference_has_its_texts() {
+    fn everyone_and_every_reference_has_its_texts() {
         let keys = brasfoot_i18n::keys(brasfoot_i18n::DEFAULT_LOCALE);
+        for (name, role, _) in TEAM {
+            assert!(keys.contains_key(role), "{name}");
+        }
         for (name, detail) in REFERENCES {
             assert!(keys.contains_key(name) && keys.contains_key(detail), "{name}");
         }

@@ -2,6 +2,9 @@
 options-credits = Créditos
 credits-title = Créditos
 credits-team = Equipe
+credits-founder = Fundador
+credits-layout = Layout
+credits-developer = Desenvolvedor
 credits-references = Referências
 credits-original = Brasfoot 22-23
 credits-original-detail = Jogo original

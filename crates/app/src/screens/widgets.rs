@@ -760,6 +760,25 @@ pub fn paint_best_player(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect)
     }
 }
 
+/// A pitch's condition by name (`I.dX()`, 0 the best), the same in every screen. The original has
+/// other words for it in the line-up (`aq.pb`).
+pub fn pitch_condition(t: &Translator, condition: i32) -> String {
+    let keys = ["assets-pitch-0", "assets-pitch-1", "assets-pitch-2", "assets-pitch-3"];
+    t.text(keys[condition.clamp(0, 3) as usize], None)
+}
+
+/// Paints the picture of a pitch's condition in `rect` (a square), in the modern layout; false
+/// when there is none to show.
+pub fn paint_pitch_condition(painter: &egui::Painter, rect: egui::Rect, condition: i32) -> bool {
+    let picture = match condition {
+        ..=0 => picture!("pitch-0"),
+        1 => picture!("pitch-1"),
+        2 => picture!("pitch-2"),
+        _ => picture!("pitch-3"),
+    };
+    menu::modern_picture(painter, rect, picture, true)
+}
+
 /// The cup of a competition without a picture of its own.
 pub fn paint_generic_cup(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
     let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(rect.width().min(rect.height())));

@@ -181,7 +181,7 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     bar(ui, Rect::from_min_size(pos2(left, top + 86.0), vec2(width, 9.0)), seats as f32 / limit.max(1) as f32);
     let hover = Rect::from_min_max(pos2(left, top + 62.0), pos2(right, top + 97.0));
     ui.interact(hover, ui.scope_id().with("seats-limit"), egui::Sense::hover()).on_hover_text(t.text("assets-tip", None));
-    let pitch = t.text(&format!("assets-pitch-{}", st.condition.clamp(0, 3)), None);
+    let pitch = widgets::pitch_condition(t, st.condition);
     let pitch_color = match st.condition {
         ..=1 => GREEN,
         2 => theme::WARN,
@@ -198,6 +198,10 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     for (i, (caption, value, color)) in facts.iter().enumerate() {
         let inner = tile(ui, split(row, i, facts.len()), false).shrink2(vec2(0.0, 2.0));
         fact(ui, inner, &t.text(caption, None), value, *color);
+        if i == 0 {
+            let picture = Rect::from_center_size(pos2(inner.right() - 24.0, inner.center().y), vec2(52.0, 52.0));
+            widgets::paint_pitch_condition(ui.painter(), picture, st.condition);
+        }
     }
     let cash = split(row, facts.len() - 1, facts.len());
     ui.interact(cash, ui.scope_id().with("cash"), egui::Sense::hover()).on_hover_text(format::money(t, c.cash));

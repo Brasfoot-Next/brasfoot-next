@@ -292,8 +292,6 @@ squad-column-career-goals = GC
 squad-column-assists = A
 squad-column-average = NM
 squad-column-rating = Overall
-squad-column-for-sale = V
-squad-column-for-loan = E
 
 # Player (components.m, a.dk)
 player-card-side-age = { $side } - { $age } anos

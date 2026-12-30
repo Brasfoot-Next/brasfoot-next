@@ -847,13 +847,6 @@ fn icon_picture(glyph: &str, color: egui::Color32) -> Option<menu::Picture> {
     }
 }
 
-/// The mark of a player for sale or for loan in the lists.
-pub fn paint_check(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
-    if !menu::modern_picture(ui.painter(), rect, picture!("checked"), true) {
-        paint_jar_image(ui, files, "aicons/iconchecked.png", rect);
-    }
-}
-
 /// The golden ball of the year's best player, in the team of the year.
 pub fn paint_best_player(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
     if !menu::modern_picture(ui.painter(), rect, picture!("best-player"), true) {

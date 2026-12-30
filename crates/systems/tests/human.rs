@@ -253,8 +253,8 @@ impl MatchHooks for NoSeasonEnd {
     fn match_bonus(&self, world: &World, m: MatchId, side: usize) -> f64 {
         self.0.match_bonus(world, m, side)
     }
-    fn auto_tactics(&self, world: &World) -> bool {
-        self.0.auto_tactics(world)
+    fn auto_tactics(&self, world: &World, club: ClubId) -> bool {
+        self.0.auto_tactics(world, club)
     }
     fn analyst_level(&self, world: &World) -> i32 {
         self.0.analyst_level(world)

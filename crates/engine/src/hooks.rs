@@ -29,7 +29,7 @@ pub trait MatchHooks {
     }
 
     /// `Taticas.automatica()`: the staff sets the player's tactic.
-    fn auto_tactics(&self, _world: &World) -> bool {
+    fn auto_tactics(&self, _world: &World, _club: ClubId) -> bool {
         false
     }
 

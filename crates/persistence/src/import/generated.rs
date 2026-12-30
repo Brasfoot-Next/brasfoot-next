@@ -351,6 +351,8 @@ pub fn convert_saved_lineup(ctx: &Context, node: NodeId) -> SavedLineup {
         slots: ctx.items(node, "Ri", |ctx, v| ctx.value_int(v)),
         name: ctx.string(node, "nome"),
         players: ctx.items(node, "vp", |ctx, v| ctx.nullable(v, |ctx, v| ctx.id_of_player_id(v))),
+        tactics: Default::default(),
+        kit: Default::default(),
     }
 }
 

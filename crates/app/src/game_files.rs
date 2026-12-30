@@ -93,6 +93,13 @@ impl GameFiles {
             .map(|p| format!("file://{}", p.display()))
     }
 
+    /// A club's kit (0 to 2) as an image URI: only the clubs of the data packs have them, and not
+    /// all have the three.
+    pub fn kit(&self, ctx: &eframe::egui::Context, file_ref: &str, kit: usize) -> Option<String> {
+        let name = brasfoot_datapack::format::KITS.get(kit)?;
+        file_ref.contains('/').then(|| self.patches.picture(ctx, &format!("clubs/{file_ref}/{name}"))).flatten()
+    }
+
     /// Whether a trophy's picture exists (`aq.w`): in the data packs (see
     /// `brasfoot_datapack::trophies`) or in the game folder.
     pub fn has_trophy(&self, name: &str) -> bool {

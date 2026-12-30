@@ -5,6 +5,7 @@
 use brasfoot_engine::clubs;
 use brasfoot_engine::lineup::{available, pick_for_slot, sort_by_strength};
 use brasfoot_engine::tables::{BENCH_SLOTS, FORMATIONS};
+use brasfoot_engine::tactics::set_club_tactic;
 use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
 use brasfoot_model::saved::SavedLineup;
 use brasfoot_model::world::World;
@@ -101,6 +102,11 @@ impl LineupScreen {
         // (f.bm())
         screen.empty_shirts();
         screen.fill_spare_places();
+        // Not in the original: the tactics are the ones kept with the last line-up; it left the
+        // ones of the last match, with what was changed for its last minutes.
+        if let Some(tactics) = world.club(club).saved_lineup.as_ref().and_then(|s| s.tactics) {
+            set_club_tactic(world, club, tactics);
+        }
         if world.game.flag_bd
             && let Some(saved) = world.club(club).saved_lineup.clone()
         {
@@ -194,8 +200,21 @@ impl LineupScreen {
         self.fill_spare_places();
     }
 
-    fn to_saved(&self, name: String) -> SavedLineup {
-        let mut saved = SavedLineup { name, ..Default::default() };
+    /// The formation of the combo (`aq.sJ`) the shirts on the pitch make.
+    pub fn formation(&self) -> Option<usize> {
+        let shirts: Vec<i32> = (1..FIRST_BENCH_PLACE).filter(|&i| self.grid[i].player.is_some() || self.grid[i].shirt).map(|i| i as i32).collect();
+        // the first is the empty selection
+        (1..FORMATIONS.len()).find(|&f| {
+            let mut slots = FORMATIONS[f];
+            slots.sort_unstable();
+            slots[..] == shirts[..]
+        })
+    }
+
+    fn to_saved(&self, world: &World, name: String) -> SavedLineup {
+        let club = world.club(self.club);
+        let tactics = club.tactics.get(1..4).and_then(|t| t.try_into().ok());
+        let mut saved = SavedLineup { name, tactics, kit: Some(club.kit), ..Default::default() };
         for (slot, place) in self.grid[..FIRST_SPARE_PLACE].iter().enumerate() {
             if place.player.is_some() || place.shirt {
                 saved.players.push(place.player);
@@ -207,24 +226,41 @@ impl LineupScreen {
 
     /// Saves the current grid as the club's working draft / default line-up.
     pub fn save_draft(&self, world: &mut World) {
-        world.club_mut(self.club).saved_lineup = Some(self.to_saved(String::new()));
+        world.club_mut(self.club).saved_lineup = Some(self.to_saved(world, String::new()));
+    }
+
+    /// The tactics the player just changed go with the line-up kept, whichever way he leaves.
+    pub fn keep_tactics(&self, world: &mut World) {
+        let club = world.club_mut(self.club);
+        if let Some(saved) = &mut club.saved_lineup {
+            saved.tactics = club.tactics.get(1..4).and_then(|t| t.try_into().ok());
+        }
     }
 
     /// Saves the current grid into one of the club's named tactical presets (`saved_lineups`).
     pub fn save_preset(&self, world: &mut World, slot: usize, name: String) {
+        let saved = self.to_saved(world, name);
         let list = &mut world.club_mut(self.club).saved_lineups;
         if list.len() <= slot {
             list.resize(slot + 1, None);
         }
-        list[slot] = Some(self.to_saved(name));
+        list[slot] = Some(saved);
     }
 
-    /// Restores a tactical preset (`saved_lineups[slot]`) onto the grid. Returns false if empty.
-    pub fn load_preset(&mut self, world: &World, slot: usize) -> bool {
+    /// Restores a tactical preset (`saved_lineups[slot]`) onto the grid, with its tactics and its
+    /// kit when it has them. Returns false if empty.
+    pub fn load_preset(&mut self, world: &mut World, slot: usize) -> bool {
         let Some(saved) = world.club(self.club).saved_lineups.get(slot).and_then(|s| s.as_ref()).cloned() else {
             return false;
         };
         self.restore(&saved);
+        if let Some(tactics) = saved.tactics {
+            set_club_tactic(world, self.club, tactics);
+            self.keep_tactics(world);
+        }
+        if let Some(kit) = saved.kit {
+            world.club_mut(self.club).kit = kit;
+        }
         true
     }
 
@@ -365,5 +401,52 @@ mod tests {
         assert_eq!(s.grid[2].player, Some(PlayerId(9)));
         // but not to an empty place of the list
         assert!(!s.move_player(2, FIRST_SPARE_PLACE + 5));
+    }
+
+    /// A world with one club, whose next match is its first.
+    fn world() -> World {
+        let mut world = World::default();
+        world.clubs.push(brasfoot_model::saved::Club { name: "Vila Exemplo".into(), ..Default::default() });
+        world.matches.push(brasfoot_model::saved::Match { home: Some(ClubId(0)), ..Default::default() });
+        world
+    }
+
+    #[test]
+    fn a_saved_tactic_brings_back_the_style_and_the_kit() {
+        let mut w = world();
+        let mut s = screen();
+        w.club_mut(ClubId(0)).tactics = vec![0, 2, 1, 1];
+        w.club_mut(ClubId(0)).kit = 2;
+        s.save_preset(&mut w, 0, "Fora de casa".into());
+        w.club_mut(ClubId(0)).tactics = vec![0, 0, 0, 0];
+        w.club_mut(ClubId(0)).kit = 0;
+        assert!(s.load_preset(&mut w, 0));
+        assert_eq!(w.club(ClubId(0)).tactics, [0, 2, 1, 1]);
+        assert_eq!(w.club(ClubId(0)).kit, 2);
+        // one saved before the tactics were kept leaves them alone
+        w.club_mut(ClubId(0)).saved_lineups[0].as_mut().unwrap().tactics = None;
+        w.club_mut(ClubId(0)).tactics = vec![0, 1, 0, 0];
+        assert!(s.load_preset(&mut w, 0));
+        assert_eq!(w.club(ClubId(0)).tactics, [0, 1, 0, 0]);
+    }
+
+    #[test]
+    fn the_next_match_opens_with_the_tactics_of_the_last_line_up() {
+        let mut w = world();
+        w.club_mut(ClubId(0)).tactics = vec![0, 2, 1, 1];
+        LineupScreen::open(&mut w, ClubId(0), MatchId(0)).save_draft(&mut w);
+        // all-out attack for the last minutes of the match
+        w.club_mut(ClubId(0)).tactics[1] = 1;
+        LineupScreen::open(&mut w, ClubId(0), MatchId(0));
+        assert_eq!(w.club(ClubId(0)).tactics, [0, 2, 1, 1]);
+    }
+
+    #[test]
+    fn the_shirts_on_the_pitch_tell_the_formation() {
+        let mut s = screen();
+        assert_eq!(s.formation(), Some(4));
+        assert!(!s.grid[7].shirt);
+        s.grid[20] = Place { player: Some(PlayerId(9)), shirt: true };
+        assert_eq!(s.formation(), None);
     }
 }

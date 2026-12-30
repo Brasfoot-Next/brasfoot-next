@@ -304,6 +304,10 @@ EXTRA = {
     "best.ah": [
         ("classic_rivals", "Vec<String>", "The club ids of its classic derbies, from a data pack (`rivals` in its `club.toml`); the original's are a fixed table of team files (`I.ic()`)."),
     ],
+    "components.ag": [
+        ("tactics", "Option<[i32; 3]>", "The style, the marking and where to attack (`Club::tactics` from 1 on), kept with the line-up."),
+        ("kit", "Option<i32>", "The kit of a saved tactic (`Club::kit`)."),
+    ],
     "components.as": [
         ("day", "Option<EpochMillis>", "The day of a message the new game sent; imported ones keep `date_text`."),
         ("stage", "Option<StageId>", "The stage a message the new game sent names, where the original writes its name in the text."),

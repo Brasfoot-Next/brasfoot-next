@@ -2,10 +2,12 @@
 //! the theme instead of `aicons/campo.png`, and the players on it.
 
 use brasfoot_i18n::Translator;
-use brasfoot_model::ids::PlayerId;
+use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::world::World;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 
+use crate::game_files::GameFiles;
+use crate::screens::player_status::{StatusMark, paint_mark};
 use crate::screens::widgets;
 use crate::theme;
 
@@ -72,6 +74,15 @@ pub fn paint_pitch(painter: &egui::Painter, rect: Rect) {
         painter.rect_stroke(area(field.width() * 0.58, field.height() * 0.15), 0.0, line, egui::StrokeKind::Middle);
         painter.rect_stroke(area(field.width() * 0.28, field.height() * 0.055), 0.0, line, egui::StrokeKind::Middle);
         painter.circle_filled(pos2(field.center().x, edge + dir * field.height() * 0.105), 2.5, Color32::from_white_alpha(150));
+        // the arc at the edge of the area, by how wide and how deep it is
+        let (half, depth) = (field.width() * 0.1075, field.height() * 0.042);
+        let radius = (half * half + depth * depth) / (2.0 * depth);
+        let arc = (0..=24).map(|i| {
+            let x = half * (i as f32 / 12.0 - 1.0);
+            let y = (radius * radius - x * x).sqrt() - (radius - depth);
+            pos2(field.center().x + x, edge + dir * (field.height() * 0.15 + y))
+        });
+        painter.line(arc.collect(), line);
     }
 }
 
@@ -111,12 +122,158 @@ pub fn token_with_energy(painter: &egui::Painter, center: Pos2, position: i32, o
         role_tag(painter, center + vec2(-TOKEN * 0.95, -TOKEN * 0.8), tag);
     }
     if captain {
-        let badge = center + vec2(TOKEN * 0.8, -TOKEN * 0.8);
-        painter.circle_filled(badge, 7.5, theme::STAR);
-        painter.text(badge, egui::Align2::CENTER_CENTER, "C", theme::bold(9.0), theme::HEADER);
+        captain_badge(painter, center + vec2(TOKEN * 0.8, -TOKEN * 0.8));
     }
 }
 
+
+/// The kits of a club ready to paint, by number; `None` the ones it does not have.
+pub type Kits = [Option<egui::TextureId>; 3];
+
+pub fn kits(ctx: &egui::Context, files: &GameFiles, world: &World, club: ClubId) -> Kits {
+    std::array::from_fn(|i| {
+        let uri = files.kit(ctx, &world.club(club).file_ref, i)?;
+        match egui::Image::new(uri).load_for_size(ctx, vec2(54.0, 54.0)) {
+            Ok(egui::load::TexturePoll::Ready { texture }) => Some(texture.id),
+            _ => None,
+        }
+    })
+}
+
+/// The kit worn when the club chose `chosen`, which it may not have, and the goalkeeper's: the
+/// last of the others.
+pub fn worn(kits: &Kits, chosen: i32) -> (Option<usize>, Option<usize>) {
+    let has = |i: &usize| kits[*i].is_some();
+    let team = usize::try_from(chosen).ok().filter(|&i| i < kits.len()).filter(has).or_else(|| (0..kits.len()).find(has));
+    let keeper = (0..kits.len()).rev().filter(|&i| Some(i) != team).find(has).or(team);
+    (team, keeper)
+}
+
+/// The side of a kit on the line-up's pitch: as large as its seven lines leave, with the name and
+/// the energy under it.
+pub fn kit_side(pitch: Rect) -> f32 {
+    ((pitch.height() - 163.0) / 7.0).round().clamp(32.0, 54.0)
+}
+
+const UV: Rect = Rect { min: pos2(0.0, 0.0), max: pos2(1.0, 1.0) };
+
+/// The center of a place (1 to 25) on the line-up's pitch. Not the original's places, which are
+/// close to each other: seven lines in the middle, the sides a little under them and the wings
+/// between two lines, so that a kit, its name and the energy under it do not cover another.
+pub fn kit_center(rect: Rect, slot: usize) -> Pos2 {
+    let side = kit_side(rect);
+    let step = (rect.height() - side - 28.0) / 6.0;
+    // at least a name's height under the middle, so that long names do not meet
+    let lower = (22.5 / step).max(0.32);
+    let (x, line) = match slot {
+        1 => (0.5, 6.0),
+        2 => (0.105, 4.86),
+        9 => (0.895, 4.86),
+        10 => (0.105, 2.78),
+        17 => (0.895, 2.78),
+        18 => (0.105, 0.78),
+        25 => (0.895, 0.78),
+        // from the back: two lines of defenders, two of midfielders and two of forwards
+        _ => {
+            let (first, line) = match slot {
+                3..=5 => (3, 5.0),
+                6..=8 => (6, 4.0),
+                11..=13 => (11, 3.0),
+                14..=16 => (14, 2.0),
+                19..=21 => (19, 1.0),
+                _ => (22, 0.0),
+            };
+            match slot - first {
+                0 => (0.302, line + lower),
+                1 => (0.5, line),
+                _ => (0.698, line + lower),
+            }
+        }
+    };
+    rect.min + vec2(x * rect.width(), side / 2.0 + 4.0 + line * step)
+}
+
+/// Where a place of the line-up's pitch answers to the pointer: the kit and the name under it.
+pub fn kit_area(center: Pos2, side: f32) -> Rect {
+    Rect::from_center_size(center + vec2(0.0, 8.0), vec2(72.0, side + 18.0))
+}
+
+/// The value of a player in a place of the pitch, his own best outside it.
+pub fn value_at(world: &World, p: PlayerId, slot: Option<usize>) -> i32 {
+    match slot {
+        Some(slot) => brasfoot_engine::value::mod_value(world.game.individual_skills, world.player(p), slot as i32),
+        None => brasfoot_engine::tactics::best_value(world, p),
+    }
+}
+
+/// What a player on the line-up's pitch shows besides himself.
+pub struct Worn<'a> {
+    pub kit: egui::TextureId,
+    /// [`kit_side`]
+    pub side: f32,
+    /// The place he is in; `None` while he is dragged.
+    pub slot: Option<usize>,
+    pub selected: bool,
+    pub captain: bool,
+    pub marks: &'a [(StatusMark, String)],
+}
+
+/// A player on the line-up's pitch: his kit, the role of the place at its top left, and under it
+/// the value he has in that place on his position's color, the name with the marks of his
+/// situation, and the energy. `room` is where the name has to stay.
+pub fn kit_token(painter: &egui::Painter, t: &Translator, world: &World, p: PlayerId, center: Pos2, room: Rect, w: &Worn) {
+    const NUMBER: f32 = 22.0;
+    const MARK: f32 = 13.0;
+    let x = world.player(p);
+    let shirt = Rect::from_center_size(center, vec2(w.side, w.side));
+    if w.selected {
+        painter.circle(center, w.side * 0.6, Color32::from_white_alpha(45), Stroke::new(2.0, Color32::WHITE));
+    }
+    painter.image(w.kit, shirt.translate(vec2(0.0, 2.0)), UV, Color32::from_black_alpha(90));
+    painter.image(w.kit, shirt, UV, Color32::WHITE);
+
+    let marks = &w.marks[..w.marks.len().min(2)];
+    let mut job = egui::text::LayoutJob::simple_singleline(x.name.clone(), theme::bold(10.5), Color32::WHITE);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(100.0);
+    let name = painter.layout_job(job);
+    let width = NUMBER + 5.0 + name.size().x + 6.0 + (MARK + 3.0) * marks.len() as f32;
+    let line = Rect::from_center_size(center + vec2(0.0, w.side / 2.0 + 9.0), vec2(width, 17.0));
+    let shift = (room.left() - line.left()).max(0.0) + (room.right() - line.right()).min(0.0);
+    let line = line.translate(vec2(shift, 0.0));
+    painter.rect_filled(line, 5.0, Color32::from_black_alpha(175));
+    let number = Rect::from_min_size(line.min, vec2(NUMBER, line.height()));
+    painter.rect_filled(number, 5.0, theme::position_color(x.position));
+    painter.text(number.center(), egui::Align2::CENTER_CENTER, value_at(world, p, w.slot).to_string(), theme::bold(10.5), Color32::WHITE);
+    let after = number.right() + 5.0 + name.size().x + 4.0;
+    painter.galley(pos2(number.right() + 5.0, line.center().y - name.size().y / 2.0), name, Color32::WHITE);
+    for (i, (mark, _)) in marks.iter().enumerate() {
+        let c = pos2(after + (MARK + 2.0) * i as f32 + MARK / 2.0, line.center().y);
+        paint_mark(painter, Rect::from_center_size(c, vec2(MARK, MARK)), *mark);
+    }
+    let bar = Rect::from_min_size(pos2(line.left() + 2.0, line.bottom() + 1.5), vec2(line.width() - 4.0, 3.5));
+    painter.rect_filled(bar, 2.0, Color32::from_black_alpha(190));
+    let energy = x.fitness.clamp(0, 100);
+    painter.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * energy as f32 / 100.0, bar.height())), 2.0, theme::energy_color(energy));
+
+    let tag = match w.slot {
+        Some(slot) => t.text(&format!("role-short-{}", brasfoot_engine::value::slot_kind(slot as i32)), None),
+        None => widgets::role_short(t, brasfoot_engine::tactics::role(world, p)),
+    };
+    role_tag(painter, center + vec2(-w.side * 0.48, -w.side * 0.34), &tag);
+    if w.captain {
+        captain_badge(painter, center + vec2(w.side * 0.46, -w.side * 0.34));
+    }
+}
+
+fn captain_badge(painter: &egui::Painter, center: Pos2) {
+    painter.circle_filled(center, 7.5, theme::STAR);
+    painter.text(center, egui::Align2::CENTER_CENTER, "C", theme::bold(9.0), theme::HEADER);
+}
+
+/// A kit nobody wears yet, in a place of the formation.
+pub fn empty_kit(painter: &egui::Painter, kit: egui::TextureId, side: f32, center: Pos2, target: bool) {
+    painter.image(kit, Rect::from_center_size(center, vec2(side, side)), UV, Color32::from_white_alpha(if target { 170 } else { 60 }));
+}
 
 /// The role's tag ("VOL") centered on `center`.
 fn role_tag(painter: &egui::Painter, center: Pos2, tag: &str) {
@@ -130,6 +287,15 @@ fn role_tag(painter: &egui::Painter, center: Pos2, tag: &str) {
 /// What the marks of a player on the pitch mean: the number in the disc is his Overall, the tag
 /// his role, the bar his energy; the disc's color his position.
 pub fn legend(ui: &mut egui::Ui, t: &Translator, energy: bool) {
+    legend_of(ui, t, energy, false);
+}
+
+/// [`legend`] for the players in their kits, whose Overall is next to the name.
+pub fn kit_legend(ui: &mut egui::Ui, t: &Translator) {
+    legend_of(ui, t, true, true);
+}
+
+fn legend_of(ui: &mut egui::Ui, t: &Translator, energy: bool, kits: bool) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let label = |ui: &mut egui::Ui, key: &str| {
@@ -137,7 +303,11 @@ pub fn legend(ui: &mut egui::Ui, t: &Translator, energy: bool) {
             ui.add_space(8.0);
         };
         let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
-        ui.painter().circle_filled(rect.center(), 10.0, theme::position_color(3));
+        if kits {
+            ui.painter().rect_filled(Rect::from_center_size(rect.center(), vec2(22.0, 16.0)), 5.0, theme::position_color(3));
+        } else {
+            ui.painter().circle_filled(rect.center(), 10.0, theme::position_color(3));
+        }
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "75", theme::bold(10.0), Color32::WHITE);
         label(ui, "pitch-legend-overall");
         let (rect, _) = ui.allocate_exact_size(vec2(28.0, 16.0), egui::Sense::hover());
@@ -175,4 +345,45 @@ pub fn player_tooltip(ui: &mut egui::Ui, t: &Translator, world: &World, p: Playe
     });
     let traits = format!("{}/{}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2));
     ui.label(egui::RichText::new(traits).font(theme::regular(11.0)).color(theme::MUTED));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_goalkeeper_wears_another_kit_and_a_kit_the_club_lacks_is_not_worn() {
+        let id = |i| Some(egui::TextureId::User(i));
+        let all = [id(0), id(1), id(2)];
+        assert_eq!(worn(&all, 0), (Some(0), Some(2)));
+        assert_eq!(worn(&all, 2), (Some(2), Some(1)));
+        // a third kit chosen at another club
+        assert_eq!(worn(&[id(0), id(1), None], 2), (Some(0), Some(1)));
+        assert_eq!(worn(&[id(0), None, None], 0), (Some(0), Some(0)));
+        assert_eq!(worn(&[None; 3], 0), (None, None));
+    }
+
+    #[test]
+    fn no_place_of_the_line_up_covers_another() {
+        for size in [vec2(580.0, 562.0), vec2(560.0, 400.0)] {
+            let pitch = Rect::from_min_size(Pos2::ZERO, size);
+            let side = kit_side(pitch);
+            // the kit without its clear edge, and the name with the energy under it
+            let boxes = |slot| {
+                let c = kit_center(pitch, slot);
+                let name = Rect::from_center_size(c + vec2(0.0, side / 2.0 + 11.5), vec2(124.0, 22.0));
+                [Rect::from_center_size(c, vec2(side * 0.72, side * 0.9)), name]
+            };
+            for a in 1..=25 {
+                assert!(boxes(a).iter().all(|r| r.top() >= 0.0 && r.bottom() <= size.y), "{a} leaves the pitch");
+                for b in a + 1..=25 {
+                    let covers = boxes(a).iter().any(|p| boxes(b).iter().any(|q| p.shrink(0.5).intersects(q.shrink(0.5))));
+                    assert!(!covers, "{a} and {b} at {size:?}");
+                    // nor takes its clicks and drops
+                    let area = |slot| kit_area(kit_center(pitch, slot), side);
+                    assert!(!area(a).shrink(0.5).intersects(area(b).shrink(0.5)), "the areas of {a} and {b} at {size:?}");
+                }
+            }
+        }
+    }
 }

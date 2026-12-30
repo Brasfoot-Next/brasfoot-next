@@ -1188,6 +1188,12 @@ pub struct SavedLineup {
     pub name: String,
     /// `vp`
     pub players: Vec<Option<PlayerId>>,
+    /// The style, the marking and where to attack (`Club::tactics` from 1 on), kept with the line-up. Not in the original save.
+    #[serde(default)]
+    pub tactics: Option<[i32; 3]>,
+    /// The kit of a saved tactic (`Club::kit`). Not in the original save.
+    #[serde(default)]
+    pub kit: Option<i32>,
 }
 
 /// `best.al`

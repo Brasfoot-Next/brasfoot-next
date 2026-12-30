@@ -19,6 +19,9 @@ pub struct ModState {
     /// the mod's; kept with the save so a save made then still starts its season.
     #[serde(default)]
     pub pre_season: Option<PreSeason>,
+    /// Not in the mod: the player chose his own tactics, so the assistant coach writes none.
+    #[serde(default)]
+    pub own_tactics: bool,
     /// `bfmod.Premios`, `HallDaFama` and `Clubes`: what the season-end awards keep.
     #[serde(default)]
     pub awards: AwardsState,

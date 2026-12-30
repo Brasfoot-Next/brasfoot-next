@@ -19,7 +19,6 @@ use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, Cell, GOLD, GOLD_DARK, GREEN, SOFT};
 use crate::{format, motion, theme};
 use crate::screens::{controls, widgets};
-use crate::glyphs;
 
 mod prices;
 mod stadium_tab;
@@ -147,7 +146,7 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
         let career = &mut s.career;
         let data = career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_data(club));
         let upkeep_total = career.systems.with(&mut career.world, &mut career.runtime, |m| m.monthly_upkeep(club));
-        if widgets::dialog_title(ui, files, Some(glyphs::STADIUM), &t.text("assets-header", None)) {
+        if widgets::stadium_title(ui, files, &career.world, club, &t.text("assets-header", None)) {
             *open = false;
         }
         let names: Vec<String> = TABS.iter().map(|k| t.text(k, None)).collect();

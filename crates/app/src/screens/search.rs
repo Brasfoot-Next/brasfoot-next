@@ -234,7 +234,7 @@ enum Column {
 pub fn window(s: &mut CareerScreen, state: &mut Option<SearchState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let state = state.get_or_insert_with(SearchState::default);
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
-    motion::dialog(ctx, "player-search", open, egui::vec2(1280.0, 720.0), frame, |ui, open| {
+    motion::dialog(ctx, "player-search", open, motion::DialogSize::Large, frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::SEARCH), &t.text("player-search-title", None)) {
             *open = false;
         }
@@ -354,13 +354,13 @@ fn filters(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         let traits: Vec<(i32, String)> = (0..TRAITS).map(|i| (i, t.text(&format!("trait-{i}"), None))).collect();
         ui.columns(2, |cols| {
             menu::field_label(&mut cols[0], &t.text("player-search-label-trait1", None));
-            combo(&mut cols[0], "search-trait1", t, &mut state.trait1, &traits);
+            widgets::trait_combo(&mut cols[0], "search-trait1", t, "player-search-combo-any", &mut state.trait1, &traits);
             menu::field_label(&mut cols[1], &t.text("player-search-label-trait2", None));
-            combo(&mut cols[1], "search-trait2", t, &mut state.trait2, &traits);
+            widgets::trait_combo(&mut cols[1], "search-trait2", t, "player-search-combo-any", &mut state.trait2, &traits);
         });
         ui.add_space(6.0);
         menu::field_label(ui, &t.text("player-search-label-any-trait", None));
-        combo(ui, "search-any-trait", t, &mut state.any_trait, &traits);
+        widgets::trait_combo(ui, "search-any-trait", t, "player-search-combo-any", &mut state.any_trait, &traits);
         ui.add_space(6.0);
     });
     ui.add_space(8.0);

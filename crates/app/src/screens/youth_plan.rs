@@ -110,7 +110,7 @@ fn number(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, step: i32, tex
 /// Tab 5, "Planejamento": the rules on the left, the suggestions, offers and log on the right.
 pub fn tab_plan(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
     let club = state.club;
-    let height = ui.available_height() - 20.0;
+    let height = ui.available_height();
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(520.0);
@@ -305,7 +305,7 @@ fn suggestions_panel(s: &mut CareerScreen, state: &mut YouthState, club: ClubId,
         t,
         &[("youth-plan-column-date", 90.0), ("youth-plan-column-event", 190.0), ("youth-plan-column-player", 180.0), ("youth-plan-column-other", 150.0), ("youth-plan-column-value", 80.0)],
     );
-    let rest = (ui.available_height() - 4.0).max(60.0);
+    let rest = ui.available_height().max(60.0);
     modkit::select_table(ui, files, "youth-plan-log", &columns, &rows, &mut state.plan.log, rest);
 }
 

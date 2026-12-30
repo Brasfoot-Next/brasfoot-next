@@ -127,7 +127,7 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
     let career = &mut s.career;
     career.systems.with(&mut career.world, &mut career.runtime, |m| m.cash_tick());
     let frame = egui::Frame::new().fill(theme::PANEL);
-    motion::dialog(ctx, "finances", open, vec2(1060.0, 730.0), frame, |ui, open| {
+    motion::dialog(ctx, "finances", open, motion::DialogSize::Large, frame, |ui, open| {
         header(ui, s, me, t, files);
         ui.add_space(8.0);
         let names: Vec<String> = TABS.iter().map(|k| t.text(k, None)).collect();
@@ -135,7 +135,7 @@ pub fn window(s: &mut CareerScreen, state: &mut FinancesState, ctx: &egui::Conte
             state.tab = i;
         }
         ui.add_space(8.0);
-        let body = (ui.available_height() - 40.0).max(0.0);
+        let body = (ui.available_height() - 42.0).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
             match state.tab {
@@ -289,7 +289,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
         });
         ui.add_space(8.0);
     }
-    let height = ((ui.available_height() - 8.0) / 2.0).max(120.0);
+    let height = ((ui.available_height() - 12.0) / 2.0).max(120.0);
     let flows = cash::flows(world);
     let days: Vec<(i32, i64)> = world.mods.cash_book.days.iter().map(|(&d, &v)| (d, v)).collect();
     ui.columns(2, |cols| {
@@ -826,7 +826,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
                 ("finances-sponsors-column-until", 100.0),
             ],
         );
-        let height = ui.available_height() - 40.0;
+        let height = ui.available_height() - 36.0;
         modkit::select_table(ui, files, "finances-offers", &columns, &rows, &mut state.offer, height);
         ui.horizontal(|ui| {
             if controls::button(ui, &t.text("finances-sponsors-sign", None), controls::Kind::Secondary, true).clicked()

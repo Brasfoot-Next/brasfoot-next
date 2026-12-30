@@ -75,7 +75,7 @@ fn who_he_is(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFi
     let divider = |ui: &egui::Ui, x: f32| ui.painter().vline(card.left() + x, card.y_range().shrink(16.0), Stroke::new(1.0, theme::GRID));
 
     // his club, with the position in its color
-    let (left, right) = if x.club.is_some() { (110.0, 289.0) } else { (24.0, 289.0) };
+    let (left, right) = if x.club.is_some() { (110.0, 307.0) } else { (24.0, 307.0) };
     let club = match x.club {
         Some(c) => {
             let crest = egui::Rect::from_center_size(egui::pos2(card.left() + 56.0, card.center().y), egui::Vec2::splat(72.0));
@@ -100,17 +100,21 @@ fn who_he_is(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFi
     ui.painter().galley(egui::pos2(chip.right() + 8.0, chip.center().y - side_and_age.size().y * 0.5), side_and_age, theme::TEXT);
     ui.interact(chip, ui.scope_id().with("player-position"), egui::Sense::hover()).on_hover_text(position);
     fact(ui, left, right, 2, "player-strength", x.strength.to_string());
-    fact(ui, left, right, 3, "player-traits", format!("{} / {}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2)));
+    label(ui, left, 3, t.text("player-traits", None));
+    widgets::paint_traits(ui.painter(), t, at(right, 3), [x.trait1, x.trait2], theme::bold(12.5));
+    let names = [x.trait1, x.trait2].map(|id| t.text(&format!("trait-{id}"), None)).join(" / ");
+    let row = egui::Rect::from_min_max(at(left, 3) - egui::vec2(0.0, 10.0), at(right, 3) + egui::vec2(0.0, 10.0));
+    ui.interact(row, ui.scope_id().with("player-traits"), egui::Sense::hover()).on_hover_text(names);
 
-    divider(ui, 312.0);
-    fact(ui, 334.0, 538.0, 0, "squad-column-value", format::money(t, x.market_value as i64));
-    fact(ui, 334.0, 538.0, 1, "squad-column-salary", format::money(t, x.salary as i64));
-    fact(ui, 334.0, 538.0, 2, "player-history-contract", format::date(t, &s.career.runtime.clock, x.contract_until));
+    divider(ui, 328.0);
+    fact(ui, 348.0, 542.0, 0, "squad-column-value", format::money(t, x.market_value as i64));
+    fact(ui, 348.0, 542.0, 1, "squad-column-salary", format::money(t, x.salary as i64));
+    fact(ui, 348.0, 542.0, 2, "player-history-contract", format::date(t, &s.career.runtime.clock, x.contract_until));
     let bar = |x: f32, row: usize, width: f32| egui::Rect::from_min_size(at(x, row) - egui::vec2(0.0, 9.0), egui::vec2(width, 18.0));
-    label(ui, 334.0, 3, t.text("squad-column-energy", None));
-    widgets::bar_at(ui, bar(418.0, 3, 120.0), x.fitness, &format!("{}%", x.fitness), theme::energy_color(x.fitness));
+    label(ui, 348.0, 3, t.text("squad-column-energy", None));
+    widgets::bar_at(ui, bar(428.0, 3, 114.0), x.fitness, &format!("{}%", x.fitness), theme::energy_color(x.fitness));
 
-    divider(ui, 560.0);
+    divider(ui, 563.0);
     if !world.game.individual_skills {
         fact(ui, 584.0, 788.0, 0, "squad-column-rating", overall.to_string());
         return;

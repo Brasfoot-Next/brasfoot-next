@@ -1383,6 +1383,9 @@ pub struct Message {
     /// What a message of the commercial department says; the screens compose its text. Not in the original save.
     #[serde(default)]
     pub sponsor: Option<crate::mods::SponsorNews>,
+    /// What a message about the transfer window says; the screens compose its text. Not in the original save.
+    #[serde(default)]
+    pub transfer_window: Option<crate::mods::WindowNews>,
 }
 
 /// The Java field initialisers of `components.as`.
@@ -1420,6 +1423,7 @@ impl Message {
             money: Default::default(),
             confederation: Default::default(),
             sponsor: Default::default(),
+            transfer_window: Default::default(),
         }
     }
 }

@@ -573,12 +573,22 @@ impl Career {
     /// there (no snapshot, as in [`Self::advance`]) and the transfer windows' calendar, which
     /// the purchases depend on, is still brought up to date.
     pub fn mod_tick(&mut self) -> Result<(), CareerError> {
+        use brasfoot_systems::windows;
+        let before = windows::seen(&self.world);
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
         self.deliver_sponsor_news();
-        result.map_err(|panic| {
-            brasfoot_systems::windows::calendar_tick(&mut self.world, &self.runtime.clock);
+        let result = result.map_err(|panic| {
+            windows::calendar_tick(&mut self.world, &self.runtime.clock);
             CareerError::NotPortedYet(panic_text(panic))
-        })
+        });
+        // not in the game: every human coach is told that the transfer window opened or is about to
+        // close
+        if windows::limits_the_player(&self.systems.config)
+            && let Some(news) = windows::news_since(&before, &self.world, &self.runtime.clock)
+        {
+            tell_transfer_window(&mut self.world, news);
+        }
+        result
     }
 
     /// Not in the game: the commercial department writes to the coach. Called after everything
@@ -734,6 +744,16 @@ impl Career {
     }
 }
 
+/// The window is the same for all: online or with more than one human coach, each with a club
+/// gets the message.
+fn tell_transfer_window(world: &mut World, news: brasfoot_model::mods::WindowNews) {
+    for coach in world.game.human_coaches.clone() {
+        if world.coach(coach).club_id.is_some() {
+            brasfoot_engine::messages::send_transfer_window(world, coach, news);
+        }
+    }
+}
+
 /// The human of the screens: the game's questions the screens answer later. The window `a.cD`
 /// opens after the tick that asked for it; its changes count from the next minute on, where
 /// the original made them inside the tick.
@@ -869,5 +889,18 @@ mod tests {
         assert_eq!(screen.job_offers.len(), 1);
         assert_eq!(screen.job_offers[0].coach, CoachId(1));
         assert_eq!(screen.job_offers[0].clubs, clubs);
+    }
+
+    #[test]
+    fn every_human_coach_with_a_club_hears_of_the_transfer_window() {
+        let mut world = World::default();
+        for (i, club_id) in [Some(ClubId(0)), Some(ClubId(1)), None].into_iter().enumerate() {
+            world.coaches.push(brasfoot_model::saved::Coach { club_id, ..Default::default() });
+            world.game.human_coaches.push(CoachId(i as u32));
+        }
+        let news = brasfoot_model::mods::WindowNews { closes: 0, last_week: true };
+        tell_transfer_window(&mut world, news);
+        let told: Vec<usize> = world.coaches.iter().map(|c| c.messages.len()).collect();
+        assert_eq!(told, [1, 1, 0]);
     }
 }

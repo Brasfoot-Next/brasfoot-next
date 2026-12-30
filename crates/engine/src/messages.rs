@@ -52,6 +52,15 @@ pub fn send_sponsor(world: &mut World, coach: CoachId, news: brasfoot_model::mod
     world.coach_mut(coach).messages.push(Message { sender: SPONSOR_SENDER, day, sponsor: Some(news), ..Default::default() });
 }
 
+/// The kind of the messages about the transfer window. Not in the original.
+pub const WINDOW_SENDER: i32 = 37;
+
+/// Not in the original: a message about the transfer window.
+pub fn send_transfer_window(world: &mut World, coach: CoachId, news: brasfoot_model::mods::WindowNews) {
+    let day = Some(world.today_millis());
+    world.coach_mut(coach).messages.push(Message { sender: WINDOW_SENDER, day, transfer_window: Some(news), ..Default::default() });
+}
+
 /// What a message with composed texts names.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Composed {

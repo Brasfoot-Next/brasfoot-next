@@ -3,6 +3,7 @@
 //! when it may fine the player.
 
 use brasfoot_i18n::{Translator, args, labels};
+use brasfoot_model::clock::Clock;
 use brasfoot_model::ids::CoachId;
 use brasfoot_model::mods::SponsorNews;
 use brasfoot_model::saved::Message;
@@ -30,6 +31,9 @@ pub struct MessagesState {
 
 /// `best.ar.tP[vm()] + " " + vp()`: the subject column.
 fn subject(t: &Translator, world: &World, m: &Message) -> String {
+    if m.transfer_window.is_some_and(|w| w.last_week) {
+        return t.text("message-window-last-week-subject", None);
+    }
     let text1 = text1(t, world, m);
     if m.sender == NEWSPAPER {
         return t.text("message-center-newspaper", Some(&args([("text", text1)])));
@@ -93,9 +97,13 @@ fn sponsor_body(t: &Translator, news: &SponsorNews) -> String {
 
 /// `bn.a(as)`: the text, `$1` and `$2` filled in for the kinds that have them, else followed by
 /// `vq()`.
-fn body(t: &Translator, world: &World, m: &Message) -> String {
+fn body(t: &Translator, world: &World, clock: &Clock, m: &Message) -> String {
     if let Some(news) = &m.sponsor {
         return sponsor_body(t, news);
+    }
+    if let Some(news) = &m.transfer_window {
+        let key = if news.last_week { "message-window-last-week" } else { "message-window-open" };
+        return t.text(key, Some(&args([("date", format::day_month(clock, news.closes))])));
     }
     let (p1, p2) = (text2(t, m), text1(t, world, m));
     let key = format!("message-body-{}", m.message_id);
@@ -209,7 +217,7 @@ fn shown(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: 
     let (title, when, text, question, about_sponsor) = {
         let world = &s.career.world;
         let m = &world.coach(coach).messages[i];
-        (subject(t, world, m), date(s, t, m), body(t, world, m), m.flag_rz, m.sponsor.is_some())
+        (subject(t, world, m), date(s, t, m), body(t, world, &s.career.runtime.clock, m), m.flag_rz, m.sponsor.is_some())
     };
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());

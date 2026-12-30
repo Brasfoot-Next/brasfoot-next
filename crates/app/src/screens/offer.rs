@@ -213,16 +213,20 @@ fn thousands(text: &str) -> Option<i32> {
     format!("{text}000").parse::<i32>().ok().filter(|v| *v >= 0)
 }
 
+/// When the next window opens: "em 01/07" or "na pré-temporada de 2028".
+pub fn next_window(t: &Translator, next: NextWindow) -> String {
+    match next {
+        NextWindow::July => t.text("transfer-offer-window-july", None),
+        NextWindow::Preseason(year) => t.text("transfer-offer-window-preseason", Some(&args([("year", year.to_string())]))),
+    }
+}
+
 fn purchase_block_text(s: &CareerScreen, t: &Translator) -> Option<String> {
     let block = windows::purchase_block(&s.career.world, &s.career.runtime.clock, &s.career.systems.config)?;
     let text = match block {
         PurchaseBlock::TransferBan => t.text("transfer-offer-transfer-ban", None),
         PurchaseBlock::WindowClosed(next) => {
-            let when = match next {
-                NextWindow::July => t.text("transfer-offer-window-july", None),
-                NextWindow::Preseason(year) => t.text("transfer-offer-window-preseason", Some(&args([("year", year.to_string())]))),
-            };
-            t.text("transfer-offer-window-closed", Some(&args([("when", when)])))
+            t.text("transfer-offer-window-closed", Some(&args([("when", next_window(t, next))])))
         }
     };
     Some(text)

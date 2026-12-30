@@ -3,10 +3,11 @@
 
 use brasfoot_model::clock::Clock;
 use brasfoot_model::ids::{ClubId, PlayerId};
+use brasfoot_model::mods::WindowNews;
 use brasfoot_model::world::World;
 
 use crate::{Mod, sorte};
-use crate::config::{ModConfig, Switch};
+use crate::config::{MarketIntensity, ModConfig, Switch};
 
 /// `Janelas.janelaDoDia(Calendar)`: 1 in January or in a late pre-season window, 2 in July and
 /// August, 0 otherwise.
@@ -29,6 +30,44 @@ pub fn window_of_day(world: &World, clock: &Clock, millis: i64) -> i32 {
 /// `Janelas.aberta()`
 pub fn is_open(world: &World, clock: &Clock) -> bool {
     window_of_day(world, clock, world.today_millis()) > 0
+}
+
+/// Not in the mod: the window keeps the player from buying outside it and the market moves with
+/// it; with either off in the configuration there is nothing to tell him.
+pub fn limits_the_player(config: &ModConfig) -> bool {
+    config.on(Switch::UserWindow) && config.market() != MarketIntensity::Off
+}
+
+/// Not in the mod: the open window's last day and how many days are left until it.
+pub fn closing(world: &World, clock: &Clock) -> Option<(i64, i32)> {
+    let today = world.today_millis();
+    let number = window_of_day(world, clock, today);
+    (number > 0).then(|| {
+        let (_, last) = bounds(world, clock, today, number);
+        (last, days_between(today, last).max(0))
+    })
+}
+
+/// Not in the mod: the window seen open and whether its last week was noticed, to compare
+/// before and after a tick.
+pub fn seen(world: &World) -> (Option<String>, bool) {
+    let w = &world.mods.windows;
+    let week = w.current.as_ref().is_some_and(|id| w.notices.contains(&format!("{id}|semana")));
+    (w.current.clone(), week)
+}
+
+/// Not in the mod: what the tick since `before` has to tell. A window that opens in its own
+/// last week is told once.
+pub fn news_since(before: &(Option<String>, bool), world: &World, clock: &Clock) -> Option<WindowNews> {
+    let now = seen(world);
+    let (closes, _) = closing(world, clock)?;
+    if now.0.is_some() && now.0 != before.0 {
+        Some(WindowNews { closes, last_week: false })
+    } else if now.1 && !before.1 {
+        Some(WindowNews { closes, last_week: true })
+    } else {
+        None
+    }
 }
 
 /// When the next window opens (`proximaAbertura()`).
@@ -361,5 +400,19 @@ pub fn calendar_tick(world: &mut World, clock: &Clock) {
         }
     } else if world.mods.windows.current.is_some() {
         close(world);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_is_told_only_when_it_limits_the_player() {
+        assert!(limits_the_player(&ModConfig::default()));
+        let mut free = ModConfig::default();
+        free.set(Switch::UserWindow, false);
+        assert!(!limits_the_player(&free));
+        assert!(!limits_the_player(&ModConfig::parse("MERCADO=DESLIGADO")));
     }
 }

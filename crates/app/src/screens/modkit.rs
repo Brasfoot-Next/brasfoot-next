@@ -259,7 +259,7 @@ pub fn select_table(ui: &mut egui::Ui, files: &GameFiles, id: &str, columns: &[(
     // the tables only to read come here with nothing selected and leave the keys alone
     let moved = if selected.is_some() { widgets::arrow_row(ui, rows.len(), *selected) } else { None };
     *selected = moved.or(*selected);
-    ui.allocate_ui(vec2(width, (height - 24.0).max(40.0)), |ui| {
+    ui.allocate_ui(vec2(width, (height - 24.0 - ui.spacing().item_spacing.y).max(40.0)), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).show_rows(ui, 22.0, rows.len(), |ui, range| {
             if let Some(i) = moved {

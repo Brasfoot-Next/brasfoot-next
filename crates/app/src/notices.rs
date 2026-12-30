@@ -14,6 +14,8 @@ use brasfoot_i18n::{Args, Translator};
 use eframe::egui;
 use serde::Deserialize;
 
+use crate::patches::download::{Phase, Progress};
+use crate::screens::patches::phase_text;
 use crate::screens::widgets;
 use crate::{glyphs, motion, theme};
 
@@ -121,16 +123,24 @@ pub enum Action {
 pub enum Request {
     /// The career's message center.
     OpenMessages,
+    /// Downloads the new version of the official database.
+    UpdateDatabase,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Notice {
     /// Shown once per install when set; also keeps the same notice from being queued twice.
     pub id: Option<String>,
+    /// What it is about: it takes the place of the one on screen about the same.
+    pub topic: Option<&'static str>,
     pub kind: Kind,
+    /// Its icon (`glyphs`), when not its kind's.
+    pub icon: Option<&'static str>,
     pub title: Text,
     pub body: Option<Text>,
     pub action: Option<(Text, Action)>,
+    /// A download it follows, drawn as a bar.
+    pub progress: Option<Progress>,
     /// Seconds on screen; `None` stays until closed.
     pub seconds: Option<f64>,
     /// Seconds to wait after the first frame it could be shown.
@@ -139,7 +149,7 @@ pub struct Notice {
 
 impl Notice {
     pub fn new(kind: Kind, title: Text) -> Notice {
-        Notice { id: None, kind, title, body: None, action: None, seconds: Some(DEFAULT_SECONDS), delay: 0.0 }
+        Notice { id: None, topic: None, kind, icon: None, title, body: None, action: None, progress: None, seconds: Some(DEFAULT_SECONDS), delay: 0.0 }
     }
 
     pub fn body(mut self, body: Text) -> Notice {
@@ -155,6 +165,22 @@ impl Notice {
     /// Shown once per install.
     pub fn once(mut self, id: &str) -> Notice {
         self.id = Some(id.to_owned());
+        self
+    }
+
+    /// Takes the place of the one on screen about the same thing.
+    pub fn about(mut self, topic: &'static str) -> Notice {
+        self.topic = Some(topic);
+        self
+    }
+
+    pub fn icon(mut self, glyph: &'static str) -> Notice {
+        self.icon = Some(glyph);
+        self
+    }
+
+    pub fn progress(mut self, progress: Progress) -> Notice {
+        self.progress = Some(progress);
         self
     }
 
@@ -177,6 +203,9 @@ struct Live {
     shown: Option<f64>,
     /// When it started to fade out.
     closing: Option<f64>,
+    /// Its button asked something of the app: it is not remembered as seen, for what was asked
+    /// can fail and the notice has to come back.
+    asked: bool,
     /// Its number in the order posted, for its area's id.
     serial: u64,
 }
@@ -210,12 +239,21 @@ pub fn push(notice: Notice) {
             }
         }
         c.posted += 1;
-        c.queue.push(Live { notice, due: None, shown: None, closing: None, serial: c.posted });
+        let live = Live { notice, due: None, shown: None, closing: None, asked: false, serial: c.posted };
+        match c.queue.iter_mut().find(|l| l.notice.topic.is_some() && l.notice.topic == live.notice.topic) {
+            Some(old) => *old = live,
+            None => c.queue.push(live),
+        }
         c.ctx.clone()
     });
     if let Some(ctx) = ctx {
         ctx.request_repaint();
     }
+}
+
+/// Takes a notice off the screen because what it said is no longer so.
+pub fn withdraw(id: &str) {
+    with(|c| c.queue.retain(|l| l.notice.id.as_deref() != Some(id)));
 }
 
 /// What the notices clicked asked of the app since the last call.
@@ -257,7 +295,7 @@ pub fn show(ctx: &egui::Context, t: &Translator) {
         // the notices gone
         c.queue.retain(|l| {
             let gone = l.closing.is_some_and(|at| now - at >= FADE_OUT);
-            if gone && let Some(id) = &l.notice.id {
+            if gone && !l.asked && let Some(id) = &l.notice.id {
                 to_remember.push(id.clone());
             }
             !gone
@@ -284,6 +322,9 @@ pub fn show(ctx: &egui::Context, t: &Translator) {
             }
             let appear = motion::ease_out(((now - shown) / FADE_IN).min(1.0) as f32);
             let vanish = live.closing.map_or(1.0, |at| (1.0 - (now - at) / FADE_OUT).max(0.0) as f32);
+            if live.notice.progress.is_some() {
+                next_wake = Some(next_wake.map_or(now + 0.2, |w: f64| w.min(now + 0.2)));
+            }
             if appear < 1.0 || vanish < 1.0 {
                 animating = true;
             }
@@ -297,7 +338,10 @@ pub fn show(ctx: &egui::Context, t: &Translator) {
                 live.closing.get_or_insert(now);
                 match action {
                     Action::Url(url) => opened.push(url),
-                    Action::App(request) => c.requests.push(request),
+                    Action::App(request) => {
+                        live.asked = true;
+                        c.requests.push(request);
+                    }
                 }
             }
         }
@@ -351,9 +395,10 @@ fn draw(ctx: &egui::Context, t: &Translator, notice: &Notice, serial: u64, offse
                 ui.set_width(WIDTH);
                 ui.horizontal_top(|ui| {
                     let (badge, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    if !widgets::paint_icon_picture(ui.painter(), badge.shrink(2.0), notice.kind.glyph(), color) {
+                    let glyph = notice.icon.unwrap_or(notice.kind.glyph());
+                    if !widgets::paint_icon_picture(ui.painter(), badge.shrink(2.0), glyph, color) {
                         ui.painter().rect_filled(badge, 9.0, color.gamma_multiply(0.22));
-                        widgets::paint_glyph(ui.painter(), badge.shrink(7.0), notice.kind.glyph(), color);
+                        widgets::paint_glyph(ui.painter(), badge.shrink(7.0), glyph, color);
                     }
                     ui.add_space(6.0);
                     ui.vertical(|ui| {
@@ -362,6 +407,12 @@ fn draw(ctx: &egui::Context, t: &Translator, notice: &Notice, serial: u64, offse
                         ui.label(egui::RichText::new(notice.title.resolve(t)).font(theme::bold(14.0)).color(theme::TEXT));
                         if let Some(body) = &notice.body {
                             ui.label(egui::RichText::new(body.resolve(t)).font(theme::regular(12.5)).color(theme::MUTED));
+                        }
+                        if let Some(progress) = &notice.progress {
+                            let phase = progress.lock().map(|p| p.clone()).unwrap_or(Phase::Starting);
+                            let (text, share) = phase_text(t, &phase);
+                            ui.label(egui::RichText::new(text).font(theme::regular(12.5)).color(theme::MUTED));
+                            ui.add(egui::ProgressBar::new(share.unwrap_or(0.0)).desired_height(6.0).fill(color));
                         }
                         if let Some((label, action)) = &notice.action {
                             ui.add_space(6.0);
@@ -607,6 +658,14 @@ mod tests {
     #[test]
     fn a_broken_feed_gives_nothing() {
         assert!(parse_feed(b"not json", "pt-BR", 0, (0, 0, 0)).is_empty());
+    }
+
+    #[test]
+    fn a_notice_takes_the_place_of_the_one_about_the_same() {
+        push(Notice::new(Kind::Info, Text::key("first")).about("the-same"));
+        push(Notice::new(Kind::Info, Text::key("second")).about("the-same"));
+        let titles = with(|c| c.queue.iter().filter(|l| l.notice.topic == Some("the-same")).map(|l| l.notice.title.clone()).collect::<Vec<_>>());
+        assert_eq!(titles, [Text::key("second")]);
     }
 
     #[test]

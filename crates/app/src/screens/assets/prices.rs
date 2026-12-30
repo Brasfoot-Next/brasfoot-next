@@ -12,7 +12,6 @@ use eframe::egui::{self, Align2, Color32, Rect, Stroke, pos2, vec2};
 use super::stadium_tab::{line, number, place};
 use super::{AssetsState, MAX_PRICE, SECTORS};
 use crate::game_files::GameFiles;
-use crate::glyphs;
 use crate::screens::career::CareerScreen;
 use crate::screens::modkit::{GOLD, GREEN};
 use crate::screens::{controls, menu, widgets};
@@ -144,7 +143,7 @@ pub(super) fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12).inner_margin(crate::motion::DIALOG_MARGIN);
     let modal = egui::Modal::new(id).area(area).backdrop_color(Color32::from_black_alpha(110)).frame(frame).show(ctx, |ui| {
         ui.set_width(980.0);
-        close |= widgets::dialog_title(ui, files, Some(glyphs::STADIUM), &t.text("assets-prices-by-competition", None));
+        close |= widgets::stadium_title(ui, files, world, club, &t.text("assets-prices-by-competition", None));
         let (table, _) = ui.allocate_exact_size(vec2(980.0, 32.0 + ROW * rows.len() as f32), egui::Sense::hover());
         {
             let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(table));

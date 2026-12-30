@@ -408,6 +408,7 @@ impl App {
         for request in notices::take_requests() {
             match (request, &mut self.state) {
                 (notices::Request::OpenMessages, State::Career(screen)) => screen.messages_open = true,
+                (notices::Request::UpdateDatabase, _) => self.files.patches.update_official(),
                 _ => {}
             }
         }

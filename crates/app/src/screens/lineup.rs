@@ -15,6 +15,7 @@ use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
 use crate::glyphs;
+use crate::layout::{self, Layout};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
 use crate::screens::pitch::{Kits, TOKEN, Worn, kit_area, kit_center, kit_side, paint_pitch};
@@ -42,9 +43,6 @@ pub const FORMATION_KEYS: [&str; 14] = [
 ];
 /// The legend under the pitch.
 const LEGEND: f32 = 28.0;
-/// `aq.pb`: the pitch's condition (`I.dX()`).
-const CONDITION_KEYS: [&str; 4] = ["lineup-pitch-excellent", "lineup-pitch-very-good", "lineup-pitch-bad", "lineup-pitch-poor"];
-
 
 pub struct LineupState {
     pub lineup: LineupScreen,
@@ -107,16 +105,13 @@ type Targets = Vec<(usize, Rect)>;
 pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     // the dialog shrinks to the window (motion::dialog); everything inside follows its height
-    // the content's size: the frame's margin and border go around it, inside the window
-    let screen = ctx.content_rect().size();
-    let size = vec2(1260.0, 810.0).min(screen - vec2(64.0, 64.0));
-    motion::dialog(ctx, "lineup", open, size, frame, |ui, open| {
+    motion::dialog(ctx, "lineup", open, motion::DialogSize::Large, frame, |ui, open| {
         body(s, state, ui, t, files, open);
     });
 }
 
 /// The footer's height: the warning line and the two buttons.
-const FOOTER: f32 = 40.0;
+const FOOTER: f32 = 44.0;
 /// The tactics panel's height (two rows of fields).
 const TACTICS: f32 = 112.0;
 /// The kits' panel under the bench.
@@ -205,7 +200,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
     tactics(state, ui, t, &mut s.career);
     ui.add_space(GAP);
     ui.horizontal(|ui| {
-        ui.set_height(FOOTER - 4.0);
+        ui.set_height(FOOTER - 8.0);
         // one line of warning instead of a box: the error first, else a squad short of eleven
         let warning = state.error.clone().or_else(|| (state.lineup.available.len() < 11).then(|| short_squad(state, t, &s.career.world, human_club)));
         if let Some(text) = warning {
@@ -748,8 +743,13 @@ fn match_info(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &Worl
         ui.label(egui::RichText::new(&world.club(o).name).font(theme::bold(13.0)).color(theme::TEXT));
         ui.add_space(14.0);
     }
-    let condition = g.stadium_condition.clamp(0, 3) as usize;
-    let color = [theme::GOOD, theme::GOOD, theme::WARN, theme::BAD][condition];
+    let condition = g.stadium_condition;
+    let color = [theme::GOOD, theme::GOOD, theme::WARN, theme::BAD][condition.clamp(0, 3) as usize];
     ui.label(egui::RichText::new(t.text("lineup-pitch-condition", None)).font(theme::regular(12.0)).color(theme::MUTED));
-    ui.label(egui::RichText::new(t.text(CONDITION_KEYS[condition], None)).font(theme::bold(13.0)).color(color));
+    if layout::current() == Layout::Modern {
+        // as tall as the crest next to it, not to make the row taller
+        let (rect, _) = ui.allocate_exact_size(vec2(32.0, 28.0), egui::Sense::hover());
+        widgets::paint_pitch_condition(ui.painter(), Rect::from_center_size(rect.center(), vec2(32.0, 32.0)), condition);
+    }
+    ui.label(egui::RichText::new(widgets::pitch_condition(t, condition)).font(theme::bold(13.0)).color(color));
 }

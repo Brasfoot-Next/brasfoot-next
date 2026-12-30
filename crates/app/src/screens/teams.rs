@@ -12,6 +12,7 @@ use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::layout::{self, Layout};
 use crate::screens::career::CareerScreen;
+use crate::screens::player_status::{next_competition, paint_mark, player_status};
 use crate::screens::{contract, offer, youth};
 use crate::screens::widgets::{self, crest, flag};
 use crate::{format, motion, theme};
@@ -36,13 +37,22 @@ const CLUB_DATA: f32 = 210.0;
 /// The confidence bars of the club's header, and the space between them and their names.
 const CONFIDENCE_BAR: f32 = 160.0;
 const CONFIDENCE_GAP: f32 = 8.0;
+/// The marks of a player's situation after his name: how many at most, the size of each and its
+/// room.
+const MARKS: usize = 3;
+const MARK: f32 = 14.0;
+const MARK_STEP: f32 = 17.0;
 /// Under the squad: the space and the row of buttons.
 const TABLE_GAP: f32 = 8.0;
-const BUTTONS_HEIGHT: f32 = 32.0;
+const BUTTONS_HEIGHT: f32 = 36.0;
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
+    if !*open {
+        // matches may be played before it opens again
+        s.teams_next_competition = None;
+    }
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
-    motion::dialog(ctx, "teams", open, egui::vec2(1200.0, 740.0), frame, |ui, open| {
+    motion::dialog(ctx, "teams", open, motion::DialogSize::Large, frame, |ui, open| {
         body(s, ui, t, files, open);
     });
 }
@@ -620,6 +630,14 @@ fn open_tool(s: &mut CareerScreen, tool: Tool, club: ClubId) {
 
 fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, viewed: ClubId) {
     let world = &s.career.world;
+    let competition = match s.teams_next_competition {
+        Some((club, competition)) if club == viewed => competition,
+        _ => {
+            let competition = next_competition(world, viewed);
+            s.teams_next_competition = Some((viewed, competition));
+            competition
+        }
+    };
     let skills = world.game.individual_skills;
     let squad = listed_squad(world, viewed);
 
@@ -645,6 +663,9 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     } else {
         columns.push(("squad-column-strength", 30.0));
     }
+    // not in the original, which has the columns "V" and "E" at the end instead: being for sale or
+    // for loan is among the marks after the name
+    columns.push(("squad-column-rating", 48.0));
 
     columns.extend([
         ("squad-column-salary", 80.0),
@@ -653,8 +674,6 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
         ("squad-column-career-goals", 32.0),
         ("squad-column-assists", 30.0),
         ("squad-column-age", 32.0),
-        ("squad-column-for-sale", 24.0),
-        ("squad-column-for-loan", 24.0),
     ]);
 
     let fixed: f32 = columns.iter().filter(|(k, _)| *k != "squad-column-name").map(|(_, w)| w).sum();
@@ -744,8 +763,20 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             let w_name = widths[2];
             let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_name, rect.height()));
             let name_color = if pl.listed_for_sale { theme::TEXT_BLUE } else { theme::TEXT };
-            let name = widgets::fit_text(&painter, &pl.name, theme::regular(11.0), w_name - 8.0);
-            painter.text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, theme::regular(11.0), name_color);
+            let marks = player_status(world, &s.career.runtime.clock, t, competition, p);
+            let marks_width = MARK_STEP * marks.len().min(MARKS) as f32;
+            let star_width = if pl.star || pl.world_class { 14.0 } else { 0.0 };
+            let name = widgets::fit_text(&painter, &pl.name, theme::regular(11.0), w_name - 8.0 - marks_width - star_width);
+            let name_rect = painter.text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, theme::regular(11.0), name_color);
+            let marks_rect = egui::Rect::from_min_size(egui::pos2(name_rect.right() + 4.0, rect.top()), egui::vec2(marks_width, rect.height()));
+            for (i, (mark, _)) in marks.iter().take(MARKS).enumerate() {
+                let center = egui::pos2(marks_rect.left() + MARK_STEP * (i as f32 + 0.5), cell.center().y);
+                paint_mark(painter, egui::Rect::from_center_size(center, egui::vec2(MARK, MARK)), *mark);
+            }
+            if !marks.is_empty() && response.hover_pos().is_some_and(|pos| marks_rect.contains(pos)) {
+                let tips: Vec<&str> = marks.iter().map(|(_, tip)| tip.as_str()).collect();
+                response.clone().on_hover_text_at_pointer(tips.join("\n"));
+            }
             if pl.star || pl.world_class {
                 let star_rect = egui::Rect::from_center_size(egui::pos2(cell.right() - 8.0, cell.center().y), egui::vec2(10.0, 10.0));
                 widgets::paint_star(ui, files, star_rect, pl.star, pl.world_class);
@@ -783,6 +814,14 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
                 cur_x += w_str;
                 col_idx += 1;
             }
+
+            // Overall
+            let w_rating = widths[col_idx];
+            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_rating, rect.height()));
+            let overall = brasfoot_engine::tactics::best_value(world, p);
+            painter.text(cell.center(), egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(11.0), theme::rating_color(overall));
+            cur_x += w_rating;
+            col_idx += 1;
 
             // Salário
             let w_sal = widths[col_idx];
@@ -825,24 +864,6 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             let w_age = widths[col_idx];
             let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_age, rect.height()));
             painter.text(cell.center(), egui::Align2::CENTER_CENTER, pl.age.to_string(), theme::regular(10.0), theme::TEXT);
-            cur_x += w_age;
-            col_idx += 1;
-
-            // V (Listed for sale)
-            let w_v = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_v, rect.height()));
-            if pl.listed_for_sale {
-                widgets::paint_check(ui, files, egui::Rect::from_center_size(cell.center(), egui::vec2(12.0, 12.0)));
-            }
-            cur_x += w_v;
-            col_idx += 1;
-
-            // E (Listed for loan)
-            let w_e = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_e, rect.height()));
-            if pl.listed_for_loan {
-                widgets::paint_check(ui, files, egui::Rect::from_center_size(cell.center(), egui::vec2(12.0, 12.0)));
-            }
         }
     });
 

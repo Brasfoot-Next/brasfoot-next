@@ -4,7 +4,7 @@
 use brasfoot_i18n::Translator;
 use brasfoot_model::ids::{ClubId, PlayerId};
 use brasfoot_model::world::World;
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 
 use crate::game_files::GameFiles;
 use crate::screens::player_status::{StatusMark, paint_mark};
@@ -302,7 +302,15 @@ fn legend_of(ui: &mut egui::Ui, t: &Translator, energy: bool, kits: bool) {
             ui.label(egui::RichText::new(t.text(key, None)).font(theme::regular(11.0)).color(theme::MUTED));
             ui.add_space(8.0);
         };
-        let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+        // a mark goes down to the next row with its name, not without it
+        let mark = |ui: &mut egui::Ui, size: Vec2, key: &str| {
+            let name = ui.painter().layout_no_wrap(t.text(key, None), theme::regular(11.0), theme::MUTED).size().x;
+            if ui.available_size_before_wrap().x < size.x + 4.0 + name {
+                ui.end_row();
+            }
+            ui.allocate_exact_size(size, egui::Sense::hover()).0
+        };
+        let rect = mark(ui, vec2(22.0, 22.0), "pitch-legend-overall");
         if kits {
             ui.painter().rect_filled(Rect::from_center_size(rect.center(), vec2(22.0, 16.0)), 5.0, theme::position_color(3));
         } else {
@@ -310,11 +318,11 @@ fn legend_of(ui: &mut egui::Ui, t: &Translator, energy: bool, kits: bool) {
         }
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "75", theme::bold(10.0), Color32::WHITE);
         label(ui, "pitch-legend-overall");
-        let (rect, _) = ui.allocate_exact_size(vec2(28.0, 16.0), egui::Sense::hover());
+        let rect = mark(ui, vec2(28.0, 16.0), "pitch-legend-role");
         role_tag(ui.painter(), rect.center(), &widgets::role_short(t, brasfoot_model::player::Role::DefensiveMidfielder));
         label(ui, "pitch-legend-role");
         if energy {
-            let (rect, _) = ui.allocate_exact_size(vec2(30.0, 16.0), egui::Sense::hover());
+            let rect = mark(ui, vec2(30.0, 16.0), "pitch-legend-energy");
             let bar = Rect::from_center_size(rect.center(), vec2(28.0, 5.0));
             ui.painter().rect_filled(bar, 2.0, Color32::from_black_alpha(190));
             ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * 0.7, bar.height())), 2.0, theme::energy_color(70));
@@ -322,7 +330,7 @@ fn legend_of(ui: &mut egui::Ui, t: &Translator, energy: bool, kits: bool) {
         }
         // full backs and centre backs share the color
         for (position, key) in [(0, "position-0"), (1, "pitch-legend-defence"), (3, "position-3"), (4, "position-4")] {
-            let (rect, _) = ui.allocate_exact_size(vec2(10.0, 16.0), egui::Sense::hover());
+            let rect = mark(ui, vec2(10.0, 16.0), key);
             ui.painter().circle_filled(rect.center(), 4.5, theme::position_color(position));
             label(ui, key);
         }

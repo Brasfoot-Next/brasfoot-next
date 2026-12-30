@@ -113,12 +113,30 @@ fn who_he_is(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFi
     }
     let width = ((card.width() - 708.0) / 2.0).max(60.0);
     let columns = [
-        (584.0, 34.0, [("goalkeeping", x.attributes[attribute::GOALKEEPING]), ("defending", x.attributes[attribute::DEFENDING]), ("passing", x.attributes[attribute::PASSING]), ("playmaking", x.attributes[attribute::PLAYMAKING])]),
-        (632.0 + width, 52.0, [("technique", x.attributes[attribute::TECHNIQUE]), ("speed", x.attributes[attribute::SPEED]), ("finishing", x.attributes[attribute::FINISHING]), ("rating", overall)]),
+        (
+            584.0,
+            34.0,
+            [
+                ("squad-column-goalkeeping", x.attributes[attribute::GOALKEEPING]),
+                ("squad-column-defending", x.attributes[attribute::DEFENDING]),
+                ("squad-column-passing", x.attributes[attribute::PASSING]),
+                ("squad-column-playmaking", x.attributes[attribute::PLAYMAKING]),
+            ],
+        ),
+        (
+            632.0 + width,
+            52.0,
+            [
+                ("squad-column-technique", x.attributes[attribute::TECHNIQUE]),
+                ("squad-column-speed", x.attributes[attribute::SPEED]),
+                ("squad-column-finishing", x.attributes[attribute::FINISHING]),
+                ("squad-column-rating", overall),
+            ],
+        ),
     ];
     for (left, label_width, values) in columns {
         for (row, (key, value)) in values.into_iter().enumerate() {
-            label(ui, left, row, t.text(&format!("squad-column-{key}"), None));
+            label(ui, left, row, t.text(key, None));
             widgets::bar_at(ui, bar(left + label_width, row, width), value, &value.to_string(), theme::ACCENT);
         }
     }

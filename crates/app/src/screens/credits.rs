@@ -13,8 +13,8 @@ use crate::{glyphs, motion, theme};
 const TEAM: [(&str, &str, Color32); 4] = [
     ("Pedro Henrique", "credits-founder", modkit::GOLD_DARK),
     ("Rodrigo", "credits-layout", theme::SELECTION),
-    ("joaovjohn", "credits-developer", theme::PANEL_HIGH),
-    ("PauloViniciusAF", "credits-developer", theme::PANEL_HIGH),
+    ("joaovjohn", "credits-developer", theme::GRID),
+    ("PauloViniciusAF", "credits-developer", theme::GRID),
 ];
 
 /// What the project is built on: the catalog's keys of the name and of what comes from it.

@@ -170,7 +170,9 @@ fn body(
     ui.separator();
     ui.add_space(8.0);
 
-    match state.tab {
+    // every tab goes down to the dialog's end, over the status message when there is one
+    let room = ui.available_height() - if state.status.is_some() { STATUS_HEIGHT } else { 0.0 };
+    ui.allocate_ui(vec2(ui.available_width(), room), |ui| match state.tab {
         0 => tab_academy(s, state, ui, t, files, is_own_club),
         1 => tab_championship(s, state, ui, t, files),
         2 => tab_scouting(s, state, ui, t, files),
@@ -178,16 +180,16 @@ fn body(
         5 => crate::screens::youth_plan::tab_plan(s, state, ui, t, files),
         6 => crate::screens::youth_plan::tab_staff(s, state, ui, t, files),
         _ => tab_titles(s, ui, t, files),
-    }
-
-    ui.add_space(8.0);
+    });
 
     // Status message if any
     if let Some((msg, color)) = &state.status {
         ui.label(egui::RichText::new(msg).font(theme::bold(12.0)).color(*color));
-        ui.add_space(4.0);
     }
 }
+
+/// The status message's line, under the tab.
+const STATUS_HEIGHT: f32 = 24.0;
 
 /// A bulk action of the juniors tab waiting for its confirmation.
 #[derive(Clone, Debug, PartialEq)]
@@ -317,7 +319,7 @@ fn tab_academy(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui, 
     let rows: Vec<player_table::Row> = squad.iter().map(|&p| academy_row(s, t, p, &state.xi, &context)).collect();
     let shown = state.selected_player.filter(|p| squad.contains(p)).or_else(|| squad.first().copied());
     let chart = 120.0;
-    let height = ui.available_height() - 30.0 - if shown.is_some() { chart + 8.0 } else { 0.0 };
+    let height = ui.available_height() - 22.0 - if shown.is_some() { chart + 8.0 } else { 0.0 };
     egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(6).show(ui, |ui| {
         ui.set_height(height);
         ui.set_width(ui.available_width());
@@ -566,8 +568,7 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
     let mine = s.career.human_club().map(|c| world.club(c).id);
     // the clubs of the league by the id the youth league keeps
     let clubs: std::collections::HashMap<i32, ClubId> = world.game.clubs.iter().map(|&c| (world.club(c).id, c)).collect();
-    // the room the dialog keeps under every tab
-    let height = ui.available_height() - 12.0;
+    let height = ui.available_height();
     ui.horizontal_top(|ui| {
         // the standings
         ui.vertical(|ui| {
@@ -839,7 +840,7 @@ fn tab_scouting(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui,
         state.scout_selected = None;
     }
     let current = state.scout_selected.or_else(|| candidates.first().copied());
-    let height = ui.available_height() - 74.0;
+    let height = ui.available_height() - 44.0;
     egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(6).show(ui, |ui| {
         ui.set_height(height);
         ui.set_width(ui.available_width());
@@ -928,7 +929,7 @@ fn tab_titles(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
         card(&t.text("youth-titles-last", None), last.map(|y| y.to_string()).unwrap_or_else(|| "-".into()));
     });
     ui.add_space(10.0);
-    let height = ui.available_height() - 30.0;
+    let height = ui.available_height();
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(770.0);
@@ -1046,7 +1047,7 @@ fn tab_graduates(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
             player_table::Row { player: p, cells }
         })
         .collect();
-    let height = ui.available_height() - 30.0;
+    let height = ui.available_height() - 2.0;
     egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(6).show(ui, |ui| {
         ui.set_height(height);
         ui.set_width(ui.available_width());

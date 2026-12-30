@@ -38,7 +38,7 @@ const CONFIDENCE_BAR: f32 = 160.0;
 const CONFIDENCE_GAP: f32 = 8.0;
 /// Under the squad: the space and the row of buttons.
 const TABLE_GAP: f32 = 8.0;
-const BUTTONS_HEIGHT: f32 = 32.0;
+const BUTTONS_HEIGHT: f32 = 36.0;
 
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));

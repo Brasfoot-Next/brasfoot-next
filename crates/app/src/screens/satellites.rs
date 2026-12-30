@@ -253,7 +253,7 @@ pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Con
             state.tab = i;
         }
         ui.add_space(8.0);
-        let body = (ui.available_height() - 40.0).max(0.0);
+        let body = (ui.available_height() - 42.0).max(0.0);
         ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
             ui.set_min_height(body);
             match state.tab {
@@ -1395,7 +1395,7 @@ fn search_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesSta
         ],
     );
     ui.add_space(6.0);
-    let height = ui.available_height() - 56.0;
+    let height = ui.available_height() - 58.0;
     modkit::select_table(ui, files, "satellites-found", &columns, &cells, &mut state.found_selected, height);
     ui.add_space(6.0);
     let mut action = None;
@@ -1477,7 +1477,7 @@ fn networks_tab(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: 
         .as_ref()
         .map(|x| x.history.iter().rev().map(|n| vec![Cell::from(n.year), Cell::from(t.text(labels::satellite_event_key(&n.event), None)), Cell::from(n.parent.clone().unwrap_or_default()), Cell::from(n.satellite.clone().unwrap_or_default()), Cell::from(event_detail(t, &n.event))]).collect())
         .unwrap_or_default();
-    let half = (ui.available_height() - 50.0) / 2.0;
+    let half = (ui.available_height() - 52.0) / 2.0;
     modkit::strong(ui, &t.text("satellites-networks-title", None), 13.0, GOLD);
     let columns = modkit::columns(
         t,

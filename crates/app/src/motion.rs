@@ -133,6 +133,12 @@ pub fn dialog(ctx: &egui::Context, name: &str, open: &mut bool, size: impl Into<
         ui.multiply_opacity(t);
         frame.shadow(egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(140) }).show(ui, |ui| {
             ui.set_max_size(size);
+            if matches!(kind, DialogSize::Medium | DialogSize::Large) {
+                // its own area: what does not fit never makes the dialog grow, from a tab to another
+                let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                content(&mut ui.new_child(egui::UiBuilder::new().max_rect(area)), &mut still_open);
+                return;
+            }
             if !kind.follows_content() {
                 ui.set_min_size(size);
                 content(ui, &mut still_open);
@@ -185,6 +191,7 @@ mod tests {
         for kind in [DialogSize::Medium, DialogSize::Large] {
             assert_eq!(shown(kind, roomy, 10.0), kind.size() + around);
             assert_eq!(shown(kind, roomy, 500.0), kind.size() + around);
+            assert_eq!(shown(kind, roomy, 2000.0), kind.size() + around);
         }
         let small = egui::vec2(1240.0, 700.0);
         let size = shown(DialogSize::Large, small, 10.0);

@@ -296,7 +296,7 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
     let mut open_window = None;
     // the two panels take the height the controls leave
     let corner = layout::match_score() == MatchScore::Corner;
-    let list_height = (ui.available_height() - if corner { 0.0 } else { 72.0 }).max(240.0);
+    let list_height = (ui.available_height() - if corner { 0.0 } else { 50.0 }).max(240.0);
     // with the score on the corner the controls are under the pitch, and the list goes down to the
     // window's edge
     let panel_height = if corner { (list_height - CONTROLS).max(240.0) } else { list_height };

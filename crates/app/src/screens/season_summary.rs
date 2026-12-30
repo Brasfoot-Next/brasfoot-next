@@ -184,7 +184,7 @@ pub fn window(s: &mut CareerScreen, state: &SummaryState, ctx: &egui::Context, t
         hero(ui, t, files, world, state, open);
         ui.scope(|ui| {
             ui.add_space(12.0);
-            let body = ui.available_height() - 52.0;
+            let body = ui.available_height() - 44.0;
             ui.allocate_ui(vec2(ui.available_width(), body), |ui| {
                 ui.set_min_height(body);
                 ui.columns_const(|[left, middle, right]| {

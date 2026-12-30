@@ -113,7 +113,7 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui:
 }
 
 /// The footer's height: the warning line and the two buttons.
-const FOOTER: f32 = 40.0;
+const FOOTER: f32 = 44.0;
 /// The tactics panel's height (two rows of fields).
 const TACTICS: f32 = 112.0;
 /// The kits' panel under the bench.
@@ -202,7 +202,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
     tactics(state, ui, t, &mut s.career);
     ui.add_space(GAP);
     ui.horizontal(|ui| {
-        ui.set_height(FOOTER - 4.0);
+        ui.set_height(FOOTER - 8.0);
         // one line of warning instead of a box: the error first, else a squad short of eleven
         let warning = state.error.clone().or_else(|| (state.lineup.available.len() < 11).then(|| short_squad(state, t, &s.career.world, human_club)));
         if let Some(text) = warning {

@@ -2,9 +2,9 @@
 //! modded game calls into `bfmod` (`Satelites`, `Patrimonio`, `Comissao`, `Config`); the default
 //! is what the game does with those systems turned off.
 
-use brasfoot_model::ids::{ClubId, MatchId};
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, MatchId};
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
 
 pub trait MatchHooks {
     /// `Config.ligado(TATICAS)`.

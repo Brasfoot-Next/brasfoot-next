@@ -1,10 +1,10 @@
 // Port of the game's stadium expansion a.cq: the ceiling of each sector (cq.Co), the quote
 // (oH: cq.I per sector, the fixed 100 000 and cq.cZ days) and the start of the works (oI).
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::saved::StadiumWork;
-use brasfoot_model::world::World;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::ClubId;
+use neofoot_model::saved::StadiumWork;
+use neofoot_model::world::World;
 
 /// `best.aq.pa`: the most seats per sector (general, stands, seats, boxes) by stage.
 const CEILINGS: [[i32; 4]; 4] = [[18_000, 80_000, 9_000, 700], [20_000, 100_000, 10_000, 800], [22_000, 110_000, 10_000, 900], [25_000, 120_000, 10_000, 1_200]];

@@ -3,7 +3,7 @@
 //! installed; the window lists every release, to update by hand, go back to an older one, or
 //! turn the automatic updates on and off.
 
-use brasfoot_i18n::{Translator, args};
+use neofoot_i18n::{Translator, args};
 use eframe::egui::{self, Color32, Stroke, vec2};
 
 use crate::screens::{controls, menu, widgets};

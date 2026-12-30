@@ -4,9 +4,9 @@
 // (f.am, Z.ee, f.s.aN, best.t.a, f.f.a), the players' year (f.af) and the coach market's
 // lists (ay.zi, ay.zj).
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::{ClubId, CompetitionId, CountryId, StageId};
-use brasfoot_model::saved::{Competition, CompetitionKind, Day, Stage, StageKind};
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::{ClubId, CompetitionId, CountryId, StageId};
+use neofoot_model::saved::{Competition, CompetitionKind, Day, Stage, StageKind};
 
 use crate::Sim;
 use crate::stages::StageOptions;
@@ -93,7 +93,7 @@ impl Sim<'_> {
         // cR.pl() and cR.AC(): with the screens on and a human coach with a club, the friendlies
         // and the friendly tournament are offered before the first day (f.bs, !f.bD())
         if self.runtime.screens && self.world.game.human_coaches.iter().any(|&c| self.world.coach(c).club_id.is_some()) {
-            self.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: true, new_season: true });
+            self.world.mods.pre_season = Some(neofoot_model::mods::PreSeason { friendlies: true, new_season: true });
             return;
         }
         self.start_season();
@@ -253,7 +253,7 @@ impl Sim<'_> {
         }
     }
 
-    fn day_fields(&self, day: usize) -> brasfoot_model::clock::DateFields {
+    fn day_fields(&self, day: usize) -> neofoot_model::clock::DateFields {
         self.runtime.clock.fields(self.world.game.days[day].date)
     }
 
@@ -423,7 +423,7 @@ impl Sim<'_> {
     }
 
     /// `al.kk()`
-    fn coach_reputation_year(&mut self, coach: brasfoot_model::ids::CoachId) {
+    fn coach_reputation_year(&mut self, coach: neofoot_model::ids::CoachId) {
         let league_club = self.coach_club(coach).is_some_and(|c| self.world.club(c).league_club);
         let c = self.world.coach_mut(coach);
         match c.reputation {
@@ -522,7 +522,7 @@ impl Sim<'_> {
         if squad.is_empty() {
             return;
         }
-        brasfoot_engine::lineup::sort_by_strength(self.world, &mut squad);
+        neofoot_engine::lineup::sort_by_strength(self.world, &mut squad);
         let w = &*self.world;
         let taker = squad
             .iter()
@@ -556,7 +556,7 @@ impl Sim<'_> {
     /// two divisions by last season's places (`f.s.yV()`), the clubs outside the leagues when
     /// there are fewer than twelve, then the second division's champion, last season's cup
     /// winner and the continental champions moved to the front.
-    fn brazilian_cup_seeds(&mut self, brazil: brasfoot_model::ids::CountryId) {
+    fn brazilian_cup_seeds(&mut self, brazil: neofoot_model::ids::CountryId) {
         let divisions = self.world.country(brazil).divisions.clone();
         let mut seeds: Vec<ClubId> = Vec::new();
         if let Some(&first) = divisions.first() {
@@ -773,7 +773,7 @@ impl Sim<'_> {
                     self.world.competitions.push(Competition {
                         class: CompetitionKind::NationalCup,
                         kind: 2,
-                        subkind: brasfoot_model::countries::confederation(29),
+                        subkind: neofoot_model::countries::confederation(29),
                         country_ref: Some(country),
                         ..Default::default()
                     });
@@ -1383,7 +1383,7 @@ impl Sim<'_> {
                 self.world.competitions.push(Competition {
                     class: CompetitionKind::NationalCup,
                     kind: 2,
-                    subkind: brasfoot_model::countries::confederation(id),
+                    subkind: neofoot_model::countries::confederation(id),
                     country_ref: Some(country),
                     ..Default::default()
                 });

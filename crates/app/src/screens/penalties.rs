@@ -1,13 +1,13 @@
 //! The penalties of the round's screen: the taker of a human club's penalty (`a.gh`), the kick
 //! told line by line (`a.gb`), the shoot-out order of a human club (`a.C`) and the shoot-out
-//! kick by kick (`a.bg`). The round plays them (`brasfoot_simulation::human::round`); these
+//! kick by kick (`a.bg`). The round plays them (`neofoot_simulation::human::round`); these
 //! windows ask its questions and tell what it played, the round's timer stopped meanwhile.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::round::{LiveRound, PenaltyKick, RoundQuestion, Shootout};
-use brasfoot_simulation::human::substitutions::match_grid;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_simulation::human::round::{LiveRound, PenaltyKick, RoundQuestion, Shootout};
+use neofoot_simulation::human::substitutions::match_grid;
 use eframe::egui::{self, Color32, RichText, vec2};
 
 use crate::game_files::GameFiles;

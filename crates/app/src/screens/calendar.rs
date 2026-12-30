@@ -1,7 +1,7 @@
 //! The club's matches (`a.L`, "Jogos do seu time"): date, competition, venue, opponent, score.
 //! Not in the original: the income of the matches already played.
 
-use brasfoot_i18n::Translator;
+use neofoot_i18n::Translator;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;

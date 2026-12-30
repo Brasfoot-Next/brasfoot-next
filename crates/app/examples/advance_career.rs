@@ -2,10 +2,10 @@
 //! fills eleven, nothing during the matches) and saves it elsewhere, to look at the screens in
 //! the middle of a season. Usage: advance_career <in.bfn> <out.bfn> <days>
 
-use brasfoot_next::career::Career;
-use brasfoot_next::game_files::GameFiles;
-use brasfoot_next::view;
-use brasfoot_simulation::human::lineup::LineupScreen;
+use neofoot::career::Career;
+use neofoot::game_files::GameFiles;
+use neofoot::view;
+use neofoot_simulation::human::lineup::LineupScreen;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

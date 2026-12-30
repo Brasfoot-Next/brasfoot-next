@@ -2,9 +2,9 @@
 //! official database and the patches over it), their downloads and updates, and what the
 //! database they make up holds. See `docs/patches.md`.
 
-use brasfoot_datapack::format::SourceKind;
-use brasfoot_datapack::issues::{Issue, IssueKind, Severity};
-use brasfoot_i18n::{Translator, args};
+use neofoot_datapack::format::SourceKind;
+use neofoot_datapack::issues::{Issue, IssueKind, Severity};
+use neofoot_i18n::{Translator, args};
 use eframe::egui::{self, RichText};
 
 use crate::Navigation;
@@ -16,7 +16,7 @@ use crate::screens::menu;
 use crate::theme;
 use crate::screens::controls;
 
-const HELP: &str = "https://github.com/Brasfoot-Next/brasfoot-next/blob/main/docs/patches.md";
+const HELP: &str = "https://github.com/neofoot-app/neofoot/blob/main/docs/patches.md";
 /// Issues listed at most.
 const SHOWN_ISSUES: usize = 200;
 

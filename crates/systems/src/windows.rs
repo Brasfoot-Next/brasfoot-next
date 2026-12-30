@@ -1,10 +1,10 @@
 // Port of the part of bfmod.Janelas the purchase screens ask: which window is open today
 // (janelaDoDia, aberta) and why the player may not buy (bloqueioCompra, proximaAbertura).
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::WindowNews;
-use brasfoot_model::world::World;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::WindowNews;
+use neofoot_model::world::World;
 
 use crate::{Mod, sorte};
 use crate::config::{MarketIntensity, ModConfig, Switch};
@@ -209,7 +209,7 @@ impl Mod<'_> {
 
     /// `Janelas.novoProjeto(ah)`: a club just bought by a fund joins the open window with its
     /// spree (the next window plans it otherwise).
-    pub fn new_project(&mut self, club: brasfoot_model::ids::ClubId) {
+    pub fn new_project(&mut self, club: neofoot_model::ids::ClubId) {
         if self.world.mods.windows.current.is_none() {
             return;
         }
@@ -308,7 +308,7 @@ impl Mod<'_> {
             self.lend(offer.player, offer.buyer);
             self.pay_loan_fee(offer.buyer, owner, value as i64);
         } else {
-            brasfoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }
+            neofoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }
                 .transfer(offer.player, offer.buyer, value);
         }
         true

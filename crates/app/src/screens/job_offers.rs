@@ -2,9 +2,9 @@
 //! (`a.gO`), an unemployed coach's or one with a club. Both wait for the player's answer once
 //! the day is over, before the next one.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::runtime::Sacking;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::runtime::Sacking;
 use eframe::egui::{self, Color32, RichText, vec2};
 
 use crate::career::JobOffer;

@@ -2,10 +2,10 @@
 //! file stem of the game folder's `trofeus/` (`aq.x(name)`). `exists` stands for `aq.w(name)`,
 //! whether that picture is there.
 
-use brasfoot_model::countries;
-use brasfoot_model::ids::CompetitionId;
-use brasfoot_model::saved::CompetitionKind;
-use brasfoot_model::world::World;
+use neofoot_model::countries;
+use neofoot_model::ids::CompetitionId;
+use neofoot_model::saved::CompetitionKind;
+use neofoot_model::world::World;
 
 /// `aq.rX`: the Brazilian states' codes.
 pub const STATE_CODES: [&str; 27] = [
@@ -105,7 +105,7 @@ pub struct GalleryCard {
 
 /// Port of `a.di.py()`: the club's titles (`ah.cT()`) grouped as the gallery shows them, at
 /// most sixteen cards.
-pub fn club_gallery(world: &World, club: brasfoot_model::ids::ClubId) -> Vec<GalleryCard> {
+pub fn club_gallery(world: &World, club: neofoot_model::ids::ClubId) -> Vec<GalleryCard> {
     let c = world.club(club);
     let trophies = &c.trophies;
     let mut cards = Vec::new();
@@ -176,12 +176,12 @@ pub fn club_gallery(world: &World, club: brasfoot_model::ids::ClubId) -> Vec<Gal
 pub struct CoachTitle {
     pub season: i32,
     pub competition: CompetitionId,
-    pub club: Option<brasfoot_model::ids::ClubId>,
+    pub club: Option<neofoot_model::ids::ClubId>,
 }
 
 /// Port of `a.dg.pA()`, `pB()`, `pC()`: the coach's titles in the three columns
 /// (international, national, state and regional).
-pub fn coach_gallery(world: &World, coach: brasfoot_model::ids::CoachId) -> [Vec<CoachTitle>; 3] {
+pub fn coach_gallery(world: &World, coach: neofoot_model::ids::CoachId) -> [Vec<CoachTitle>; 3] {
     let co = world.coach(coach);
     let mut columns: [Vec<CoachTitle>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     // a.dg.d(at, _): past editions of the national teams' competitions won by this coach

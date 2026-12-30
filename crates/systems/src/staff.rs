@@ -4,10 +4,10 @@
 // Salaries are paid monthly under "Diversos". New candidates every month. The staff follows the
 // coach, not the club.
 
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{StaffMember, StaffRole};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{StaffMember, StaffRole};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
 
 use crate::config::Switch;
 use crate::{Mod, sorte};

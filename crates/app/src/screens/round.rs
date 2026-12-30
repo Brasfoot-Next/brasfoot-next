@@ -9,13 +9,13 @@ use std::time::{Duration, Instant};
 #[cfg(target_arch = "wasm32")]
 use web_time::{Duration, Instant};
 
-use brasfoot_engine::simulate::event_kind;
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
-use brasfoot_model::saved::{Match, MatchEvent};
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::round::{LiveRound, LiveRow};
-use brasfoot_simulation::human::substitutions::{FIRST_MATCH_BENCH, MATCH_PLACES, MatchGrid, formation, match_grid};
+use neofoot_engine::simulate::event_kind;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
+use neofoot_model::saved::{Match, MatchEvent};
+use neofoot_model::world::World;
+use neofoot_simulation::human::round::{LiveRound, LiveRow};
+use neofoot_simulation::human::substitutions::{FIRST_MATCH_BENCH, MATCH_PLACES, MatchGrid, formation, match_grid};
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -209,7 +209,7 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
             state.substitutions = Some(window);
         } else {
             state.last_tick = Instant::now();
-            crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Done);
+            crate::online::send_round_move(s, neofoot_online::protocol::RoundMove::Done);
         }
     } else {
         penalties(s, state, ctx, t, files);
@@ -366,7 +366,7 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
                 let g = s.career.world.game_match(m);
                 g.home == Some(c) || g.away == Some(c)
             }) {
-                crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Pause);
+                crate::online::send_round_move(s, neofoot_online::protocol::RoundMove::Pause);
             }
         } else {
             open_substitutions(s, state, m, false);
@@ -872,7 +872,7 @@ pub(super) fn stat_bar(ui: &mut egui::Ui, label: &str, home: i32, away: i32, per
 
 /// `A.er()`: an event's line, with its icon (`A.es()`) drawn by the app.
 pub(crate) fn event_text(t: &Translator, world: &World, e: &MatchEvent) -> String {
-    let name = |p: Option<brasfoot_model::ids::PlayerId>| p.map(|p| world.player(p).name.clone()).unwrap_or_default();
+    let name = |p: Option<neofoot_model::ids::PlayerId>| p.map(|p| world.player(p).name.clone()).unwrap_or_default();
     match e.kind {
         event_kind::GOAL => {
             let key = match e.detail {
@@ -898,7 +898,7 @@ pub(crate) fn event_text(t: &Translator, world: &World, e: &MatchEvent) -> Strin
 
 /// An event in the narration, which shows its minute apart.
 fn event_story(t: &Translator, world: &World, e: &MatchEvent) -> String {
-    let name = |p: Option<brasfoot_model::ids::PlayerId>| p.map(|p| world.player(p).name.clone()).unwrap_or_default();
+    let name = |p: Option<neofoot_model::ids::PlayerId>| p.map(|p| world.player(p).name.clone()).unwrap_or_default();
     let key = match (e.kind, e.detail) {
         (event_kind::SUBSTITUTION, _) => return t.text("story-substitution", Some(&args([("out", name(e.player)), ("in", name(e.other_player))]))),
         (event_kind::GOAL, 2) => "story-goal-own",
@@ -1138,7 +1138,7 @@ fn competition_title(t: &Translator, world: &World, rows: &[LiveRow], c: Competi
 /// `dV.Hs`: the matches of the group by competition. A click puts a match on top, a double
 /// click opens its window (`dV.ef`). Once the round is over, the competition of the match on top
 /// has the button of its table.
-fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clock: &brasfoot_model::clock::Clock, height: f32) -> Option<FromList> {
+fn match_list(state: &mut RoundState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, clock: &neofoot_model::clock::Clock, height: f32) -> Option<FromList> {
     let mut open = None;
     let kickoffs = crate::kickoff::Kickoffs::new(world);
     let rows = state.shown_rows();
@@ -1591,7 +1591,7 @@ fn move_player(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWi
     let tab = w.tab;
     s.career.move_in_match(&mut w.grids[tab], from, to, state.round.half(), state.round.minute(), w.half_time);
     // online, the host plays the move too: his world is the round's
-    crate::online::send_round_move(s, brasfoot_online::protocol::RoundMove::Swap { game_match: w.game_match, side: tab, from, to });
+    crate::online::send_round_move(s, neofoot_online::protocol::RoundMove::Swap { game_match: w.game_match, side: tab, from, to });
 }
 
 #[allow(clippy::too_many_arguments)] // drag overlay needs match state, kits and drop targets
@@ -1642,7 +1642,7 @@ fn bench_header(ui: &mut egui::Ui, t: &Translator, place: Option<usize>) {
     text(energy.center().x, egui::Align2::CENTER_CENTER, t.text("squad-column-energy", None));
     text(overall, egui::Align2::CENTER_CENTER, t.text("squad-column-rating", None));
     if let Some(slot) = place {
-        let role = brasfoot_engine::value::slot_kind(slot as i32) as i32;
+        let role = neofoot_engine::value::slot_kind(slot as i32) as i32;
         text(value, egui::Align2::CENTER_CENTER, t.text("match-substitutions-column-as", Some(&args([("role", role)]))));
     }
 }
@@ -1669,7 +1669,7 @@ fn bench_row(ui: &egui::Ui, t: &Translator, world: &World, w: &SubstitutionsWind
     painter.rect_filled(energy, 3.0, theme::HEADER);
     painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));
     let number = |x: f32, v: i32| painter.text(pos2(x, y), egui::Align2::CENTER_CENTER, v.to_string(), theme::bold(12.5), theme::TEXT);
-    number(overall, brasfoot_engine::tactics::best_value(world, p));
+    number(overall, neofoot_engine::tactics::best_value(world, p));
     if place.is_some() {
         number(value, super::pitch::value_at(world, p, place));
     }
@@ -1678,7 +1678,7 @@ fn bench_row(ui: &egui::Ui, t: &Translator, world: &World, w: &SubstitutionsWind
 /// `Taticas.mostrarRival`: the rival's real tactic ("<rival> joga: ...") and, when the staff
 /// picked it, that the player's own is automatic. With the mod's tactics on.
 fn rival_tactic(s: &CareerScreen, state: &RoundState, w: &SubstitutionsWindow, ui: &mut egui::Ui, t: &Translator) {
-    if !s.career.systems.config.on(brasfoot_systems::config::Switch::Tactics) {
+    if !s.career.systems.config.on(neofoot_systems::config::Switch::Tactics) {
         return;
     }
     let world = &s.career.world;

@@ -1,5 +1,5 @@
 //! Where a trophy's picture lives in a pack. The game keeps naming trophies as the original does
-//! (`tr_nacional_ALE_d2`, saved in careers, see `brasfoot_simulation::trophy`); a pack stores
+//! (`tr_nacional_ALE_d2`, saved in careers, see `neofoot_simulation::trophy`); a pack stores
 //! them by kind and FIFA code instead:
 //!
 //! ```text
@@ -75,7 +75,7 @@ pub fn pack_path(stem: &str) -> Option<String> {
         codes::state_id(&code.to_uppercase())?;
         code.to_owned()
     } else {
-        let id = brasfoot_model::countries::COUNTRIES.iter().find(|c| c.code.eq_ignore_ascii_case(code))?.id;
+        let id = neofoot_model::countries::COUNTRIES.iter().find(|c| c.code.eq_ignore_ascii_case(code))?.id;
         codes::country_code(id)?.to_lowercase()
     };
     match division {

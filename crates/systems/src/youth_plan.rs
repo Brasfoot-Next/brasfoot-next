@@ -15,14 +15,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_engine::tactics::best_value;
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{ClubYouth, YouthOffer, YouthPlanAction, YouthPlanEntry, YouthProfile, YouthRole, YouthStaffMember, YouthWatch};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_engine::tactics::best_value;
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{ClubYouth, YouthOffer, YouthPlanAction, YouthPlanEntry, YouthProfile, YouthRole, YouthStaffMember, YouthWatch};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
 
 use crate::awards::season::player_key;
 use crate::config::{ModConfig, Switch};
@@ -517,7 +517,7 @@ impl Mod<'_> {
             if is_national_team(self.world, club) {
                 continue;
             }
-            let academy = self.pillar_level(club, brasfoot_model::mods::Pillar::Academy);
+            let academy = self.pillar_level(club, neofoot_model::mods::Pillar::Academy);
             let mut count = 4 + java_round(academy as f64 * 0.8) as i32;
             count += match profile(self.world, club) {
                 YouthProfile::Developer => 1,
@@ -744,8 +744,8 @@ impl Mod<'_> {
         let rules = self.world.mods.youth_plan.rules.clone();
         let (total, left) = budget(self.world, club);
         let most = (total as f64 * rules.max_per_kid_percent as f64 / 100.0) as i64;
-        let (price, salary) = match brasfoot_simulation::human::purchase::offer(self.world, p, club, 0) {
-            brasfoot_simulation::human::purchase::OfferAnswer::Counter { price, salary } => (price as i64, salary),
+        let (price, salary) = match neofoot_simulation::human::purchase::offer(self.world, p, club, 0) {
+            neofoot_simulation::human::purchase::OfferAnswer::Counter { price, salary } => (price as i64, salary),
             _ => return false,
         };
         if price > left || price > most {

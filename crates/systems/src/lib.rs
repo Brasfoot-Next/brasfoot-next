@@ -31,12 +31,12 @@ pub mod youth_plan;
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_engine::hooks::MatchHooks;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::rng::{JavaRandom, RandomSource};
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::SimulationHooks;
+use neofoot_engine::hooks::MatchHooks;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::rng::{JavaRandom, RandomSource};
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::SimulationHooks;
 
 use config::{ModConfig, Switch};
 
@@ -107,20 +107,20 @@ pub struct ModSystems {
     pub pending_news: Vec<news::NewsEvent>,
     /// Not in the mod: what the commercial department has to tell and the coach it works for at
     /// the time, for the app to send to him (the world the systems leave stays as the mod's).
-    pub sponsor_news: Vec<(brasfoot_model::ids::CoachId, brasfoot_model::mods::SponsorNews)>,
+    pub sponsor_news: Vec<(neofoot_model::ids::CoachId, neofoot_model::mods::SponsorNews)>,
     /// `Patrimonio.ultimoMesIA`
     assets_last_month: i32,
     /// `Patrimonio.lesoesTratadas`: the injury end each player's treatment set, by key.
     treated_injuries: HashMap<String, i64>,
     /// The economy as `Economia.tick` last wrote it to its file (the systems after it in the
     /// tick, the loans' fines say, change it in memory only until the next tick).
-    pub economy_saved: Option<brasfoot_model::mods::EconomyState>,
+    pub economy_saved: Option<neofoot_model::mods::EconomyState>,
     /// `Satelites.vinculos != null`: the networks were loaded in this run.
     satellites_loaded: bool,
     /// `Credito.emprestimosPorClube != null`: the bank was loaded in this run.
     credit_loaded: bool,
     /// `Patrimonio.partidasProcessadas`: the matches whose gate was raised.
-    gates_applied: HashSet<brasfoot_model::ids::MatchId>,
+    gates_applied: HashSet<neofoot_model::ids::MatchId>,
     /// `Mercado.mostrarPropostas`: the offers and loan requests for the human squads the
     /// window made, waiting for the game's offer screen (`a.jm`), in order.
     pub squad_offers: Vec<windows::SquadOffer>,
@@ -171,7 +171,7 @@ impl ModSystems {
     }
 
     /// The staff screen's candidates of the month (`Comissao.candidatos()`).
-    pub fn staff_candidates(&mut self, world: &mut World, runtime: &mut Runtime) -> Vec<brasfoot_model::mods::StaffMember> {
+    pub fn staff_candidates(&mut self, world: &mut World, runtime: &mut Runtime) -> Vec<neofoot_model::mods::StaffMember> {
         Mod { world, runtime, sys: self }.staff_candidates()
     }
 
@@ -203,10 +203,10 @@ impl MatchHooks for ModSystems {
     }
 
     fn analyst_level(&self, world: &World) -> i32 {
-        staff::staff_level(world, &self.config, brasfoot_model::mods::StaffRole::Analyst)
+        staff::staff_level(world, &self.config, neofoot_model::mods::StaffRole::Analyst)
     }
 
-    fn match_bonus(&self, world: &World, game_match: brasfoot_model::ids::MatchId, side: usize) -> f64 {
+    fn match_bonus(&self, world: &World, game_match: neofoot_model::ids::MatchId, side: usize) -> f64 {
         let mut bonus = assets::match_bonus(world, &self.config, game_match, side);
         if self.config.on(Switch::Satellites) {
             let g = world.game_match(game_match);
@@ -217,7 +217,7 @@ impl MatchHooks for ModSystems {
         bonus
     }
 
-    fn on_kickoff(&mut self, world: &mut World, runtime: &mut Runtime, game_match: brasfoot_model::ids::MatchId) {
+    fn on_kickoff(&mut self, world: &mut World, runtime: &mut Runtime, game_match: neofoot_model::ids::MatchId) {
         Mod { world, runtime, sys: self }.satellites_kickoff(game_match);
     }
 
@@ -225,7 +225,7 @@ impl MatchHooks for ModSystems {
         satellites::satellite_directive_in(world, &self.config, club)
     }
 
-    fn on_tick(&mut self, world: &mut World, runtime: &mut Runtime, game_match: brasfoot_model::ids::MatchId) {
+    fn on_tick(&mut self, world: &mut World, runtime: &mut Runtime, game_match: neofoot_model::ids::MatchId) {
         Mod { world, runtime, sys: self }.apply_gate(game_match);
     }
 

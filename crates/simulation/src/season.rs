@@ -3,8 +3,8 @@
 
 use std::cmp::Ordering;
 
-use brasfoot_model::ids::{CompetitionId, PlayerId};
-use brasfoot_model::saved::SeasonSelection;
+use neofoot_model::ids::{CompetitionId, PlayerId};
+use neofoot_model::saved::SeasonSelection;
 
 use crate::Sim;
 
@@ -98,7 +98,7 @@ impl Sim<'_> {
         }
         let Some(club) = player.club else { return };
         let country = self.world.club(club).country;
-        let earns = if brasfoot_model::countries::confederation(country) == 0 {
+        let earns = if neofoot_model::countries::confederation(country) == 0 {
             matches!(country, 1 | 65 | 97) || (matches!(country, 104 | 72 | 154) && awards >= 3)
         } else {
             country == 29 && awards >= 4

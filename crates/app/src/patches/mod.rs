@@ -10,11 +10,11 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use brasfoot_datapack::database::{self, Database, Layer};
-use brasfoot_datapack::format::Manifest;
-use brasfoot_datapack::issues::Issue;
-use brasfoot_datapack::pack::Chunk;
-use brasfoot_datapack::tree::{FileTree, MemTree};
+use neofoot_datapack::database::{self, Database, Layer};
+use neofoot_datapack::format::Manifest;
+use neofoot_datapack::issues::Issue;
+use neofoot_datapack::pack::Chunk;
+use neofoot_datapack::tree::{FileTree, MemTree};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +22,9 @@ use self::download::{DownloadError, Http, Phase, Progress};
 use self::store::{PlatformStore, Store};
 
 /// The official database, in every new list of sources.
-pub const OFFICIAL: (&str, &str) = ("brasfoot-next", "database");
+pub const OFFICIAL: (&str, &str) = ("neofoot-app", "database");
+/// Legacy official repository location before the rebrand to NeoFoot.
+const LEGACY_OFFICIAL: (&str, &str) = ("brasfoot-next", "database");
 /// Where the list of sources is kept in the store.
 const LIST_KEY: &str = "sources.json";
 /// A second copy of the list, written after the first: a page closed while the list is written
@@ -62,10 +64,10 @@ impl Location {
             Location::GitHub { owner, repo } => format!("github/{owner}/{repo}"),
             Location::Folder { path } | Location::Zip { path } => {
                 let kind = if matches!(self, Location::Folder { .. }) { "folder" } else { "zip" };
-                format!("{kind}/{}", &brasfoot_datapack::pack::sha256_hex(path.as_bytes())[..16])
+                format!("{kind}/{}", &neofoot_datapack::pack::sha256_hex(path.as_bytes())[..16])
             }
             Location::Local { id } => {
-                format!("local/{}", &brasfoot_datapack::pack::sha256_hex(id.as_bytes())[..16])
+                format!("local/{}", &neofoot_datapack::pack::sha256_hex(id.as_bytes())[..16])
             }
         }
     }
@@ -80,7 +82,12 @@ impl Location {
     }
 
     pub fn is_official(&self) -> bool {
-        matches!(self, Location::GitHub { owner, repo } if owner == OFFICIAL.0 && repo == OFFICIAL.1)
+        matches!(
+            self,
+            Location::GitHub { owner, repo }
+                if (owner == OFFICIAL.0 && repo == OFFICIAL.1)
+                    || (owner == LEGACY_OFFICIAL.0 && repo == LEGACY_OFFICIAL.1)
+        )
     }
 
     pub fn is_local(&self) -> bool {
@@ -229,8 +236,8 @@ pub async fn compose_checked(store: &impl Store, list: &SourceList) -> (Option<L
         let layer = match (&source.location, &source.installed) {
             #[cfg(not(target_arch = "wasm32"))]
             (Location::Folder { path }, _) => {
-                let tree = brasfoot_datapack::tree::DirTree::new(path);
-                brasfoot_datapack::read::read_manifest(&tree).ok().map(|manifest| LoadedLayer { location: source.location.clone(), manifest, tree: Box::new(tree) })
+                let tree = neofoot_datapack::tree::DirTree::new(path);
+                neofoot_datapack::read::read_manifest(&tree).ok().map(|manifest| LoadedLayer { location: source.location.clone(), manifest, tree: Box::new(tree) })
             }
             (location, Some(installed)) => installed_tree(store, &location.key(), installed)
                 .await
@@ -597,7 +604,7 @@ impl Library {
 
     /// Saves a local patch created or edited in the Editor into the store and enables it on top.
     pub fn save_local(&self, id: &str, manifest: Manifest, tree: &MemTree) -> Result<Location, String> {
-        let zip_bytes = brasfoot_datapack::write::to_zip(tree, &manifest).map_err(|e| e.to_string())?;
+        let zip_bytes = neofoot_datapack::write::to_zip(tree, &manifest).map_err(|e| e.to_string())?;
         let location = Location::Local { id: id.to_owned() };
         if self.detached {
             return Ok(location);
@@ -623,7 +630,7 @@ impl Library {
     /// Imports a `.zip` archive from bytes as an editable local source in the store.
     pub fn import_zip_bytes(&self, fallback_id: &str, bytes: Vec<u8>) -> Result<Location, String> {
         let tree = MemTree::from_zip(&bytes).map_err(|e| e.to_string())?;
-        let manifest = brasfoot_datapack::read::read_manifest(&tree).map_err(|e| format!("{:?}", e.kind))?;
+        let manifest = neofoot_datapack::read::read_manifest(&tree).map_err(|e| format!("{:?}", e.kind))?;
         let id = if manifest.id.trim().is_empty() { fallback_id.to_owned() } else { manifest.id.clone() };
         let location = Location::Local { id };
         let key = location.key();
@@ -653,13 +660,14 @@ mod tests {
     #[test]
     fn github_links_of_every_shape_name_the_repository() {
         let repo = |o: &str, r: &str| Some(Location::GitHub { owner: o.into(), repo: r.into() });
-        assert_eq!(Location::github("brasfoot-next/database"), repo("brasfoot-next", "database"));
+        assert_eq!(Location::github("neofoot-app/database"), repo("neofoot-app", "database"));
         assert_eq!(Location::github("https://github.com/Fulano/Liga-Exemplo"), repo("fulano", "liga-exemplo"));
         assert_eq!(Location::github("github.com/fulano/liga.git"), repo("fulano", "liga"));
         assert_eq!(Location::github("https://github.com/fulano/liga/tree/main/clubs"), repo("fulano", "liga"));
         assert_eq!(Location::github(" https://www.github.com/fulano/liga/ "), repo("fulano", "liga"));
         assert_eq!(Location::github("fulano"), None);
         assert_eq!(Location::github("not a link/at all"), None);
+        assert!(Location::github("neofoot-app/Database").unwrap().is_official());
         assert!(Location::github("Brasfoot-Next/Database").unwrap().is_official());
     }
 

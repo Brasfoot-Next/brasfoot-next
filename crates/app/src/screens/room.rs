@@ -2,9 +2,9 @@
 //! clubs and who is ready, the chat, the host's controls; the button that replaces the day's
 //! button; and the choice of a club for a player who just came in.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_online::protocol::{Phase, Role};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_online::protocol::{Phase, Role};
 use eframe::egui::{self, RichText, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -140,7 +140,7 @@ fn header(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
 
 /// The text to send a friend: the code and the site's link that opens the room.
 pub fn invite_text(t: &Translator, code: &str) -> String {
-    t.text("online-invite-text", Some(&args([("code", code.to_owned()), ("link", format!("https://brasfoot-next.github.io/brasfoot-next/?sala={code}"))])))
+    t.text("online-invite-text", Some(&args([("code", code.to_owned()), ("link", format!("https://play.neofoot.app/?sala={code}"))])))
 }
 
 fn status(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {

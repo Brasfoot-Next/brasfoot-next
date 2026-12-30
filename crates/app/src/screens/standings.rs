@@ -1,10 +1,10 @@
 //! Tables (`a.ay`, 833x735): the competition and its stage, the table or the knockout rounds,
 //! and on the right the statistics cards or the rounds.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, MatchId, StageId};
-use brasfoot_model::saved::StageKind;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, MatchId, StageId};
+use neofoot_model::saved::StageKind;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
@@ -18,9 +18,9 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
     motion::dialog(ctx, "tables", open, egui::vec2(930.0, 666.0), frame, |ui, open| body(s, ui, t, files, open));
 }
 
-fn competition_category(world: &World, c: brasfoot_model::ids::CompetitionId) -> usize {
-    use brasfoot_model::saved::CompetitionKind;
-    if brasfoot_systems::super_mundial::is_super_mundial(world, c) {
+fn competition_category(world: &World, c: neofoot_model::ids::CompetitionId) -> usize {
+    use neofoot_model::saved::CompetitionKind;
+    if neofoot_systems::super_mundial::is_super_mundial(world, c) {
         return 1;
     }
     match world.competition(c).class {
@@ -46,13 +46,13 @@ fn competition_category(world: &World, c: brasfoot_model::ids::CompetitionId) ->
     }
 }
 
-fn stage_label(world: &World, t: &Translator, comp_id: brasfoot_model::ids::CompetitionId, stages: &[StageId], idx: usize) -> String {
+fn stage_label(world: &World, t: &Translator, comp_id: neofoot_model::ids::CompetitionId, stages: &[StageId], idx: usize) -> String {
     let comp = world.competition(comp_id);
     let st = stages[idx];
     let stage = world.stage(st);
     match stage.class {
         StageKind::League => {
-            if stage.format_code == brasfoot_simulation::champions_2024::LEAGUE_PHASE {
+            if stage.format_code == neofoot_simulation::champions_2024::LEAGUE_PHASE {
                 t.text("tables-stage-league-phase", None)
             } else if comp.main_stage == Some(st) && stage.groups.len() > 1 {
                 t.text("tables-stage-groups", None)
@@ -61,7 +61,7 @@ fn stage_label(world: &World, t: &Translator, comp_id: brasfoot_model::ids::Comp
             }
         }
         StageKind::Knockout => {
-            if stage.phase_code == brasfoot_simulation::champions_2024::PLAYOFF {
+            if stage.phase_code == neofoot_simulation::champions_2024::PLAYOFF {
                 return t.text("tables-stage-playoff", None);
             }
             let main_pos = comp.main_stage.and_then(|m| stages.iter().position(|&s| s == m));
@@ -85,7 +85,7 @@ fn stage_started(world: &World, st: StageId) -> bool {
     }
 }
 
-pub fn default_stage_index(world: &World, comp_id: brasfoot_model::ids::CompetitionId) -> usize {
+pub fn default_stage_index(world: &World, comp_id: neofoot_model::ids::CompetitionId) -> usize {
     let stages = view::stages_of(world, comp_id);
     let comp = world.competition(comp_id);
     if let Some(main) = comp.main_stage
@@ -225,7 +225,7 @@ struct StageZones {
     relegated: usize,
 }
 
-fn country_continental_slots(world: &World, comp: brasfoot_model::ids::CompetitionId, country_id: i32) -> usize {
+fn country_continental_slots(world: &World, comp: neofoot_model::ids::CompetitionId, country_id: i32) -> usize {
     let c = world.competition(comp);
     c.country_slots
         .iter()
@@ -237,7 +237,7 @@ fn country_continental_slots(world: &World, comp: brasfoot_model::ids::Competiti
 
 fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
     let s = world.stage(stage);
-    if s.format_code == brasfoot_simulation::champions_2024::LEAGUE_PHASE {
+    if s.format_code == neofoot_simulation::champions_2024::LEAGUE_PHASE {
         // the Champions League's table of 36: 1st to 8th to the round of 16, 9th to 24th to the
         // play-off, the rest out
         let bands = vec![
@@ -247,7 +247,7 @@ fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
         ];
         return StageZones { bands, relegated: 0 };
     }
-    let relegated = brasfoot_simulation::league::relegated_places(world, stage) as usize;
+    let relegated = neofoot_simulation::league::relegated_places(world, stage) as usize;
     let Some(comp_id) = s.competition else {
         return StageZones { bands: Vec::new(), relegated };
     };
@@ -270,7 +270,7 @@ fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
     if country_id < 0 {
         return StageZones { bands: Vec::new(), relegated };
     }
-    let info = brasfoot_model::countries::country(country_id);
+    let info = neofoot_model::countries::country(country_id);
     let conf = info.map(|c| c.confederation).unwrap_or(-1);
     let level = info.map(|c| c.level).unwrap_or(0);
     let g = &world.game;
@@ -288,12 +288,12 @@ fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
         if slots == 0 {
             let matches_conf = matches!(
                 (world.competition(c).class, conf),
-                (brasfoot_model::saved::CompetitionKind::ChampionsLeague, 0)
-                    | (brasfoot_model::saved::CompetitionKind::Libertadores, 1)
-                    | (brasfoot_model::saved::CompetitionKind::CafChampionsLeague, 2)
-                    | (brasfoot_model::saved::CompetitionKind::AfcChampionsLeague, 3)
-                    | (brasfoot_model::saved::CompetitionKind::ConcacafChampionsCup, 4)
-                    | (brasfoot_model::saved::CompetitionKind::OfcChampionsLeague, 5)
+                (neofoot_model::saved::CompetitionKind::ChampionsLeague, 0)
+                    | (neofoot_model::saved::CompetitionKind::Libertadores, 1)
+                    | (neofoot_model::saved::CompetitionKind::CafChampionsLeague, 2)
+                    | (neofoot_model::saved::CompetitionKind::AfcChampionsLeague, 3)
+                    | (neofoot_model::saved::CompetitionKind::ConcacafChampionsCup, 4)
+                    | (neofoot_model::saved::CompetitionKind::OfcChampionsLeague, 5)
             );
             if matches_conf {
                 slots = match conf {
@@ -323,8 +323,8 @@ fn stage_zones(world: &World, t: &Translator, stage: StageId) -> StageZones {
         if slots == 0 {
             let matches_conf = matches!(
                 (world.competition(c).class, conf),
-                (brasfoot_model::saved::CompetitionKind::EuropaLeague, 0)
-                    | (brasfoot_model::saved::CompetitionKind::CopaSudamericana, 1)
+                (neofoot_model::saved::CompetitionKind::EuropaLeague, 0)
+                    | (neofoot_model::saved::CompetitionKind::CopaSudamericana, 1)
             );
             if matches_conf {
                 slots = match conf {
@@ -527,10 +527,10 @@ fn card_rows(world: &World, ui: &mut egui::Ui, files: &GameFiles, rows: &[(Optio
     }
 }
 
-fn statistics(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, c: brasfoot_model::ids::CompetitionId) {
+fn statistics(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, c: neofoot_model::ids::CompetitionId) {
     let world = &s.career.world;
     let empty = t.text("tables-not-defined", None);
-    let owner = |p: brasfoot_model::ids::PlayerId| {
+    let owner = |p: neofoot_model::ids::PlayerId| {
         let x = world.player(p);
         let club = x.club.map(|c| world.club(c).name.clone()).unwrap_or_default();
         (x.club, format!("{} ({club})", x.name))
@@ -598,7 +598,7 @@ fn statistics(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     });
 }
 
-fn rounds_list(world: &World, clock: &brasfoot_model::clock::Clock, ui: &mut egui::Ui, t: &Translator, stage: StageId) {
+fn rounds_list(world: &World, clock: &neofoot_model::clock::Clock, ui: &mut egui::Ui, t: &Translator, stage: StageId) {
     let rounds = view::league_rounds(world, stage);
     let kickoffs = crate::kickoff::Kickoffs::new(world);
     for (i, round) in rounds.iter().enumerate() {

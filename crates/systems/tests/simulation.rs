@@ -6,23 +6,23 @@
 
 use std::path::Path;
 
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_simulation::advance;
-use brasfoot_systems::ModSystems;
-use brasfoot_systems::config::ModConfig;
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_simulation::advance;
+use neofoot_systems::ModSystems;
+use neofoot_systems::config::ModConfig;
 
 /// The `bfmod.config` of the harness (`SimHarness.SYSTEMS_OFF`).
 const SYSTEMS_OFF: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=0\nPROPOSTAS=0\nJANELA_USUARIO=0\n\
 EMPRESTIMOS_IA=0\nPEDIDOS_EMPRESTIMO=0\nBASE=0\nPATROCINIO=0\nINVESTIDOR=0\nTORCIDA=0\nCOMISSAO=0\nCAMPEONATO_BASE=0\n\
 PATRIMONIO=0\nESTADIOS=0\nCREDITO=0\nSATELITES=0\nMERCADO=DESLIGADO\n";
 
-fn load(name: &str) -> brasfoot_model::world::World {
+fn load(name: &str) -> neofoot_model::world::World {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../simulation/tests/fixtures").join(name);
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 fn first_difference(actual: &str, expected: &str) -> Option<String> {

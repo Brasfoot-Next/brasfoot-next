@@ -4,10 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{EconomyClub, EconomyState, OwnerEvent, SponsorshipKind};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{EconomyClub, EconomyState, OwnerEvent, SponsorshipKind};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
 
 use crate::awards::season::Season;
 use crate::{Mod, sorte};
@@ -92,7 +92,7 @@ pub fn league_weights(world: &World) -> HashMap<ClubId, f64> {
 }
 
 /// `Economia.assinatura(ap)`: how the economy recognises a transfer it already charged.
-fn signature(world: &World, t: &brasfoot_model::saved::Transfer) -> String {
+fn signature(world: &World, t: &neofoot_model::saved::Transfer) -> String {
     let name = t.player.map(|p| world.player(p).name.clone()).unwrap_or_else(|| t.player_number.to_string());
     format!("{}|{}/{}/{}|{}|{}|{}|{}", t.year, t.day, t.month, t.year, name, t.from_club, t.to_club, t.fee)
 }
@@ -521,7 +521,7 @@ impl Mod<'_> {
         }
         let sponsors = self.sys.config.on(crate::config::Switch::Sponsorship);
         let fans = self.sys.config.on(crate::config::Switch::Fans);
-        let slots: f64 = brasfoot_model::mods::SponsorSlot::ALL.iter().map(|s| s.weight()).sum();
+        let slots: f64 = neofoot_model::mods::SponsorSlot::ALL.iter().map(|s| s.weight()).sum();
         let weights = if sponsors { league_weights(self.world) } else { HashMap::new() };
         for t in ai_clubs(self.world) {
             let mut month = 0i64;
@@ -601,10 +601,10 @@ impl Mod<'_> {
         if is_human(self.world, club) {
             return self.world.club(club).cash;
         }
-        use brasfoot_model::java_hash::JavaHash;
+        use neofoot_model::java_hash::JavaHash;
         let save = self.world.game.save_name.as_ref().map(|s| s.java_hash() as i64).unwrap_or(0);
         let seed = 31i64.wrapping_mul(self.world.club(club).id as i64).wrapping_add(7919 * year(self.world) as i64).wrapping_add(save);
-        let error = 0.8 + brasfoot_model::rng::JavaRandom::new(seed).next_double() * 0.4;
+        let error = 0.8 + neofoot_model::rng::JavaRandom::new(seed).next_double() * 0.4;
         java_round(self.fortune(club) as f64 * error)
     }
 
@@ -624,10 +624,10 @@ impl Mod<'_> {
         if is_human(self.world, club) {
             return value;
         }
-        use brasfoot_model::java_hash::JavaHash;
+        use neofoot_model::java_hash::JavaHash;
         let save = self.world.game.save_name.as_ref().map(|s| s.java_hash() as i64).unwrap_or(0);
         let seed = 97i64.wrapping_mul(self.world.club(club).id as i64).wrapping_add(1009 * year(self.world) as i64).wrapping_add(save).wrapping_add(13);
-        java_round(value as f64 * (0.8 + brasfoot_model::rng::JavaRandom::new(seed).next_double() * 0.4))
+        java_round(value as f64 * (0.8 + neofoot_model::rng::JavaRandom::new(seed).next_double() * 0.4))
     }
 
     /// `Economia.gastar(ah, long)`: an AI club's spending.

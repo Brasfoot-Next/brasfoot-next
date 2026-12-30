@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use brasfoot_persistence::kryo;
+use neofoot_persistence::kryo;
 
 #[test]
 fn rust_reader_matches_the_game_on_the_fictional_save() {

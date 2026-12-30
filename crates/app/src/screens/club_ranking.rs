@@ -2,10 +2,10 @@
 //! country, by reputation, by all-time league points (`ah.ld()`) or by placing points
 //! (`ah.lb()`), with the picked club's points by kind of competition (`hc.rW()`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::countries;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::countries;
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

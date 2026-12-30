@@ -1,8 +1,8 @@
 //! Small pieces the screens share.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId};
+use neofoot_model::world::World;
 use eframe::egui::{self, IntoAtoms as _};
 
 use crate::game_files::GameFiles;
@@ -21,14 +21,14 @@ macro_rules! picture {
 pub fn club_name(t: &Translator, world: &World, club: ClubId) -> String {
     let c = world.club(club);
     if c.name.trim().is_empty() && c.country >= 0 {
-        brasfoot_i18n::labels::country(t, c.country)
+        neofoot_i18n::labels::country(t, c.country)
     } else {
         c.name.clone()
     }
 }
 
 /// The crest of the game's files at `size` points, or the country's flag for a national team without one.
-fn club_picture(ctx: &egui::Context, files: &GameFiles, c: &brasfoot_model::saved::Club, size: f32) -> Option<egui::Image<'static>> {
+fn club_picture(ctx: &egui::Context, files: &GameFiles, c: &neofoot_model::saved::Club, size: f32) -> Option<egui::Image<'static>> {
     if let Some(uri) = files.crest(ctx, &c.file_ref) {
         return Some(crate::screens::crest_volume::image(ctx, uri, size));
     }
@@ -52,7 +52,7 @@ pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: C
 }
 
 /// The crest a satellite's owner designed for it, worn instead of the game's picture.
-pub fn designed_crest(world: &World, club: ClubId) -> Option<&brasfoot_model::mods::CrestDesign> {
+pub fn designed_crest(world: &World, club: ClubId) -> Option<&neofoot_model::mods::CrestDesign> {
     world.mods.satellites.as_ref().and_then(|s| s.management(world.club(club).id)).and_then(|m| m.crest_design.as_ref())
 }
 
@@ -113,10 +113,10 @@ pub fn flag(ui: &mut egui::Ui, files: &GameFiles, id: i32, size: f32) {
 /// app created (the original composed them in Portuguese when it created them).
 pub fn competition_name(t: &Translator, world: &World, c: CompetitionId) -> String {
     let label = world.competition_label(c);
-    if !matches!(label, brasfoot_model::labels::CompetitionLabel::Unnamed) {
-        return brasfoot_i18n::labels::competition(t, &label);
+    if !matches!(label, neofoot_model::labels::CompetitionLabel::Unnamed) {
+        return neofoot_i18n::labels::competition(t, &label);
     }
-    use brasfoot_model::saved::CompetitionKind;
+    use neofoot_model::saved::CompetitionKind;
     let key = match world.competition(c).class {
         CompetitionKind::ChampionsLeague => "competition-kind-champions-league",
         CompetitionKind::EuropaLeague => "competition-kind-europa-league",
@@ -144,7 +144,7 @@ pub fn competition_name(t: &Translator, world: &World, c: CompetitionId) -> Stri
         | CompetitionKind::AsianQualifiers
         | CompetitionKind::ConcacafQualifiers
         | CompetitionKind::OceaniaQualifiers => "competition-kind-qualifiers",
-        _ => return brasfoot_i18n::labels::competition(t, &label),
+        _ => return neofoot_i18n::labels::competition(t, &label),
     };
     t.text(key, None)
 }
@@ -152,11 +152,11 @@ pub fn competition_name(t: &Translator, world: &World, c: CompetitionId) -> Stri
 /// The country of a national competition (league, cup, super cup, state or regional
 /// championship), for its flag; none for the continental and world ones.
 pub fn competition_country(world: &World, c: CompetitionId) -> Option<i32> {
-    use brasfoot_model::saved::CompetitionKind;
+    use neofoot_model::saved::CompetitionKind;
     let comp = world.competition(c);
     let country = match comp.class {
         CompetitionKind::NationalSuperCup => Some(comp.country),
-        CompetitionKind::StateChampionship | CompetitionKind::RegionalCup => Some(brasfoot_datapack::codes::BRAZIL),
+        CompetitionKind::StateChampionship | CompetitionKind::RegionalCup => Some(neofoot_datapack::codes::BRAZIL),
         _ => comp.country_ref.map(|k| world.country(k).country),
     };
     country.filter(|&id| id >= 0)
@@ -197,8 +197,8 @@ pub fn competition_picker(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, 
 }
 
 /// Port of `f.s.getNome()`: the league's name without "Campeonato ...", and the division.
-pub fn stage_name(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId) -> String {
-    let name = brasfoot_i18n::labels::stage(t, &world.stage_label(stage));
+pub fn stage_name(t: &Translator, world: &World, stage: neofoot_model::ids::StageId) -> String {
+    let name = neofoot_i18n::labels::stage(t, &world.stage_label(stage));
     // not in the original: a cup's stage has no name of its own, so its competition's
     match world.stage(stage).competition {
         Some(c) if name.is_empty() => competition_name(t, world, c),
@@ -216,18 +216,18 @@ pub fn position_name(t: &Translator, position: i32) -> String {
 }
 
 /// The role inside the position (`Motor.NOMES`).
-pub fn role_name(t: &Translator, role: brasfoot_model::player::Role) -> String {
+pub fn role_name(t: &Translator, role: neofoot_model::player::Role) -> String {
     t.text(&format!("role-{}", role.index()), None)
 }
 
 /// The position's name, with the role when the position has two ("Meia (Volante)").
-pub fn position_with_role(t: &Translator, world: &brasfoot_model::world::World, p: brasfoot_model::ids::PlayerId) -> String {
+pub fn position_with_role(t: &Translator, world: &neofoot_model::world::World, p: neofoot_model::ids::PlayerId) -> String {
     let x = world.player(p);
-    let (position, role) = (position_name(t, x.position), role_name(t, brasfoot_engine::tactics::role(world, p)));
-    if position == role { position } else { t.text("player-position-with-role", Some(&brasfoot_i18n::args([("position", position), ("role", role)]))) }
+    let (position, role) = (position_name(t, x.position), role_name(t, neofoot_engine::tactics::role(world, p)));
+    if position == role { position } else { t.text("player-position-with-role", Some(&neofoot_i18n::args([("position", position), ("role", role)]))) }
 }
 
-pub fn role_short(t: &Translator, role: brasfoot_model::player::Role) -> String {
+pub fn role_short(t: &Translator, role: neofoot_model::player::Role) -> String {
     t.text(&format!("role-short-{}", role.index()), None)
 }
 
@@ -374,7 +374,7 @@ pub fn first_leg_fitted(painter: &egui::Painter, t: &Translator, world: &World, 
 
 fn first_leg_with(t: &Translator, world: &World, m: MatchId, name: impl Fn(&str) -> String) -> Option<String> {
     let first = world.game_match(crate::view::first_leg(world, m)?);
-    let club = |c: brasfoot_model::ids::ClubId| name(&world.club(c).name);
+    let club = |c: neofoot_model::ids::ClubId| name(&world.club(c).name);
     let values = [("home", club(first.home?)), ("home-goals", first.home_goals.to_string()), ("away-goals", first.away_goals.to_string()), ("away", club(first.away?))];
     Some(t.text("first-leg-score", Some(&args(values))))
 }
@@ -513,7 +513,7 @@ fn default_round_names(phase_code: i32, last_round: i32) -> &'static [&'static s
     match (phase_code, last_round) {
         (1068, _) => &["playoff-decider"],
         (6006, _) => &["pre-round-of-16"],
-        (brasfoot_simulation::champions_2024::PLAYOFF, _) => &["league-playoff"],
+        (neofoot_simulation::champions_2024::PLAYOFF, _) => &["league-playoff"],
         (_, 6) => &ROUNDS_PX,
         (_, 5) => &ROUNDS_FROM_FIRST_STAGE,
         (_, 4) => &ROUNDS_FROM_FIRST_STAGE[1..],
@@ -527,15 +527,15 @@ fn default_round_names(phase_code: i32, last_round: i32) -> &'static [&'static s
 
 /// `L.io()`: the round a stage is at, "3ª rodada" for a table (`f.s`) or the knockout round with
 /// its leg (`f.z`, names from `zB()`; `at.b(L)` never gives its own).
-pub fn round_text(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId) -> String {
+pub fn round_text(t: &Translator, world: &World, stage: neofoot_model::ids::StageId) -> String {
     let s = world.stage(stage);
     round_text_at(t, world, stage, s.round, s.leg)
 }
 
 /// [`round_text`] for a given round and leg (a table's round from 1, a knockout's from 0).
-fn round_text_at(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId, round: i32, leg: i32) -> String {
+fn round_text_at(t: &Translator, world: &World, stage: neofoot_model::ids::StageId, round: i32, leg: i32) -> String {
     let s = world.stage(stage);
-    if s.class == brasfoot_model::saved::StageKind::League {
+    if s.class == neofoot_model::saved::StageKind::League {
         return t.text("round-league", Some(&args([("round", round.to_string())])));
     }
     // the original writes ZG back from 7 to 6 here, a getter with a side effect; the screen only
@@ -559,7 +559,7 @@ fn round_text_at(t: &Translator, world: &World, stage: brasfoot_model::ids::Stag
 }
 
 /// `I.hI()`: the competition and the round of a match.
-pub fn match_round_text(t: &Translator, world: &World, m: brasfoot_model::ids::MatchId) -> String {
+pub fn match_round_text(t: &Translator, world: &World, m: neofoot_model::ids::MatchId) -> String {
     let g = world.game_match(m);
     let competition = g.competition.map(|c| competition_name(t, world, c)).unwrap_or_default();
     match g.stage {
@@ -567,7 +567,7 @@ pub fn match_round_text(t: &Translator, world: &World, m: brasfoot_model::ids::M
             // not the stage's current round, which moves on when the day's matches end: the
             // match's own (its day among the table's, its round and leg in the knockout)
             let s = world.stage(st);
-            let (round, leg) = if s.class == brasfoot_model::saved::StageKind::League {
+            let (round, leg) = if s.class == neofoot_model::saved::StageKind::League {
                 let at = s.numbers.iter().position(|&d| d == g.day).map(|i| i as i32 + 1);
                 (at.unwrap_or(s.round), s.leg)
             } else {
@@ -1041,13 +1041,13 @@ pub fn icon_button(ui: &mut egui::Ui, glyph: &str, size: f32, color: egui::Color
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::saved::{Competition, CompetitionKind};
+    use neofoot_model::saved::{Competition, CompetitionKind};
 
     #[test]
     fn a_stage_without_a_name_takes_its_competitions() {
-        use brasfoot_model::ids::StageId;
-        use brasfoot_model::saved::Stage;
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        use neofoot_model::ids::StageId;
+        use neofoot_model::saved::Stage;
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         let mut world = World::default();
         world.competitions.push(Competition { class: CompetitionKind::SuperCupE, ..Default::default() });
         world.stages.push(Stage { competition: Some(CompetitionId(0)), ..Default::default() });
@@ -1060,7 +1060,7 @@ mod tests {
 
     #[test]
     fn continental_super_cups_match_their_real_names() {
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         let mut world = World::default();
         let recopa = CompetitionId(0);
         world.competitions.push(Competition { class: CompetitionKind::SuperCupE, ..Default::default() });

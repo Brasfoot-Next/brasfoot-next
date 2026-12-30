@@ -2,8 +2,8 @@
 //! matches, and the days pass up to it. His matches on the way are played without the screens
 //! (`Career::auto_play_human_day`); the chosen day itself is left for him.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::MatchId;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::MatchId;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

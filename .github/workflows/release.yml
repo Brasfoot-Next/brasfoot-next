@@ -67,15 +67,15 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Build
-        run: cargo build --release --locked -p brasfoot-next --bin brasfoot-next --target ${{ matrix.target }}
+        run: cargo build --release --locked -p neofoot --bin neofoot --target ${{ matrix.target }}
 
       - name: Package
         shell: bash
         run: |
-          name="brasfoot-next-${{ needs.version.outputs.version }}-${{ matrix.name }}"
+          name="neofoot-${{ needs.version.outputs.version }}-${{ matrix.name }}"
           mkdir "$name"
-          exe=brasfoot-next
-          if [ "${{ runner.os }}" = "Windows" ]; then exe=brasfoot-next.exe; fi
+          exe=neofoot
+          if [ "${{ runner.os }}" = "Windows" ]; then exe=neofoot.exe; fi
           cp "target/${{ matrix.target }}/release/$exe" README.md LICENSE "$name/"
           if [ "${{ runner.os }}" = "Windows" ]; then
             7z a "$name.zip" "$name" > /dev/null
@@ -114,7 +114,7 @@ jobs:
 
       - name: Package
         run: |
-          name="brasfoot-next-${{ needs.version.outputs.version }}-web"
+          name="neofoot-${{ needs.version.outputs.version }}-web"
           rm -f dist/.trunk-lock
           mv dist "$name"
           zip -qr "$name.zip" "$name"
@@ -144,7 +144,7 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: Brasfoot Next ${{ github.ref_name }}
+          name: NeoFoot ${{ github.ref_name }}
           files: packages/*
           body_path: notes.md
           generate_release_notes: true
@@ -196,11 +196,11 @@ jobs:
           notes=$(git log -1 --format=%B "$GITHUB_SHA" | head -c 3500)
           jq -n --arg role "$UPDATES_ROLE" --arg tag "$TAG" --arg notes "$notes" \
             --arg url "https://github.com/$REPOSITORY/releases/tag/$TAG" \
-            --arg web "https://brasfoot-next.github.io/brasfoot-next/" '{
-              content: "<@&\($role)> Saiu o Brasfoot Next \($tag)!",
+            --arg web "https://play.neofoot.app/" '{
+              content: "<@&\($role)> Saiu o NeoFoot \($tag)!",
               allowed_mentions: {roles: [$role]},
               embeds: [{
-                title: "Brasfoot Next \($tag)",
+                title: "NeoFoot \($tag)",
                 url: $url,
                 description: $notes,
                 color: 756292,

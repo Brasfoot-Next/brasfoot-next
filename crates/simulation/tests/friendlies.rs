@@ -4,20 +4,20 @@
 
 use std::path::Path;
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::friendlies::{CLUB_FRIENDLY_DAY, FriendlyAnswer, TOURNAMENT_DAY, TournamentFormula};
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_simulation::Sim;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::ClubId;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::friendlies::{CLUB_FRIENDLY_DAY, FriendlyAnswer, TOURNAMENT_DAY, TournamentFormula};
+use neofoot_engine::hooks::NoSystems;
+use neofoot_simulation::Sim;
 
 fn load(name: &str) -> Option<World> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
     // the fixtures are made by the Java harness and not kept in the repository
     let bytes = std::fs::read(path).ok()?;
-    Some(brasfoot_persistence::import::import_s22(bytes).unwrap())
+    Some(neofoot_persistence::import::import_s22(bytes).unwrap())
 }
 
 /// The fixture's career with every club the AI's, the human coach keeping his club.

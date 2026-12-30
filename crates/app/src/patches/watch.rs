@@ -128,8 +128,8 @@ mod tests {
     fn list(enabled: bool, version: Option<&str>) -> SourceList {
         let mut list = SourceList::default();
         list.sources[0].enabled = enabled;
-        let manifest = brasfoot_datapack::read::read_manifest(&{
-            let mut tree = brasfoot_datapack::tree::MemTree::default();
+        let manifest = neofoot_datapack::read::read_manifest(&{
+            let mut tree = neofoot_datapack::tree::MemTree::default();
             tree.insert("manifest.toml".to_owned(), b"format = 1\nid = \"a/b\"\nkind = \"base\"\nname = \"Fulano\"\n".to_vec());
             tree
         });

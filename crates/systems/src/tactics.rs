@@ -3,10 +3,10 @@
 // next match is known, so the line-up screen already shows it; a change the player makes there
 // afterwards is kept (the engine's kick-off checks it, `Taticas.inicio`).
 
-use brasfoot_engine::tactics::{advise, likely_eleven, measure, set_club_tactic};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::StaffRole;
-use brasfoot_model::world::World;
+use neofoot_engine::tactics::{advise, likely_eleven, measure, set_club_tactic};
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::StaffRole;
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::config::{ModConfig, Switch};
@@ -115,11 +115,11 @@ mod tests {
 
     #[test]
     fn the_assistant_works_for_the_first_coach_only() {
-        use brasfoot_engine::hooks::MatchHooks;
-        use brasfoot_model::ids::CoachId;
+        use neofoot_engine::hooks::MatchHooks;
+        use neofoot_model::ids::CoachId;
         let mut world = World::default();
         for i in 0..2 {
-            world.coaches.push(brasfoot_model::saved::Coach { club_id: Some(ClubId(i)), ..Default::default() });
+            world.coaches.push(neofoot_model::saved::Coach { club_id: Some(ClubId(i)), ..Default::default() });
             world.game.human_coaches.push(CoachId(i));
         }
         let mut systems = crate::ModSystems::default();

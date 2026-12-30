@@ -11,8 +11,8 @@ pub mod round;
 pub mod stadium;
 pub mod substitutions;
 
-use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, MatchId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CoachId, CompetitionId, MatchId, PlayerId};
+use neofoot_model::world::World;
 
 use crate::Sim;
 

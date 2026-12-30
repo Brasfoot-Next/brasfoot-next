@@ -1,9 +1,9 @@
 //! Port of `best.af` (the player search filter of `a.gx`) and the order its table starts in
 //! (`b.D` with `b.E`).
 
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::player::{Role, attribute};
-use brasfoot_model::world::World;
+use neofoot_model::ids::PlayerId;
+use neofoot_model::player::{Role, attribute};
+use neofoot_model::world::World;
 
 /// The filter. Every `None` is the original's `-1` (any).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -89,7 +89,7 @@ impl PlayerFilter {
         if self.trait1.is_some_and(|x| p.trait1 != x) || self.trait2.is_some_and(|x| p.trait2 != x) {
             return false;
         }
-        if self.role.is_some_and(|r| brasfoot_engine::tactics::role_of(world, p) != r) || self.any_trait.is_some_and(|x| p.trait1 != x && p.trait2 != x) {
+        if self.role.is_some_and(|r| neofoot_engine::tactics::role_of(world, p) != r) || self.any_trait.is_some_and(|x| p.trait1 != x && p.trait2 != x) {
             return false;
         }
         if self.nationality.is_some_and(|x| p.country != x) {
@@ -105,7 +105,7 @@ impl PlayerFilter {
         if (self.star && !p.star) || (self.world_class && !p.world_class) || (self.for_loan && !p.listed_for_loan) || (self.for_sale && !p.listed_for_sale) {
             return false;
         }
-        if self.overall.is_some() && !within(self.overall, brasfoot_engine::tactics::best_value(world, id)) {
+        if self.overall.is_some() && !within(self.overall, neofoot_engine::tactics::best_value(world, id)) {
             return false;
         }
         name_has(&p.name, &fold_accents(self.name.trim()))

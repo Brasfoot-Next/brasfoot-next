@@ -2,7 +2,7 @@
 //! GitHub issues of the game and of the database, what to report and how, and this build's
 //! details to paste in a report.
 
-use brasfoot_i18n::{Translator, args};
+use neofoot_i18n::{Translator, args};
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::Navigation;
@@ -10,8 +10,8 @@ use crate::notices::{self, DISCORD_BLURPLE, DISCORD_URL};
 use crate::screens::{menu, widgets};
 use crate::{glyphs, motion, theme};
 
-const ISSUES_URL: &str = "https://github.com/Brasfoot-Next/brasfoot-next/issues";
-const DATABASE_ISSUES_URL: &str = "https://github.com/Brasfoot-Next/database/issues";
+const ISSUES_URL: &str = "https://github.com/neofoot-app/neofoot/issues";
+const DATABASE_ISSUES_URL: &str = "https://github.com/neofoot-app/database/issues";
 const GITHUB_GRAY: Color32 = Color32::from_rgb(0xc9, 0xd1, 0xd9);
 const DATA_GREEN: Color32 = Color32::from_rgb(0x10, 0xb9, 0x81);
 

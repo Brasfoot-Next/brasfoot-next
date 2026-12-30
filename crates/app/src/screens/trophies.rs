@@ -2,10 +2,10 @@
 //! trophy, how many and the years) and the coach's (`best.S.e` = `a.dg`, three columns of titles:
 //! international, national, state and regional, under a row of the trophies won).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CoachId, CompetitionId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::trophy::{self, GENERIC};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CoachId, CompetitionId};
+use neofoot_model::world::World;
+use neofoot_simulation::trophy::{self, GENERIC};
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

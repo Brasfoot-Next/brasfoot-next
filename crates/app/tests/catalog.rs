@@ -15,7 +15,7 @@ fn sources(dir: &Path, out: &mut Vec<String>) {
 
 #[test]
 fn every_key_is_in_the_catalog() {
-    let keys = brasfoot_i18n::keys(brasfoot_i18n::DEFAULT_LOCALE);
+    let keys = neofoot_i18n::keys(neofoot_i18n::DEFAULT_LOCALE);
     let mut texts = Vec::new();
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut texts);
     let mut missing = Vec::new();

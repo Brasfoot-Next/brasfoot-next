@@ -2,9 +2,9 @@
 //! as the press sees it, the master sponsors, the season's deals, the biggest spenders, and the
 //! owners and investors.
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, vec2};
 
 use crate::game_files::GameFiles;
@@ -41,27 +41,27 @@ fn wealth(t: &Translator, v: i64) -> String {
 
 /// The league of each club (`Tecnicos.campanhas()`'s `liga`).
 fn leagues(t: &Translator, world: &World) -> std::collections::HashMap<ClubId, String> {
-    brasfoot_systems::awards::coaches::campaigns(world).into_iter().map(|(c, k)| (c, labels::league(t, &k.league))).collect()
+    neofoot_systems::awards::coaches::campaigns(world).into_iter().map(|(c, k)| (c, labels::league(t, &k.league))).collect()
 }
 
 fn name_with_mine(t: &Translator, world: &World, club: ClubId) -> Cell {
     let c = world.club(club);
-    let name = if brasfoot_systems::economy::is_human(world, club) { t.text("market-mine", Some(&args([("club", c.name.clone())]))) } else { c.name.clone() };
+    let name = if neofoot_systems::economy::is_human(world, club) { t.text("market-mine", Some(&args([("club", c.name.clone())]))) } else { c.name.clone() };
     Cell::flagged(name, c.country)
 }
 
 /// `Mercado.transferenciasDaTemporada()`: this season's deals with a fee, the biggest first.
 struct Deal {
     date: String,
-    player: Option<brasfoot_model::ids::PlayerId>,
+    player: Option<neofoot_model::ids::PlayerId>,
     from: Option<ClubId>,
     to: Option<ClubId>,
     fee: i64,
 }
 
 fn season_deals(world: &World) -> Vec<Deal> {
-    let year = brasfoot_systems::economy::year(world);
-    let by_id = brasfoot_systems::economy::clubs_by_id(world);
+    let year = neofoot_systems::economy::year(world);
+    let by_id = neofoot_systems::economy::clubs_by_id(world);
     let mut out: Vec<Deal> = world
         .game
         .transfers
@@ -78,7 +78,7 @@ pub fn window(s: &mut CareerScreen, state: &mut MarketState, ctx: &egui::Context
     let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "market", open, vec2(980.0, 700.0), frame, |ui, open| {
         let world = &s.career.world;
-        modkit::title(ui, &t.text("market-header", Some(&args([("year", brasfoot_systems::economy::year(world).to_string())]))), 15.0);
+        modkit::title(ui, &t.text("market-header", Some(&args([("year", neofoot_systems::economy::year(world).to_string())]))), 15.0);
         ui.add_space(6.0);
         modkit::text(ui, &t.text("market-note", None), 12.0, theme::MUTED);
         if let Some(me) = s.career.human_club() {
@@ -118,7 +118,7 @@ fn table(ui: &mut egui::Ui, files: &GameFiles, id: &str, t: &Translator, specs: 
 
 fn fortunes(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameFiles) {
     let career = &mut s.career;
-    let clubs = brasfoot_systems::awards::clubs::league_clubs(&career.world);
+    let clubs = neofoot_systems::awards::clubs::league_clubs(&career.world);
     let mut list: Vec<(ClubId, i64, bool, Option<ClubId>)> = career.systems.with(&mut career.world, &mut career.runtime, |m| {
         clubs
             .iter()
@@ -136,7 +136,7 @@ fn fortunes(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
         .take(150)
         .enumerate()
         .map(|(i, &(c, v, owner, parent))| {
-            let mine = brasfoot_systems::economy::is_human(world, c);
+            let mine = neofoot_systems::economy::is_human(world, c);
             let owner = match parent {
                 Some(p) => t.text("market-group", Some(&args([("club", world.club(p).name.clone())]))),
                 None if owner => t.text("market-investor", None),
@@ -164,7 +164,7 @@ fn fortunes(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
 
 fn sponsors(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameFiles) {
     let career = &mut s.career;
-    let clubs = brasfoot_systems::awards::clubs::league_clubs(&career.world);
+    let clubs = neofoot_systems::awards::clubs::league_clubs(&career.world);
     // Economia.patrocinador(ah): brand, kind, yearly, until
     struct Deal {
         club: ClubId,
@@ -173,19 +173,19 @@ fn sponsors(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
         estimate: i64,
         until: i32,
     }
-    let year = brasfoot_systems::economy::year(&career.world);
+    let year = neofoot_systems::economy::year(&career.world);
     let mut list: Vec<Deal> = career.systems.with(&mut career.world, &mut career.runtime, |m| {
         clubs
             .iter()
             .filter_map(|&c| {
-                if brasfoot_systems::economy::is_human(m.world, c) {
+                if neofoot_systems::economy::is_human(m.world, c) {
                     let k = m.world.mods.master_sponsor.active()?.clone();
-                    return Some(Deal { club: c, brand: brasfoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned(), kind: labels::master_kind(t, k.kind), estimate: k.yearly, until: year + k.years });
+                    return Some(Deal { club: c, brand: neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned(), kind: labels::master_kind(t, k.kind), estimate: k.yearly, until: year + k.years });
                 }
                 let e = m.club(c).clone();
                 let brand = e.brand?;
                 let estimate = m.sponsorship_estimate(c, e.sponsorship);
-                Some(Deal { club: c, brand: brasfoot_model::brands::brand(brand), kind: labels::sponsorship_kind(t, e.sponsorship_kind), estimate, until: e.sponsorship_until })
+                Some(Deal { club: c, brand: neofoot_model::brands::brand(brand), kind: labels::sponsorship_kind(t, e.sponsorship_kind), estimate, until: e.sponsorship_until })
             })
             .collect()
     });
@@ -195,7 +195,7 @@ fn sponsors(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
     let mut mine_at = None;
     let mut rows = Vec::new();
     for (i, d) in list.iter().enumerate() {
-        let mine = brasfoot_systems::economy::is_human(world, d.club);
+        let mine = neofoot_systems::economy::is_human(world, d.club);
         if mine {
             mine_at = Some(i + 1);
         }
@@ -262,7 +262,7 @@ fn spenders(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
     let world = &s.career.world;
     let mut spent: Vec<(ClubId, i64, i64)> = Vec::new();
     for d in season_deals(world) {
-        if let Some(to) = d.to.filter(|&c| !brasfoot_systems::economy::is_national_team(world, c)) {
+        if let Some(to) = d.to.filter(|&c| !neofoot_systems::economy::is_national_team(world, c)) {
             match spent.iter_mut().find(|x| x.0 == to) {
                 Some(x) => {
                     x.1 += d.fee;
@@ -290,8 +290,8 @@ fn owners(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameF
     let career = &mut s.career;
     struct Owned {
         club: ClubId,
-        parent: Option<(ClubId, brasfoot_model::mods::SatelliteLink)>,
-        owner: Option<brasfoot_model::mods::EconomyClub>,
+        parent: Option<(ClubId, neofoot_model::mods::SatelliteLink)>,
+        owner: Option<neofoot_model::mods::EconomyClub>,
         estimate: i64,
         mine: bool,
     }
@@ -299,13 +299,13 @@ fn owners(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameF
     let mut list: Vec<Owned> = career.systems.with(&mut career.world, &mut career.runtime, |m| {
         let mut out = Vec::new();
         for c in clubs {
-            if brasfoot_systems::economy::is_national_team(m.world, c) {
+            if neofoot_systems::economy::is_national_team(m.world, c) {
                 continue;
             }
             let parent = m.satellite_link(c).filter(|l| l.owned).and_then(|l| m.parent_of(c).map(|p| (p, l)));
             let has_owner = m.has_owner(c);
             if has_owner || parent.is_some() {
-                let mine = brasfoot_systems::economy::is_human(m.world, c) || parent.as_ref().is_some_and(|(p, _)| brasfoot_systems::economy::is_human(m.world, *p));
+                let mine = neofoot_systems::economy::is_human(m.world, c) || parent.as_ref().is_some_and(|(p, _)| neofoot_systems::economy::is_human(m.world, *p));
                 let owner = (parent.is_none()).then(|| m.club(c).clone());
                 out.push(Owned { club: c, parent, owner, estimate: m.estimate(c), mine });
             }
@@ -322,7 +322,7 @@ fn owners(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameF
             match &o.parent {
                 Some((p, l)) => {
                     let mut group = t.text("market-group", Some(&args([("club", world.club(*p).name.clone())])));
-                    if brasfoot_systems::economy::is_human(world, *p) {
+                    if neofoot_systems::economy::is_human(world, *p) {
                         group = t.text("market-group-mine", Some(&args([("group", group)])));
                     }
                     let situation = t.text(
@@ -335,7 +335,7 @@ fn owners(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameF
                     let e = o.owner.clone().unwrap_or_default();
                     vec![
                         name_with_mine(t, world, o.club),
-                        Cell::from(e.owner_name.map(brasfoot_model::brands::owner).unwrap_or_default()),
+                        Cell::from(e.owner_name.map(neofoot_model::brands::owner).unwrap_or_default()),
                         Cell::from(t.text("market-owners-since", Some(&args([("year", e.owner_since.to_string())])))),
                         Cell::from(wealth(t, o.estimate)),
                     ]

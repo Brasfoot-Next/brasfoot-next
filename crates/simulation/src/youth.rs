@@ -3,9 +3,9 @@
 // (F.gf, K.a(boolean, F, ah)), the clubs' youth intake (f.c(true)) and the new values and
 // salaries (F.fK, F.fJ).
 
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::saved::{Coach, RetiredIdol};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::rng::java_round;
+use neofoot_model::saved::{Coach, RetiredIdol};
 
 use crate::Sim;
 
@@ -145,7 +145,7 @@ impl Sim<'_> {
                 // a human club's player does not retire by himself: his coach hears he wants to
                 let coach = self.world.club(club).coach.expect("a human club has its coach");
                 let name = self.world.player(p).name.clone();
-                brasfoot_engine::messages::send(self.world, coach, 34, 89, String::new(), name);
+                neofoot_engine::messages::send(self.world, coach, 34, 89, String::new(), name);
             } else {
                 self.retire(p, lists);
             }
@@ -261,7 +261,7 @@ impl Sim<'_> {
                 start_season: season,
                 ..Default::default()
             };
-            let id = brasfoot_model::ids::CoachId(self.world.coaches.len() as u32);
+            let id = neofoot_model::ids::CoachId(self.world.coaches.len() as u32);
             self.world.coaches.push(coach);
             self.world.game.coaches.push(id);
         }
@@ -276,7 +276,7 @@ impl Sim<'_> {
     fn promote(&mut self, p: PlayerId, club: ClubId, intake: bool, lists: &mut YearLists) {
         self.runtime.checkpoint("best.K.a(ZLbest/F;Lbest/ah;)V");
         let c = self.world.club(club);
-        let confederation = brasfoot_model::countries::confederation(c.country);
+        let confederation = neofoot_model::countries::confederation(c.country);
         let mut boost = if c.league_club {
             match c.division {
                 ..1 => 5,

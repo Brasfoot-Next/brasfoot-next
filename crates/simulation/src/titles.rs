@@ -3,9 +3,9 @@
 // points they give the clubs and their coaches (ah.b, ah.d, al.a, al.b) and the trophies
 // (ah.q, al.q).
 
-use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, StageId};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::saved::{CompetitionKind, StageKind, TitleRecord, Trophy};
+use neofoot_model::ids::{ClubId, CoachId, CompetitionId, StageId};
+use neofoot_model::rng::java_round;
+use neofoot_model::saved::{CompetitionKind, StageKind, TitleRecord, Trophy};
 
 use crate::Sim;
 
@@ -256,8 +256,8 @@ impl Sim<'_> {
             if let Some(coach) = self.world.club(club).coach
                 && self.world.coach(coach).human
             {
-                let about = brasfoot_engine::messages::Composed { competition: Some(c), money: Some(prize as i64), ..Default::default() };
-                brasfoot_engine::messages::send_composed(self.world, coach, 26, 80, about);
+                let about = neofoot_engine::messages::Composed { competition: Some(c), money: Some(prize as i64), ..Default::default() };
+                neofoot_engine::messages::send_composed(self.world, coach, 26, 80, about);
             }
         }
     }
@@ -292,7 +292,7 @@ impl Sim<'_> {
             [0, 15, 10, 5, 0, 0, 0, 0, 0, 0, 0],
             [0; 11],
         ];
-        let confederation = brasfoot_model::countries::confederation(self.world.club(club).country);
+        let confederation = neofoot_model::countries::confederation(self.world.club(club).country);
         let table: [i32; 11] = if kind == 7 {
             if detail != 7 { [0, 20, 15, 10, 5, 0, 0, 0, 0, 0, 0] } else { POINTS[7] }
         } else if kind == 1 && division > 1 {
@@ -318,7 +318,7 @@ impl Sim<'_> {
             [0, 90, 50, 5, 1000, 1000, 500, 0, 0, 0, 0, 0, 0, 500, 0],
         ];
         let c = self.world.club(club);
-        let confederation = brasfoot_model::countries::confederation(c.country);
+        let confederation = neofoot_model::countries::confederation(c.country);
         let league_club = c.league_club;
         // the original reads nothing beyond its table (the friendly tournament, kind 15)
         let mut points = POINTS.get(place as usize).and_then(|row| row.get(kind as usize)).copied().unwrap_or(0);
@@ -438,11 +438,11 @@ impl Sim<'_> {
             // of the club's confederation in the text, the port keeps the confederation
             match kind {
                 4 => {
-                    let confederation = brasfoot_model::countries::confederation(self.world.club(club).country);
-                    brasfoot_engine::messages::send_continental_title(self.world, coach, confederation);
+                    let confederation = neofoot_model::countries::confederation(self.world.club(club).country);
+                    neofoot_engine::messages::send_continental_title(self.world, coach, confederation);
                 }
-                1 | 2 | 6 => brasfoot_engine::messages::send(self.world, coach, 24, 77, String::new(), String::new()),
-                5 => brasfoot_engine::messages::send(self.world, coach, 25, 78, String::new(), String::new()),
+                1 | 2 | 6 => neofoot_engine::messages::send(self.world, coach, 24, 77, String::new(), String::new()),
+                5 => neofoot_engine::messages::send(self.world, coach, 25, 78, String::new(), String::new()),
                 _ => {}
             }
         }

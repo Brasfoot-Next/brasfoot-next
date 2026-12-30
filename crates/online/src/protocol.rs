@@ -1,7 +1,7 @@
 //! The messages of a room. They travel through the relay (`server/relay`) as binary frames,
 //! compressed CBOR (`sync::encode`), split in pieces when big (`wire`).
 
-use brasfoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
+use neofoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
 use serde::{Deserialize, Serialize};
 
 use crate::sync::Changes;

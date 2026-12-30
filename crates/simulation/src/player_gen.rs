@@ -3,11 +3,11 @@
 // (F.fI, F.j), development (F.ga), estimated potential (F.fZ), salary (F.fJ), market value
 // (F.fK) and contract (F.a(long, boolean)).
 
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::player::attribute;
-use brasfoot_model::rng::java_round;
-use brasfoot_model::saved::Player;
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::player::attribute;
+use neofoot_model::rng::java_round;
+use neofoot_model::saved::Player;
 
 use crate::Sim;
 use crate::tables::TOP_LEAGUE_COUNTRIES;

@@ -5,23 +5,26 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
-    use brasfoot_i18n::{DEFAULT_LOCALE, Translator};
-    use brasfoot_next::game_files::GameFiles;
-    use brasfoot_next::patches::Library;
-    use brasfoot_next::{App, theme};
+    use neofoot_i18n::{DEFAULT_LOCALE, Translator};
+    use neofoot::game_files::GameFiles;
+    use neofoot::patches::Library;
+    use neofoot::{App, theme};
     use eframe::egui;
 
     // development: BF_WINDOW=1920x1017 opens the window with that size
     let size = std::env::var("BF_WINDOW").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))).unwrap_or([1360.0, 860.0]);
     let translator = Translator::new(DEFAULT_LOCALE);
     let title = translator.text("app-title", None);
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(&title)
-            .with_inner_size(size)
-            .with_min_inner_size(brasfoot_next::DESIGN),
-        ..Default::default()
-    };
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(&title)
+        .with_inner_size(size)
+        .with_min_inner_size(neofoot::DESIGN);
+    if let Ok(img) = image::load_from_memory(include_bytes!("../assets/opening/logo.png")) {
+        let rgba = img.into_rgba8();
+        let (width, height) = rgba.dimensions();
+        viewport = viewport.with_icon(egui::IconData { rgba: rgba.into_raw(), width, height });
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
     let mut options = options;
     // development: BF_FPS measures without the screen's refresh as the ceiling
     if std::env::var_os("BF_FPS").is_some() {
@@ -37,9 +40,9 @@ fn main() -> eframe::Result {
                 cc.egui_ctx.set_zoom_factor(zoom);
             }
             // the GitHub releases: a newer one is installed for the next start
-            brasfoot_next::updater::start(&cc.egui_ctx);
+            neofoot::updater::start(&cc.egui_ctx);
             // the toasts: the app's announcements and the project's notice feed
-            brasfoot_next::notices::start(&cc.egui_ctx);
+            neofoot::notices::start(&cc.egui_ctx);
             Ok(Box::new(App::new(translator, GameFiles::locate().with_patches(Library::open().watched()))))
         }),
     )
@@ -47,10 +50,10 @@ fn main() -> eframe::Result {
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    use brasfoot_i18n::{DEFAULT_LOCALE, Translator};
-    use brasfoot_next::game_files::GameFiles;
-    use brasfoot_next::patches::Library;
-    use brasfoot_next::{App, theme};
+    use neofoot_i18n::{DEFAULT_LOCALE, Translator};
+    use neofoot::game_files::GameFiles;
+    use neofoot::patches::Library;
+    use neofoot::{App, theme};
     use wasm_bindgen::JsCast;
 
     eframe::WebLogger::init(log::LevelFilter::Debug).ok();
@@ -59,7 +62,7 @@ fn main() {
 
     wasm_bindgen_futures::spawn_local(async {
         // the careers are read from IndexedDB before the first screen lists them
-        brasfoot_next::web_saves::preload().await;
+        neofoot::web_saves::preload().await;
         let document = web_sys::window()
             .expect("no global window exists")
             .document()
@@ -85,7 +88,7 @@ fn main() {
                 Box::new(|cc| {
                     egui_extras::install_image_loaders(&cc.egui_ctx);
                     theme::apply(&cc.egui_ctx);
-                    brasfoot_next::notices::start(&cc.egui_ctx);
+                    neofoot::notices::start(&cc.egui_ctx);
                     let translator = Translator::new(DEFAULT_LOCALE);
                     Ok(Box::new(App::new(translator, GameFiles::empty().with_patches(Library::open().watched()))))
                 }),
@@ -103,7 +106,7 @@ fn main() {
 fn show_crash(message: &str) {
     let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
     if let Some(text) = document.get_element_by_id("crash_message") {
-        text.set_text_content(Some(&format!("Brasfoot Next {}\n{message}", env!("CARGO_PKG_VERSION"))));
+        text.set_text_content(Some(&format!("NeoFoot {}\n{message}", env!("CARGO_PKG_VERSION"))));
     }
     if let Some(banner) = document.get_element_by_id("crash_banner") {
         let _ = banner.set_attribute("style", "display: flex");

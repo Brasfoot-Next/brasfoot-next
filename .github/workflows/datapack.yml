@@ -4,11 +4,11 @@
 #
 #   jobs:
 #     pack:
-#       uses: Brasfoot-Next/brasfoot-next/.github/workflows/datapack.yml@main
+#       uses: neofoot-app/neofoot/.github/workflows/datapack.yml@main
 #       permissions:
 #         contents: write
 #       with:
-#         base: brasfoot-next/database   # patches only: the base to validate against
+#         base: neofoot-app/database   # patches only: the base to validate against
 name: Data pack
 
 on:
@@ -19,7 +19,7 @@ on:
         type: string
         default: ""
       tool-ref:
-        description: The brasfoot-next branch or tag that builds brasfoot-data
+        description: The neofoot branch or tag that builds neofoot-data
         type: string
         default: main
 
@@ -39,27 +39,27 @@ jobs:
           repository: ${{ inputs.base }}
           path: base
 
-      - name: Resolve brasfoot-data version
+      - name: Resolve neofoot-data version
         id: tool
-        run: echo "sha=$(git ls-remote https://github.com/Brasfoot-Next/brasfoot-next '${{ inputs.tool-ref }}' | head -1 | cut -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(git ls-remote https://github.com/neofoot-app/neofoot '${{ inputs.tool-ref }}' | head -1 | cut -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v4
         id: cache
         with:
-          path: ~/.cargo/bin/brasfoot-data
-          key: brasfoot-data-${{ steps.tool.outputs.sha }}
+          path: ~/.cargo/bin/neofoot-data
+          key: neofoot-data-${{ steps.tool.outputs.sha }}
 
-      - name: Build brasfoot-data
+      - name: Build neofoot-data
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/Brasfoot-Next/brasfoot-next --rev '${{ steps.tool.outputs.sha }}' brasfoot-datapack --bin brasfoot-data
+        run: cargo install --locked --git https://github.com/neofoot-app/neofoot --rev '${{ steps.tool.outputs.sha }}' neofoot-datapack --bin neofoot-data
 
       - name: Validate
         if: github.event_name != 'push'
-        run: brasfoot-data validate source ${{ inputs.base != '' && '--on base' || '' }}
+        run: neofoot-data validate source ${{ inputs.base != '' && '--on base' || '' }}
 
       - name: Pack
         if: github.event_name == 'push'
-        run: brasfoot-data pack source out ${{ inputs.base != '' && '--on base' || '' }} --commit '${{ github.sha }}'
+        run: neofoot-data pack source out ${{ inputs.base != '' && '--on base' || '' }} --commit '${{ github.sha }}'
 
       - name: Publish to the pack branch
         if: github.event_name == 'push'

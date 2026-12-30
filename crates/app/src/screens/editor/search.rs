@@ -4,9 +4,9 @@
 
 use std::collections::HashMap;
 
-use brasfoot_datapack::codes;
-use brasfoot_datapack::format::PlayerRow;
-use brasfoot_i18n::{Translator, args};
+use neofoot_datapack::codes;
+use neofoot_datapack::format::PlayerRow;
+use neofoot_i18n::{Translator, args};
 use eframe::egui::{self, Color32, RichText, vec2};
 
 use crate::game_files::GameFiles;

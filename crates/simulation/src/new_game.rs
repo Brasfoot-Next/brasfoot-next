@@ -6,12 +6,12 @@
 
 use std::cmp::Ordering;
 
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, CoachId, CompetitionId, CountryId, PlayerId, StadiumId, StateLeagueId};
-use brasfoot_model::options::GameOptions;
-use brasfoot_model::saved::{Club, Coach, Competition, CompetitionKind, Country, Game, Player, Stadium, StateLeague};
-use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
-use brasfoot_model::world::World;
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, CoachId, CompetitionId, CountryId, PlayerId, StadiumId, StateLeagueId};
+use neofoot_model::options::GameOptions;
+use neofoot_model::saved::{Club, Coach, Competition, CompetitionKind, Country, Game, Player, Stadium, StateLeague};
+use neofoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
+use neofoot_model::world::World;
 
 use crate::Sim;
 
@@ -414,14 +414,14 @@ impl Sim<'_> {
     /// club's division (`v.a(1, ah)` at creation, division 0) and the pitch drawn (`h(ah)`).
     fn new_stadium(&mut self, name: &str, capacity: i32, club: ClubId) -> StadiumId {
         let total = if (1000..=120000).contains(&capacity) { capacity } else { 10000 };
-        let round = |x: f64| brasfoot_model::rng::java_round(x) as i32;
+        let round = |x: f64| neofoot_model::rng::java_round(x) as i32;
         let mut sectors = vec![0; 4];
         sectors[0] = round(total as f64 * 0.15);
         sectors[2] = round(total as f64 * 0.09);
         sectors[3] = round(total as f64 * 0.009);
         sectors[1] = total - (sectors[0] + sectors[2] + sectors[3]);
         let c = self.world.club(club);
-        let prices = brasfoot_engine::stadium::default_prices(self.world, 1, club).to_vec();
+        let prices = neofoot_engine::stadium::default_prices(self.world, 1, club).to_vec();
         let reputation = c.reputation;
         let country = c.country;
         let draw = self.runtime.rng.fresh_int(100);
@@ -746,7 +746,7 @@ impl Sim<'_> {
     }
 
     fn ensure_continental_competitions(&mut self) {
-        let mut add = |slot: fn(&mut brasfoot_model::saved::Game) -> &mut Option<CompetitionId>, class: CompetitionKind, kind: i32, subkind: i32| {
+        let mut add = |slot: fn(&mut neofoot_model::saved::Game) -> &mut Option<CompetitionId>, class: CompetitionKind, kind: i32, subkind: i32| {
             if slot(&mut self.world.game).is_none() {
                 let id = CompetitionId(self.world.competitions.len() as u32);
                 self.world.competitions.push(Competition {
@@ -803,7 +803,7 @@ impl Sim<'_> {
             player.listed_for_loan = false;
         }
         let club_name = self.world.club(club).name.clone();
-        brasfoot_engine::messages::send(self.world, coach, 0, 73, club_name, String::new());
+        neofoot_engine::messages::send(self.world, coach, 0, 73, club_name, String::new());
         self.world.game.coaches.push(coach);
         self.world.game.human_coaches.push(coach);
         self.world.game.human_clubs.push(club);

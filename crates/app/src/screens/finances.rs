@@ -3,13 +3,13 @@
 //! the bank and the owner, and the comparison with the league; the game's own finances screen
 //! (`a.cW`) from its button.
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::SponsorSlot;
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::finances as quick_loan;
-use brasfoot_systems::cash::{self, EXPENSE_LINES, Flow, INCOME_LINES};
-use brasfoot_systems::config::Switch;
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::SponsorSlot;
+use neofoot_model::world::World;
+use neofoot_simulation::human::finances as quick_loan;
+use neofoot_systems::cash::{self, EXPENSE_LINES, Flow, INCOME_LINES};
+use neofoot_systems::config::Switch;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -194,7 +194,7 @@ fn header(ui: &mut egui::Ui, s: &CareerScreen, me: ClubId, t: &Translator, files
     let world = &s.career.world;
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            let year = brasfoot_systems::economy::year(world);
+            let year = neofoot_systems::economy::year(world);
             ui.label(egui::RichText::new(t.text("finances-header", Some(&args([("year", year.to_string())])))).font(theme::bold(15.0)).color(GOLD));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -238,16 +238,16 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
     let expenses: i64 = season[INCOME_LINES..].iter().sum();
     let months = cash::months_elapsed(world, &career.runtime.clock);
     let wages = cash::monthly_wages(world, me);
-    let recurring = brasfoot_model::rng::java_round((season[0] + season[3]) as f64 / months);
+    let recurring = neofoot_model::rng::java_round((season[0] + season[3]) as f64 / months);
     let interest = world.club(me).finances.bank_interest as i64;
-    let other_costs = brasfoot_model::rng::java_round((season[6] + season[10]) as f64 / months);
+    let other_costs = neofoot_model::rng::java_round((season[6] + season[10]) as f64 / months);
     let left = (12.0 - months).max(0.0);
     let cash_now = world.club(me).cash;
-    let projection = cash_now + brasfoot_model::rng::java_round(left * (recurring - wages - interest - other_costs) as f64);
-    let sponsorship = brasfoot_systems::sponsors::slots_yearly(world) + world.mods.master_sponsor.active().map_or(0, |k| k.yearly);
+    let projection = cash_now + neofoot_model::rng::java_round(left * (recurring - wages - interest - other_costs) as f64);
+    let sponsorship = neofoot_systems::sponsors::slots_yearly(world) + world.mods.master_sponsor.active().map_or(0, |k| k.yearly);
     let squad_value: i64 = world.club(me).squad.iter().map(|&p| world.player(p).market_value as i64).sum();
     let config = career.systems.config.clone();
-    let members = brasfoot_systems::fans::monthly_members(world, &config);
+    let members = neofoot_systems::fans::monthly_members(world, &config);
     let squad_size = world.club(me).squad.len();
     let (debt, rating, owner) = career.systems.with(&mut career.world, &mut career.runtime, |m| (m.active_debt(me), m.credit_rating(me), m.club(me).clone()));
     let world = &career.world;
@@ -260,7 +260,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
         Some(if income - expenses < 0 { NEGATIVE } else { POSITIVE }),
     ));
     let wage_detail = if recurring > 0 {
-        t.text("finances-kpi-wages-detail", Some(&args([("percent", brasfoot_model::rng::java_round(100.0 * wages as f64 / recurring as f64).to_string())])))
+        t.text("finances-kpi-wages-detail", Some(&args([("percent", neofoot_model::rng::java_round(100.0 * wages as f64 / recurring as f64).to_string())])))
     } else {
         t.text("finances-kpi-wages-none", None)
     };
@@ -276,7 +276,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
         (debt > 0).then_some(NEGATIVE),
     ));
     let (owner_name, owner_detail) = if owner.has_owner {
-        (owner.owner_name.map(brasfoot_model::brands::owner).unwrap_or_default(), t.text("finances-kpi-owner-detail", Some(&args([("amount", money(t, owner.owner_funding))]))))
+        (owner.owner_name.map(neofoot_model::brands::owner).unwrap_or_default(), t.text("finances-kpi-owner-detail", Some(&args([("amount", money(t, owner.owner_funding))]))))
     } else {
         (t.text("finances-kpi-no-owner", None), t.text("finances-kpi-no-owner-detail", None))
     };
@@ -306,7 +306,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
 }
 
 /// `Credito.Rating.nome`
-fn rating_name(r: brasfoot_systems::credit::Rating) -> String {
+fn rating_name(r: neofoot_systems::credit::Rating) -> String {
     format!("{r:?}").to_uppercase()
 }
 
@@ -542,7 +542,7 @@ fn composition(ui: &mut egui::Ui, rect: Rect, t: &Translator, title: &str, names
         if v > 0 {
             p.rect_filled(Rect::from_min_size(pos2(x0, y - 5.0), vec2((width * v as f32 / max).max(4.0), 10.0)), 4.0, color);
         }
-        let label = format!("{}  {}%", money(t, v), brasfoot_model::rng::java_round(100.0 * v as f64 / total as f64));
+        let label = format!("{}  {}%", money(t, v), neofoot_model::rng::java_round(100.0 * v as f64 / total as f64));
         p.text(pos2(rect.right() - 12.0, y), egui::Align2::RIGHT_CENTER, label, theme::regular(11.0), if v > 0 { theme::TEXT } else { theme::MUTED });
     }
 }
@@ -627,10 +627,10 @@ fn wages_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator
     let world = &s.career.world;
     let clock = &s.career.runtime.clock;
     let total = world.club_wages(me);
-    let year = brasfoot_systems::economy::year(world);
+    let year = neofoot_systems::economy::year(world);
     let today = world.today_millis();
     let (mut expiring, mut expiring_wages) = (0, 0i64);
-    let mut list: Vec<(brasfoot_model::ids::PlayerId, bool)> = Vec::new();
+    let mut list: Vec<(neofoot_model::ids::PlayerId, bool)> = Vec::new();
     for (pro, squad) in [(true, &world.club(me).squad), (false, &world.club(me).youth_squad)] {
         for &p in squad {
             list.push((p, pro));
@@ -713,7 +713,7 @@ fn wages_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator
 
 /// `clubesDaLiga()`: the clubs of the same league and division (`Tecnicos.campanhas()`).
 fn league_clubs(world: &World, me: ClubId) -> Vec<ClubId> {
-    let campaigns = brasfoot_systems::awards::coaches::campaigns(world);
+    let campaigns = neofoot_systems::awards::coaches::campaigns(world);
     let Some(mine) = campaigns.get(&me) else { return Vec::new() };
     let mut out: Vec<ClubId> = campaigns.values().filter(|k| k.league == mine.league && k.division == mine.division).map(|k| k.club).collect();
     out.sort();
@@ -739,7 +739,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
         let computed = career.systems.with(&mut career.world, &mut career.runtime, |m| {
             m.sponsor_slots_tick();
             let markets: Vec<i64> = SponsorSlot::ALL.iter().map(|&slot| m.slot_market_value(me, slot)).collect();
-            (markets, brasfoot_model::rng::java_round(m.master_base(me)))
+            (markets, neofoot_model::rng::java_round(m.master_base(me)))
         });
         state.sponsors_cache = Some((me, day, computed.0.clone(), computed.1));
         computed
@@ -747,10 +747,10 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     let world = &career.world;
     let config = career.systems.config.clone();
     let master = world.mods.master_sponsor.active().cloned();
-    let total = brasfoot_systems::sponsors::slots_yearly(world) + master.as_ref().map_or(0, |k| k.yearly);
+    let total = neofoot_systems::sponsors::slots_yearly(world) + master.as_ref().map_or(0, |k| k.yearly);
     let mut action: Option<SponsorAction> = None;
     ui.horizontal(|ui| {
-        let line = t.text("finances-sponsors-total", Some(&args([("yearly", money(t, total)), ("monthly", money(t, total / 12)), ("members", money(t, brasfoot_systems::fans::monthly_members(world, &config)))])));
+        let line = t.text("finances-sponsors-total", Some(&args([("yearly", money(t, total)), ("monthly", money(t, total / 12)), ("members", money(t, neofoot_systems::fans::monthly_members(world, &config)))])));
         ui.label(egui::RichText::new(line).font(theme::bold(14.0)).color(Color32::WHITE));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if controls::button(ui, &t.text("finances-sponsors-history", None), controls::Kind::Secondary, true).clicked() {
@@ -805,7 +805,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
             .map(|k| {
                 vec![
                     Cell::from(labels::sponsor_slot(t, k.slot, false)),
-                    Cell::from(brasfoot_model::brands::slot_brand(k.brand)),
+                    Cell::from(neofoot_model::brands::slot_brand(k.brand)),
                     Cell::from(labels::slot_kind(t, k.kind)),
                     Cell::from(money(t, k.yearly)),
                     Cell::from(k.years),
@@ -871,7 +871,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
         }
         Some(SponsorAction::OpenMaster) => career.systems.with(&mut career.world, &mut career.runtime, |m| m.open_master_offers()),
         Some(SponsorAction::EndMaster(fine)) => {
-            let brand = master.map(|k| brasfoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned()).unwrap_or_default();
+            let brand = master.map(|k| neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned()).unwrap_or_default();
             state.question = Some(modkit::confirm(t.text("finances-confirm", None), t.text("finances-sponsors-end-master-confirm", Some(&args([("brand", brand), ("fine", money(t, fine))])))));
             state.pending = Some(Pending::EndMaster);
         }
@@ -882,9 +882,9 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
         Some(SponsorAction::Search(slot)) => {
             if let Err(e) = career.systems.with(&mut career.world, &mut career.runtime, |m| m.search_sponsor_slot(slot)) {
                 let key = match e {
-                    brasfoot_systems::sponsors::SearchError::NoClub => "finances-sponsors-error-no-club",
-                    brasfoot_systems::sponsors::SearchError::Taken => "finances-sponsors-error-taken",
-                    brasfoot_systems::sponsors::SearchError::Searching => "finances-sponsors-error-searching",
+                    neofoot_systems::sponsors::SearchError::NoClub => "finances-sponsors-error-no-club",
+                    neofoot_systems::sponsors::SearchError::Taken => "finances-sponsors-error-taken",
+                    neofoot_systems::sponsors::SearchError::Searching => "finances-sponsors-error-searching",
                 };
                 state.question = Some(modkit::message(String::new(), t.text(key, None)));
             }
@@ -897,8 +897,8 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
 
 /// A card of the sponsorship grid.
 enum Card {
-    Master { contract: Option<brasfoot_model::mods::MasterContract>, market: i64 },
-    Slot { slot: SponsorSlot, deal: Option<(usize, brasfoot_model::mods::SlotContract)>, searching: Option<i32>, offers: usize, market: i64 },
+    Master { contract: Option<neofoot_model::mods::MasterContract>, market: i64 },
+    Slot { slot: SponsorSlot, deal: Option<(usize, neofoot_model::mods::SlotContract)>, searching: Option<i32>, offers: usize, market: i64 },
     How,
 }
 
@@ -908,12 +908,12 @@ fn draw_card(ui: &mut egui::Ui, t: &Translator, card: &Card) -> Option<SponsorAc
     let mut action = None;
     match card {
         Card::Master { contract, market } => {
-            let brand = contract.as_ref().map(|k| brasfoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned()).unwrap_or_else(|| t.text("finances-sponsors-vacant", None));
+            let brand = contract.as_ref().map(|k| neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned()).unwrap_or_else(|| t.text("finances-sponsors-vacant", None));
             card_base(ui, &t.text("finances-sponsors-master", None), &brand, contract.is_some(), HEIGHT, |ui| match contract {
                 Some(k) => {
                     ui.label(egui::RichText::new(t.text("finances-sponsors-per-year", Some(&args([("amount", money(t, k.yearly)), ("kind", labels::master_kind(t, k.kind))])))).font(theme::regular(12.0)));
                     ui.label(egui::RichText::new(years_left(t, k.years)).font(theme::regular(11.0)).color(theme::MUTED));
-                    let fine = brasfoot_systems::sponsors::early_end_fine(k.yearly, k.years);
+                    let fine = neofoot_systems::sponsors::early_end_fine(k.yearly, k.years);
                     if controls::button(ui, &t.text("finances-sponsors-end", Some(&args([("fine", money(t, fine))]))), controls::Kind::Secondary, true).clicked() {
                         action = Some(SponsorAction::EndMaster(fine));
                     }
@@ -928,7 +928,7 @@ fn draw_card(ui: &mut egui::Ui, t: &Translator, card: &Card) -> Option<SponsorAc
             });
         }
         Card::Slot { slot, deal, searching, offers, market } => {
-            let brand = deal.as_ref().map(|(_, k)| brasfoot_model::brands::slot_brand(k.brand)).unwrap_or_else(|| t.text("finances-sponsors-vacant", None));
+            let brand = deal.as_ref().map(|(_, k)| neofoot_model::brands::slot_brand(k.brand)).unwrap_or_else(|| t.text("finances-sponsors-vacant", None));
             card_base(ui, &labels::sponsor_slot(t, *slot, false), &brand, deal.is_some(), HEIGHT, |ui| match deal {
                 Some((i, k)) => {
                     ui.label(egui::RichText::new(t.text("finances-sponsors-per-year", Some(&args([("amount", money(t, k.yearly)), ("kind", labels::slot_kind(t, k.kind))])))).font(theme::regular(12.0)));
@@ -937,9 +937,9 @@ fn draw_card(ui: &mut egui::Ui, t: &Translator, card: &Card) -> Option<SponsorAc
                         line += &t.text("finances-sponsors-bonus", Some(&args([("amount", money(t, k.bonus))])));
                     }
                     ui.label(egui::RichText::new(line).font(theme::regular(11.0)).color(theme::MUTED));
-                    let fine = brasfoot_systems::sponsors::early_end_fine(k.yearly, k.years);
+                    let fine = neofoot_systems::sponsors::early_end_fine(k.yearly, k.years);
                     if controls::button(ui, &t.text("finances-sponsors-end", Some(&args([("fine", money(t, fine))]))), controls::Kind::Secondary, true).clicked() {
-                        action = Some(SponsorAction::EndSlot(*i, brasfoot_model::brands::slot_brand(k.brand), fine));
+                        action = Some(SponsorAction::EndSlot(*i, neofoot_model::brands::slot_brand(k.brand), fine));
                     }
                 }
                 None => {
@@ -1019,7 +1019,7 @@ fn history_window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: 
 fn transfers_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator, files: &GameFiles) {
     let world = &s.career.world;
     let id = world.club(me).id;
-    let by_id = brasfoot_systems::economy::clubs_by_id(world);
+    let by_id = neofoot_systems::economy::clubs_by_id(world);
     let mut by_year: std::collections::BTreeMap<std::cmp::Reverse<i32>, [i64; 4]> = std::collections::BTreeMap::new();
     let mut rows: Vec<Vec<Cell>> = Vec::new();
     for x in world.game.transfers.iter().rev() {
@@ -1099,14 +1099,14 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
         return;
     }
     struct Bank {
-        rating: brasfoot_systems::credit::Rating,
+        rating: neofoot_systems::credit::Rating,
         limit: i64,
         debt: i64,
         available: i64,
-        status: brasfoot_model::mods::CreditStatus,
-        loans: Vec<brasfoot_model::mods::BankLoan>,
+        status: neofoot_model::mods::CreditStatus,
+        loans: Vec<neofoot_model::mods::BankLoan>,
         ban: bool,
-        owner: brasfoot_model::mods::EconomyClub,
+        owner: neofoot_model::mods::EconomyClub,
         rates: [f64; 3],
     }
     let b = career.systems.with(&mut career.world, &mut career.runtime, |m| Bank {
@@ -1156,11 +1156,11 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
         panel(ui, &t.text("finances-bank-owner-title", None), |ui| {
             if b.owner.has_owner {
                 let complaints = world.mods.investor.complaints;
-                ui.label(egui::RichText::new(b.owner.owner_name.map(brasfoot_model::brands::owner).unwrap_or_default()).font(theme::bold(16.0)).color(Color32::WHITE));
+                ui.label(egui::RichText::new(b.owner.owner_name.map(neofoot_model::brands::owner).unwrap_or_default()).font(theme::bold(16.0)).color(Color32::WHITE));
                 ui.label(egui::RichText::new(t.text("finances-bank-owner-since", Some(&args([("year", b.owner.owner_since.to_string())])))).font(theme::regular(11.0)).color(theme::MUTED));
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(t.text("finances-bank-owner-yearly", Some(&args([("amount", money(t, b.owner.owner_funding))])))).font(theme::bold(13.0)));
-                let next = if complaints == 1 { brasfoot_model::rng::java_round(b.owner.owner_funding as f64 * 0.6) } else { b.owner.owner_funding };
+                let next = if complaints == 1 { neofoot_model::rng::java_round(b.owner.owner_funding as f64 * 0.6) } else { b.owner.owner_funding };
                 ui.label(egui::RichText::new(t.text("finances-bank-owner-next", Some(&args([("amount", money(t, next))])))).font(theme::regular(12.0)));
                 ui.add_space(6.0);
                 let (key, color) = if complaints == 0 { ("finances-bank-owner-calm", POSITIVE) } else { ("finances-bank-owner-warned", NEGATIVE) };
@@ -1169,7 +1169,7 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
                 ui.label(egui::RichText::new(t.text("finances-kpi-no-owner", None)).font(theme::bold(16.0)).color(Color32::WHITE));
                 ui.add_space(6.0);
                 let key = if config.on(Switch::Investor) { "finances-bank-no-owner" } else { "finances-bank-no-owner-off" };
-                modkit::text(ui, &t.text(key, Some(&args([("chance", brasfoot_systems::investor::CHANCE.to_string())]))), 11.0, theme::TEXT);
+                modkit::text(ui, &t.text(key, Some(&args([("chance", neofoot_systems::investor::CHANCE.to_string())]))), 11.0, theme::TEXT);
             }
         });
         ui.add_space(8.0);
@@ -1253,7 +1253,7 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
                 let amount = values[state.amount];
                 let months = TERMS[state.term];
                 let rate = b.rates[state.term];
-                let instalment = brasfoot_systems::credit::instalment(amount, months, rate);
+                let instalment = neofoot_systems::credit::instalment(amount, months, rate);
                 let paid = instalment * months as i64;
                 ui.label(egui::RichText::new(t.text("finances-bank-rate", Some(&args([("rate", format::decimal(t, rate * 100.0, 2)), ("rating", rating_name(b.rating))])))).font(theme::regular(12.0)));
                 ui.label(egui::RichText::new(t.text("finances-bank-instalment", Some(&args([("amount", money(t, instalment))])))).font(theme::bold(14.0)).color(GOLD));
@@ -1290,7 +1290,7 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
         }
     }
     if let Some((amount, months)) = borrow {
-        let instalment = brasfoot_systems::credit::instalment(amount, months, b.rates[state.term]);
+        let instalment = neofoot_systems::credit::instalment(amount, months, b.rates[state.term]);
         state.question = Some(modkit::confirm(
             t.text("finances-confirm", None),
             t.text("finances-bank-borrow-confirm", Some(&args([("amount", money(t, amount)), ("months", months.to_string()), ("instalment", money(t, instalment))]))),
@@ -1324,8 +1324,8 @@ fn usage_bar(ui: &mut egui::Ui, t: &Translator, used: i64, limit: i64) {
 }
 
 /// `Credito.Rating.cor`
-fn rating_color(r: brasfoot_systems::credit::Rating) -> Color32 {
-    use brasfoot_systems::credit::Rating::*;
+fn rating_color(r: neofoot_systems::credit::Rating) -> Color32 {
+    use neofoot_systems::credit::Rating::*;
     match r {
         AAA => Color32::from_rgb(0x38, 0xbd, 0xf8),
         AA => Color32::from_rgb(0x4c, 0xc3, 0x8a),
@@ -1339,8 +1339,8 @@ fn rating_color(r: brasfoot_systems::credit::Rating) -> Color32 {
 }
 
 /// `Credito.EstagioPenalidade`: its key and color.
-fn stage(s: brasfoot_model::mods::CreditStage) -> (&'static str, Color32) {
-    use brasfoot_model::mods::CreditStage::*;
+fn stage(s: neofoot_model::mods::CreditStage) -> (&'static str, Color32) {
+    use neofoot_model::mods::CreditStage::*;
     match s {
         Normal => ("credit-stage-normal", POSITIVE),
         Warning => ("credit-stage-warning", Color32::from_rgb(0xfa, 0xcc, 0x15)),

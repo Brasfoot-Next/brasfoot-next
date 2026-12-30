@@ -1,9 +1,9 @@
 //! The look the mod's own windows share (`bfmod.CerimoniaDialog`'s gold over navy): tables,
 //! tabs, cards, buttons and the messages of their `JOptionPane`s, drawn inside the app.
 
-use brasfoot_i18n::Translator;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
+use neofoot_i18n::Translator;
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn question_overlay_buttons_remain_clickable_and_keep_parent_dialog_open() {
         let ctx = egui::Context::default();
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         let screen = egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0));
         let mut open = true;
         let mut question = Some(confirm("Confirmar".into(), "Confirmar a contratação do empréstimo?".into()));

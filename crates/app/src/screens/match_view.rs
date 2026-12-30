@@ -8,12 +8,12 @@
 
 use std::collections::{HashSet, VecDeque};
 
-use brasfoot_engine::simulate::event_kind;
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{MatchId, PlayerId};
-use brasfoot_model::saved::{Match, MatchEvent};
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::substitutions::match_grid;
+use neofoot_engine::simulate::event_kind;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{MatchId, PlayerId};
+use neofoot_model::saved::{Match, MatchEvent};
+use neofoot_model::world::World;
+use neofoot_simulation::human::substitutions::match_grid;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;

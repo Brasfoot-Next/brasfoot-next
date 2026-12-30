@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn looks_up_and_formats() {
         let t = Translator::new(DEFAULT_LOCALE);
-        assert_eq!(t.text("app-title", None), "Brasfoot Next");
+        assert_eq!(t.text("app-title", None), "NeoFoot");
         assert_eq!(t.text("missing-key", None), "missing-key");
     }
 }

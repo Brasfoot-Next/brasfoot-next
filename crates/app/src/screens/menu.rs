@@ -3,7 +3,7 @@
 
 use std::f32::consts::TAU;
 
-use brasfoot_i18n::Translator;
+use neofoot_i18n::Translator;
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use crate::layout::{self, Layout};
@@ -76,8 +76,9 @@ fn backdrop(p: &Painter, rect: Rect) {
 /// The app's name with its mark, centered.
 pub fn brand(ui: &mut egui::Ui, t: &Translator, subtitle: Option<&str>) {
     ui.vertical_centered(|ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(64.0, 64.0), egui::Sense::hover());
-        if !modern_picture(ui.painter(), rect, picture(Glyph::Ball), true) {
+        let (rect, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
+        let logo: Picture = ("bytes://opening/logo.png", &include_bytes!("../../assets/opening/logo.png")[..]);
+        if !draw_picture(ui.painter(), rect, logo, true) {
             ui.painter().circle_filled(rect.center(), 32.0, theme::ACCENT.gamma_multiply(0.18));
             glyph(ui.painter(), rect.shrink(14.0), Glyph::Ball, theme::TEXT);
         }
@@ -186,9 +187,8 @@ pub fn picture(kind: Glyph) -> Option<Picture> {
     }
 }
 
-/// Paints the picture in the modern layout; false when the drawn icon is the one to show.
-pub fn modern_picture(p: &Painter, rect: Rect, picture: Option<Picture>, enabled: bool) -> bool {
-    let Some((uri, bytes)) = picture.filter(|_| layout::current() == Layout::Modern) else { return false };
+/// Paints `picture` in any layout.
+fn draw_picture(p: &Painter, rect: Rect, (uri, bytes): Picture, enabled: bool) -> bool {
     match egui::Image::from_bytes(uri, bytes).load_for_size(p.ctx(), rect.size()) {
         Ok(poll) => {
             // nothing for the frame or two it takes to load, not a flash of the other icon
@@ -200,6 +200,12 @@ pub fn modern_picture(p: &Painter, rect: Rect, picture: Option<Picture>, enabled
         }
         Err(_) => false,
     }
+}
+
+/// Paints the picture in the modern layout; false when the drawn icon is the one to show.
+pub fn modern_picture(p: &Painter, rect: Rect, picture: Option<Picture>, enabled: bool) -> bool {
+    let Some(pic) = picture.filter(|_| layout::current() == Layout::Modern) else { return false };
+    draw_picture(p, rect, pic, enabled)
 }
 
 /// Draws an icon inside `rect` (a square) with `color`.

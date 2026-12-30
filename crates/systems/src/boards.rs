@@ -3,8 +3,8 @@
 //! continental place, borrows and spends beyond that. It either climbs or falls into the bank's
 //! stages (ban, intervention), as clubs do in real life (about 1-2% of clubs a year).
 
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
 
 /// The share of AI boards, in percent, that are bold.
 pub const BOLD_SHARE: u64 = 20;

@@ -11,10 +11,10 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::{MatchId, StageId};
-use brasfoot_model::saved::StageKind;
-use brasfoot_model::world::World;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::{MatchId, StageId};
+use neofoot_model::saved::StageKind;
+use neofoot_model::world::World;
 
 /// A match's slot: days from its real date (-1, 0 or 1) and minutes after midnight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +54,7 @@ const LAST_ROUND_MIDWEEK: Kickoff = at(0, 21, 30);
 /// once.
 pub struct Kickoffs {
     last_day: HashMap<StageId, i32>,
-    humans: Vec<brasfoot_model::ids::ClubId>,
+    humans: Vec<neofoot_model::ids::ClubId>,
 }
 
 impl Kickoffs {

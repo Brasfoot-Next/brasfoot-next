@@ -4,10 +4,10 @@
 // ways, cash in and out, its policy and tactic set by the parent). Parent and satellite in the
 // same division of a season suspend the moves between them.
 
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{LoanRole, Pillar, SatelliteEvent, SatelliteLink, SatelliteNote, SatellitePolicy, SatelliteTactic, SatellitesState};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{LoanRole, Pillar, SatelliteEvent, SatelliteLink, SatelliteNote, SatellitePolicy, SatelliteTactic, SatellitesState};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
 
 use crate::awards::season::player_key;
 use crate::config::Switch;
@@ -687,7 +687,7 @@ impl Mod<'_> {
         }
         // components.t.tN(): the player goes back (a human owner has room, checked above), then
         // c.a.SR.d(F) drops the loan
-        brasfoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }.return_from_loan(p, parent);
+        neofoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }.return_from_loan(p, parent);
         if let Some(i) = loan_of(self.world, p) {
             self.world.game.loans.remove(i);
         }
@@ -723,7 +723,7 @@ impl Mod<'_> {
             return Err(SatelliteError::NotEnoughCash { needed: cost });
         }
         let fee = cost.min(i32::MAX as i64) as i32;
-        let mut sim = brasfoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None };
+        let mut sim = neofoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None };
         if professional {
             // K.a(false, jr, satellite), Base.aoPromover, then F.a(parent, cost, false, false, false)
             sim.promote_from_youth_list(p, satellite);
@@ -766,7 +766,7 @@ impl Mod<'_> {
 
     /// `F.a(ah, int, false, false, false)`
     fn transfer_now(&mut self, p: PlayerId, to: ClubId, fee: i32) {
-        brasfoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }.transfer(p, to, fee);
+        neofoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }.transfer(p, to, fee);
     }
 
     /// `Satelites.fatorEvolucaoEmprestado(F)`: a loanee of the parent at an owned satellite
@@ -1088,7 +1088,7 @@ impl Mod<'_> {
     /// `Satelites.aoIniciarPartida(I)`: at kick-off, the owned satellites play their directed
     /// tactic, and the parent's loanees with a role start in place of a player of their position
     /// (a regular one three times in four, and not one playing badly half the time).
-    pub(crate) fn satellites_kickoff(&mut self, m: brasfoot_model::ids::MatchId) {
+    pub(crate) fn satellites_kickoff(&mut self, m: neofoot_model::ids::MatchId) {
         if !self.sys.config.on(Switch::Satellites) {
             return;
         }
@@ -1102,7 +1102,7 @@ impl Mod<'_> {
 
     /// `Satelites.escalarEmprestados(I, ah, List, List, List)`: the starters (`fF`/`fG`), the
     /// players on the pitch (`fJ`/`fK`) and the bench (`fH`/`fI`) of one side.
-    fn start_loanees(&mut self, m: brasfoot_model::ids::MatchId, team: ClubId, home: bool) {
+    fn start_loanees(&mut self, m: neofoot_model::ids::MatchId, team: ClubId, home: bool) {
         let g = self.world.game_match(m);
         if (if home { &g.home_starters } else { &g.away_starters }).is_empty() {
             return;
@@ -1161,7 +1161,7 @@ impl Mod<'_> {
 }
 
 /// `F.d(I)`: not injured, not suspended in the match's competition, and under contract.
-fn available_for(world: &World, p: PlayerId, m: brasfoot_model::ids::MatchId) -> bool {
+fn available_for(world: &World, p: PlayerId, m: neofoot_model::ids::MatchId) -> bool {
     let today = world.today_millis();
     let x = world.player(p);
     if x.is_injured(today) {

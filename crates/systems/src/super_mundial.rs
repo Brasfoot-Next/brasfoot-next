@@ -11,15 +11,15 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_model::countries::COUNTRIES;
-use brasfoot_model::host_cities::{GAME_CLUB_WORLD_CUP_NAME, SUPER_MUNDIAL_BIDDERS, SUPER_MUNDIAL_DEFAULT_CITY, SUPER_MUNDIAL_NAME};
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
-use brasfoot_model::mods::{SuperMundialAward, SuperMundialEdition, SuperMundialRoute, SuperMundialSlot, SuperMundialState};
-use brasfoot_model::saved::StageKind;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
-use brasfoot_simulation::stages::StageOptions;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_model::countries::COUNTRIES;
+use neofoot_model::host_cities::{GAME_CLUB_WORLD_CUP_NAME, SUPER_MUNDIAL_BIDDERS, SUPER_MUNDIAL_DEFAULT_CITY, SUPER_MUNDIAL_NAME};
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
+use neofoot_model::mods::{SuperMundialAward, SuperMundialEdition, SuperMundialRoute, SuperMundialSlot, SuperMundialState};
+use neofoot_model::saved::StageKind;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
+use neofoot_simulation::stages::StageOptions;
 
 use crate::config::Switch;
 use crate::economy::{clubs_by_id, is_human, is_national_team, year};

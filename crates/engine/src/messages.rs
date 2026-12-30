@@ -1,8 +1,8 @@
 //! Messages to a coach (`components.as`).
 
-use brasfoot_model::ids::{CoachId, CompetitionId, StageId};
-use brasfoot_model::saved::Message;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{CoachId, CompetitionId, StageId};
+use neofoot_model::saved::Message;
+use neofoot_model::world::World;
 
 /// `new components.as(al, int, int, String, String)`: `sender` is the kind of message, `id` the
 /// text it shows (`text1` and `text2` fill it in).
@@ -34,7 +34,7 @@ pub fn send_about_player(
         text1,
         text2,
         text3: player_name,
-        amount: brasfoot_model::rng::java_round(salary as f64 * 0.1) as i32,
+        amount: neofoot_model::rng::java_round(salary as f64 * 0.1) as i32,
         flag_rz: flag,
         value_sc: kind,
         day,
@@ -47,7 +47,7 @@ pub fn send_about_player(
 pub const SPONSOR_SENDER: i32 = 36;
 
 /// Not in the original: a message of the commercial department.
-pub fn send_sponsor(world: &mut World, coach: CoachId, news: brasfoot_model::mods::SponsorNews) {
+pub fn send_sponsor(world: &mut World, coach: CoachId, news: neofoot_model::mods::SponsorNews) {
     let day = Some(world.today_millis());
     world.coach_mut(coach).messages.push(Message { sender: SPONSOR_SENDER, day, sponsor: Some(news), ..Default::default() });
 }
@@ -56,7 +56,7 @@ pub fn send_sponsor(world: &mut World, coach: CoachId, news: brasfoot_model::mod
 pub const WINDOW_SENDER: i32 = 37;
 
 /// Not in the original: a message about the transfer window.
-pub fn send_transfer_window(world: &mut World, coach: CoachId, news: brasfoot_model::mods::WindowNews) {
+pub fn send_transfer_window(world: &mut World, coach: CoachId, news: neofoot_model::mods::WindowNews) {
     let day = Some(world.today_millis());
     world.coach_mut(coach).messages.push(Message { sender: WINDOW_SENDER, day, transfer_window: Some(news), ..Default::default() });
 }
@@ -70,7 +70,7 @@ pub struct Composed {
 }
 
 /// `new components.as(al, int, int, String, String)` of a message whose texts the original
-/// composes from a name and an amount (see [`brasfoot_model::messages`]): the port keeps
+/// composes from a name and an amount (see [`neofoot_model::messages`]): the port keeps
 /// the stage and the amount instead.
 pub fn send_composed(world: &mut World, coach: CoachId, sender: i32, id: i32, about: Composed) {
     let day = Some(world.today_millis());

@@ -1,16 +1,16 @@
 [package]
-name = "brasfoot-datapack"
+name = "neofoot-datapack"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "brasfoot-data"
-path = "src/bin/brasfoot-data.rs"
+name = "neofoot-data"
+path = "src/bin/neofoot-data.rs"
 
 [dependencies]
-brasfoot-model.workspace = true
-brasfoot-persistence.workspace = true
-brasfoot-simulation.workspace = true
+neofoot-model.workspace = true
+neofoot-persistence.workspace = true
+neofoot-simulation.workspace = true
 csv = "1.4"
 deunicode = "1.6"
 serde.workspace = true

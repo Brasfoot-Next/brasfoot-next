@@ -1,19 +1,19 @@
-//! `brasfoot-data`: converts the original game's data into a pack, validates packs and cuts
+//! `neofoot-data`: converts the original game's data into a pack, validates packs and cuts
 //! them into downloadable chunks. A tool for pack authors and their CI.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use brasfoot_datapack::database::{self, Layer};
-use brasfoot_datapack::format::{FORMAT_VERSION, Manifest, SourceKind};
-use brasfoot_datapack::issues::{Issue, Severity, has_errors};
-use brasfoot_datapack::tree::DirTree;
-use brasfoot_datapack::{legacy, pack, read};
+use neofoot_datapack::database::{self, Layer};
+use neofoot_datapack::format::{FORMAT_VERSION, Manifest, SourceKind};
+use neofoot_datapack::issues::{Issue, Severity, has_errors};
+use neofoot_datapack::tree::DirTree;
+use neofoot_datapack::{legacy, pack, read};
 
 const USAGE: &str = "usage:
-  brasfoot-data convert <game folder> <out folder> --id <owner/name> --name <name> [--version <v>]
-  brasfoot-data validate <pack folder> [--on <base folder>]...
-  brasfoot-data pack <pack folder> <out folder> [--on <base folder>]... [--commit <sha>]";
+  neofoot-data convert <game folder> <out folder> --id <owner/name> --name <name> [--version <v>]
+  neofoot-data validate <pack folder> [--on <base folder>]...
+  neofoot-data pack <pack folder> <out folder> [--on <base folder>]... [--commit <sha>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

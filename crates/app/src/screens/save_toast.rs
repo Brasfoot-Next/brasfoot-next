@@ -2,7 +2,7 @@
 //! written on its own thread and for a moment after (not in the game, which says it in its
 //! status bar).
 
-use brasfoot_i18n::{Translator, args};
+use neofoot_i18n::{Translator, args};
 use eframe::egui;
 
 use crate::screens::widgets;

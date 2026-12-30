@@ -81,7 +81,7 @@ new-game-no-data = Nenhum banco de times baixado
 new-game-no-data-detail = Os times, elencos e ligas vêm da tela Patches. Baixe o banco oficial (ou outra fonte) para começar.
 new-game-open-patches = Abrir Patches
 
-# What the validator finds wrong in a pack (brasfoot_datapack::issues)
+# What the validator finds wrong in a pack (neofoot_datapack::issues)
 patches-field-level = nível
 patches-field-capacity = capacidade
 patches-field-age = idade

@@ -1,7 +1,7 @@
 // Port of the players' evolution: f.aT() with F.fV() (fW() up to 31, fX() from 32), F.fY()
 // (development of the youth), F.e(double), F.f(double), F.b(double, int) and ah.lj().
 
-use brasfoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::ids::{ClubId, PlayerId};
 
 use crate::Sim;
 
@@ -117,7 +117,7 @@ impl Sim<'_> {
             }
         };
         let c = self.world.club(club);
-        let country_cap = country_ceiling(brasfoot_model::countries::confederation(c.country), c.country);
+        let country_cap = country_ceiling(neofoot_model::countries::confederation(c.country), c.country);
         ceiling = ceiling.min(country_cap);
         let (development, potential) = (self.world.player(p).development, self.world.player(p).potential);
         if development >= 60 {
@@ -207,7 +207,7 @@ impl Sim<'_> {
             gain += 0.01;
         }
         let country = c.country;
-        match brasfoot_model::countries::confederation(country) {
+        match neofoot_model::countries::confederation(country) {
             2 | 3 => {
                 if gain > 0.06 {
                     gain -= 0.02;

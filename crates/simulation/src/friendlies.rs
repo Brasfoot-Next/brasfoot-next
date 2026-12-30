@@ -3,8 +3,8 @@
 // screen a.h uses them, and the pre-season friendly tournament f.L.a(ArrayList, int, String,
 // String, boolean) as the screen a.jH builds it.
 
-use brasfoot_model::ids::{ClubId, MatchId};
-use brasfoot_model::saved::{Competition, CompetitionKind};
+use neofoot_model::ids::{ClubId, MatchId};
+use neofoot_model::saved::{Competition, CompetitionKind};
 
 use crate::Sim;
 use crate::stages::StageOptions;
@@ -148,7 +148,7 @@ impl Sim<'_> {
             Some(c) => c,
             None => {
                 // new f.L(): F(15, 0), "Torneio Amistoso"
-                let id = brasfoot_model::ids::CompetitionId(self.world.competitions.len() as u32);
+                let id = neofoot_model::ids::CompetitionId(self.world.competitions.len() as u32);
                 self.world.competitions.push(Competition { class: CompetitionKind::FriendlyTournament, kind: TOURNAMENT_DAY, subkind: 0, ..Default::default() });
                 self.world.game.friendly_tournament = Some(id);
                 id

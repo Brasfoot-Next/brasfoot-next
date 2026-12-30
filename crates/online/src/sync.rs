@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
-use brasfoot_model::world::World;
+use neofoot_model::world::World;
 use ciborium::Value;
 use serde::{Deserialize, Serialize};
 
@@ -651,7 +651,7 @@ pub fn hash_entity(world: &World, arena: Arena, index: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::saved::{Club, Player, Transfer};
+    use neofoot_model::saved::{Club, Player, Transfer};
 
     /// A made-up world: two clubs, four players.
     fn world() -> World {

@@ -5,7 +5,7 @@ mod context;
 mod generated;
 pub mod mods;
 
-use brasfoot_model::world::World;
+use neofoot_model::world::World;
 pub use mods::import_mods;
 
 use crate::kryo::{self, Graph, KryoError, Value};

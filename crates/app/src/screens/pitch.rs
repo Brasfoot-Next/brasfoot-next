@@ -1,9 +1,9 @@
 //! The pitch the app draws for the line-up (`a.bz`) and the substitutions window (`a.cD`), in
 //! the theme instead of `aicons/campo.png`, and the players on it.
 
-use brasfoot_i18n::Translator;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_i18n::Translator;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -92,8 +92,8 @@ pub fn paint_pitch(painter: &egui::Painter, rect: Rect) {
 #[allow(clippy::too_many_arguments)]
 pub fn player_token(painter: &egui::Painter, t: &Translator, world: &World, p: PlayerId, center: Pos2, energy: bool, selected: bool, captain: bool) {
     let x = world.player(p);
-    let overall = brasfoot_engine::tactics::best_value(world, p);
-    let tag = widgets::role_short(t, brasfoot_engine::tactics::role(world, p));
+    let overall = neofoot_engine::tactics::best_value(world, p);
+    let tag = widgets::role_short(t, neofoot_engine::tactics::role(world, p));
     token_with_energy(painter, center, x.position, overall, energy.then_some(x.fitness), &x.name, Some(&tag), selected, captain);
 }
 
@@ -201,8 +201,8 @@ pub fn kit_area(center: Pos2, side: f32) -> Rect {
 /// The value of a player in a place of the pitch, his own best outside it.
 pub fn value_at(world: &World, p: PlayerId, slot: Option<usize>) -> i32 {
     match slot {
-        Some(slot) => brasfoot_engine::value::mod_value(world.game.individual_skills, world.player(p), slot as i32),
-        None => brasfoot_engine::tactics::best_value(world, p),
+        Some(slot) => neofoot_engine::value::mod_value(world.game.individual_skills, world.player(p), slot as i32),
+        None => neofoot_engine::tactics::best_value(world, p),
     }
 }
 
@@ -256,8 +256,8 @@ pub fn kit_token(painter: &egui::Painter, t: &Translator, world: &World, p: Play
     painter.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * energy as f32 / 100.0, bar.height())), 2.0, theme::energy_color(energy));
 
     let tag = match w.slot {
-        Some(slot) => t.text(&format!("role-short-{}", brasfoot_engine::value::slot_kind(slot as i32)), None),
-        None => widgets::role_short(t, brasfoot_engine::tactics::role(world, p)),
+        Some(slot) => t.text(&format!("role-short-{}", neofoot_engine::value::slot_kind(slot as i32)), None),
+        None => widgets::role_short(t, neofoot_engine::tactics::role(world, p)),
     };
     role_tag(painter, center + vec2(-w.side * 0.48, -w.side * 0.34), &tag);
     if w.captain {
@@ -319,7 +319,7 @@ fn legend_of(ui: &mut egui::Ui, t: &Translator, energy: bool, kits: bool) {
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "75", theme::bold(10.0), Color32::WHITE);
         label(ui, "pitch-legend-overall");
         let rect = mark(ui, vec2(28.0, 16.0), "pitch-legend-role");
-        role_tag(ui.painter(), rect.center(), &widgets::role_short(t, brasfoot_model::player::Role::DefensiveMidfielder));
+        role_tag(ui.painter(), rect.center(), &widgets::role_short(t, neofoot_model::player::Role::DefensiveMidfielder));
         label(ui, "pitch-legend-role");
         if energy {
             let rect = mark(ui, vec2(30.0, 16.0), "pitch-legend-energy");
@@ -340,13 +340,13 @@ fn legend_of(ui: &mut egui::Ui, t: &Translator, energy: bool, kits: bool) {
 /// The tooltip of a player of the line-up or the substitutions: name, position and role, side
 /// and age, Overall and energy, traits.
 pub fn player_tooltip(ui: &mut egui::Ui, t: &Translator, world: &World, p: PlayerId) {
-    use brasfoot_i18n::args;
+    use neofoot_i18n::args;
     let x = world.player(p);
     ui.label(egui::RichText::new(&x.name).font(theme::bold(13.0)).color(theme::TEXT));
     let line = t.text("player-line", Some(&args([("position", widgets::position_with_role(t, world, p)), ("side", widgets::side_short(t, x.side)), ("age", x.age.to_string())])));
     ui.label(egui::RichText::new(line).font(theme::regular(11.0)).color(theme::MUTED));
     ui.horizontal(|ui| {
-        let overall = brasfoot_engine::tactics::best_value(world, p);
+        let overall = neofoot_engine::tactics::best_value(world, p);
         ui.label(egui::RichText::new(t.text("pitch-tip-overall", Some(&args([("value", overall)])))).font(theme::bold(12.0)).color(theme::rating_color(overall)));
         ui.add_space(6.0);
         ui.label(egui::RichText::new(t.text("pitch-tip-energy", Some(&args([("value", x.fitness)])))).font(theme::bold(12.0)).color(theme::energy_color(x.fitness)));

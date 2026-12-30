@@ -16,21 +16,21 @@ mod search;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use brasfoot_datapack::codes;
-use brasfoot_datapack::database::{self, Database, Layer};
-use brasfoot_datapack::format::{
+use neofoot_datapack::codes;
+use neofoot_datapack::database::{self, Database, Layer};
+use neofoot_datapack::format::{
     CLUB, CREST, FORMAT_VERSION, KITS, LeagueFile, Manifest, PlayerRow, Removals, SQUAD,
     SourceKind, StateLeagueFile, YOUTH,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use brasfoot_datapack::format::MANIFEST;
-use brasfoot_datapack::issues::{Issue, Severity};
-use brasfoot_datapack::legacy::slug;
+use neofoot_datapack::format::MANIFEST;
+use neofoot_datapack::issues::{Issue, Severity};
+use neofoot_datapack::legacy::slug;
 #[cfg(not(target_arch = "wasm32"))]
-use brasfoot_datapack::tree::DirTree;
-use brasfoot_datapack::tree::{FileTree, MemTree};
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::names::NameLists;
+use neofoot_datapack::tree::DirTree;
+use neofoot_datapack::tree::{FileTree, MemTree};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::names::NameLists;
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::Navigation;
@@ -361,7 +361,7 @@ impl EditorScreen {
     /// the in-memory composed database immediately.
     pub(super) fn persist_and_recompose(&mut self, files: &GameFiles) {
         if let Some(dir) = &self.folder_target {
-            let _ = brasfoot_datapack::write::write_dir(&self.patch_tree, &self.manifest, dir);
+            let _ = neofoot_datapack::write::write_dir(&self.patch_tree, &self.manifest, dir);
             files.patches.recompose();
         } else {
             let id = self.manifest.id.clone();
@@ -395,7 +395,7 @@ impl EditorScreen {
         let path = format!("clubs/{club_id}/{file}");
         if youth && players.is_empty() {
             self.remove_patch_file(&path);
-        } else if let Ok(bytes) = brasfoot_datapack::write::players_bytes(players) {
+        } else if let Ok(bytes) = neofoot_datapack::write::players_bytes(players) {
             // If the club's `club.toml` or `crest.png` only exists in a lower layer, keep it
             self.write_patch_file(&path, bytes);
         }
@@ -406,7 +406,7 @@ impl EditorScreen {
         let Some(club) = self.composed.content.clubs.get(club_id) else { return };
         let Some(mut data) = club.data.clone() else { return };
         data.level = new_level.clamp(1, 25);
-        if let Ok(bytes) = brasfoot_datapack::write::club_bytes(&data) {
+        if let Ok(bytes) = neofoot_datapack::write::club_bytes(&data) {
             self.write_patch_file(&format!("clubs/{club_id}/{CLUB}"), bytes);
             self.persist_and_recompose(files);
             if self.selected_club.as_deref() == Some(club_id) {
@@ -447,10 +447,10 @@ impl EditorScreen {
         dst_list.push(moved);
 
         let src_file = if youth { YOUTH } else { SQUAD };
-        if let Ok(b) = brasfoot_datapack::write::players_bytes(&src_list) {
+        if let Ok(b) = neofoot_datapack::write::players_bytes(&src_list) {
             self.write_patch_file(&format!("clubs/{from_club}/{src_file}"), b);
         }
-        if let Ok(b) = brasfoot_datapack::write::players_bytes(&dst_list) {
+        if let Ok(b) = neofoot_datapack::write::players_bytes(&dst_list) {
             self.write_patch_file(&format!("clubs/{target_club}/{SQUAD}"), b);
         }
         self.persist_and_recompose(files);
@@ -657,7 +657,7 @@ impl EditorScreen {
         let fallback_id = format!("local/{}", slug(name.trim_end_matches(".zip")));
         match MemTree::from_zip(&bytes) {
             Ok(tree) => {
-                let manifest = brasfoot_datapack::read::read_manifest(&tree).unwrap_or(Manifest {
+                let manifest = neofoot_datapack::read::read_manifest(&tree).unwrap_or(Manifest {
                     format: FORMAT_VERSION,
                     id: fallback_id.clone(),
                     kind: SourceKind::Patch,
@@ -695,7 +695,7 @@ impl EditorScreen {
     fn open_folder_on_disk(&mut self, path_str: &str, t: &Translator, files: &GameFiles) {
         let dir = PathBuf::from(path_str.trim());
         let dir_tree = DirTree::new(&dir);
-        let manifest = brasfoot_datapack::read::read_manifest(&dir_tree).unwrap_or(Manifest {
+        let manifest = neofoot_datapack::read::read_manifest(&dir_tree).unwrap_or(Manifest {
             format: FORMAT_VERSION,
             id: format!("local/{}", slug(&dir.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "pack".into()))),
             kind: SourceKind::Patch,
@@ -1074,7 +1074,7 @@ impl EditorScreen {
 
     fn export_active_patch_zip(&mut self, t: &Translator) {
         let filename = format!("{}.zip", slug(&self.manifest.name));
-        match brasfoot_datapack::write::to_zip(&self.patch_tree, &self.manifest) {
+        match neofoot_datapack::write::to_zip(&self.patch_tree, &self.manifest) {
             Ok(bytes) => match io::export_zip(&filename, &bytes, None) {
                 Ok(where_saved) => {
                     self.status_message = Some((
@@ -1286,8 +1286,8 @@ pub(super) fn min_teams_for_country(fifa_code: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_datapack::format::{DivisionFile, StateDivisionFile};
-    use brasfoot_datapack::issues::has_errors;
+    use neofoot_datapack::format::{DivisionFile, StateDivisionFile};
+    use neofoot_datapack::issues::has_errors;
 
     fn translator() -> Translator {
         Translator::new("pt-BR")

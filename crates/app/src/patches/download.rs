@@ -7,10 +7,10 @@ use std::future::Future;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use brasfoot_datapack::format::{FORMAT_VERSION, MANIFEST};
-use brasfoot_datapack::pack::{self, Chunk, PackIndex};
-use brasfoot_datapack::read;
-use brasfoot_datapack::tree::MemTree;
+use neofoot_datapack::format::{FORMAT_VERSION, MANIFEST};
+use neofoot_datapack::pack::{self, Chunk, PackIndex};
+use neofoot_datapack::read;
+use neofoot_datapack::tree::MemTree;
 
 use super::Installed;
 use super::store::Store;
@@ -41,7 +41,7 @@ impl Fetch for Http {
         let mut request = ehttp::Request::get(url);
         // the GitHub API refuses requests without one; browsers send their own
         #[cfg(not(target_arch = "wasm32"))]
-        request.headers.insert("User-Agent", concat!("brasfoot-next/", env!("CARGO_PKG_VERSION")));
+        request.headers.insert("User-Agent", concat!("neofoot/", env!("CARGO_PKG_VERSION")));
         let r = ehttp::fetch_async(request).await?;
         let headers = r.headers.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         Ok(Response { status: r.status, bytes: r.bytes, headers })
@@ -276,10 +276,10 @@ async fn install_files(fetch: &impl Fetch, store: &impl Store, key: &str, owner:
 pub async fn install_bytes(store: &impl Store, key: &str, name: &str, bytes: Vec<u8>, version: Option<String>) -> Result<Installed, DownloadError> {
     let tree = MemTree::from_zip(&bytes).map_err(|e| DownloadError::Corrupted(e.to_string()))?;
     let manifest = read::read_manifest(&tree).map_err(|issue| match issue.kind {
-        brasfoot_datapack::issues::IssueKind::UnsupportedFormat { found } => DownloadError::UnsupportedFormat(found),
+        neofoot_datapack::issues::IssueKind::UnsupportedFormat { found } => DownloadError::UnsupportedFormat(found),
         _ => DownloadError::NotAPack,
     })?;
-    let chunk = Chunk { file: name.to_owned(), sha256: pack::sha256_hex(&bytes), size: bytes.len() as u64, files: brasfoot_datapack::tree::FileTree::files(&tree).len() };
+    let chunk = Chunk { file: name.to_owned(), sha256: pack::sha256_hex(&bytes), size: bytes.len() as u64, files: neofoot_datapack::tree::FileTree::files(&tree).len() };
     store.write(&chunk_key(key, &chunk.sha256), bytes).await.map_err(DownloadError::Storage)?;
     Ok(Installed { manifest, version, chunks: vec![chunk] })
 }
@@ -328,7 +328,7 @@ mod tests {
         std::fs::write(root.join("manifest.toml"), MANIFEST_TEXT).unwrap();
         std::fs::create_dir_all(root.join("trophies/cup")).unwrap();
         std::fs::write(root.join("trophies/cup/bra.png"), picture).unwrap();
-        let tree = brasfoot_datapack::tree::DirTree::new(root);
+        let tree = neofoot_datapack::tree::DirTree::new(root);
         let manifest = read::read_manifest(&tree).unwrap();
         let out = tempfile::tempdir().unwrap();
         let index = pack::build(&tree, &manifest, Some("src1"), out.path()).unwrap();

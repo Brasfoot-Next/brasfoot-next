@@ -1,8 +1,8 @@
 // Port of the international club cups of the game: the continental cups (f.v, f.r, f.t, f.u,
 // f.w, f.y and their second tiers) and the world club cup of their champions (f.A).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, CountryId};
-use brasfoot_model::saved::CountrySlots;
+use neofoot_model::ids::{ClubId, CompetitionId, CountryId};
+use neofoot_model::saved::CountrySlots;
 
 use crate::Sim;
 use crate::sorting::{by_level, by_level_and_reputation};
@@ -176,8 +176,8 @@ impl Sim<'_> {
     /// is the screens').
     pub fn intercontinental_cup(&mut self) -> Option<CompetitionId> {
         if self.world.game.intercontinental_cup.is_none() && self.world.game.plays_international_clubs {
-            let cup = brasfoot_model::saved::Competition {
-                class: brasfoot_model::saved::CompetitionKind::IntercontinentalCup,
+            let cup = neofoot_model::saved::Competition {
+                class: neofoot_model::saved::CompetitionKind::IntercontinentalCup,
                 kind: 5,
                 subkind: 7,
                 third_place_match: true,
@@ -192,7 +192,7 @@ impl Sim<'_> {
 
     /// `at.N(ah)` of the continental cups: `YT` (f.r, f.v) or `ZA` (the others).
     fn keep_title_holder(&mut self, comp: CompetitionId, club: Option<ClubId>) {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         let c = self.world.competition_mut(comp);
         match c.class {
             ChampionsLeague | Libertadores => c.club_yt = club,
@@ -413,7 +413,7 @@ impl Sim<'_> {
             }
             let c = self.world.competition_mut(cup);
             c.main_stage = None;
-            if c.class == brasfoot_model::saved::CompetitionKind::GoldCup {
+            if c.class == neofoot_model::saved::CompetitionKind::GoldCup {
                 c.final_round = None;
             }
             c.countries.clear();
@@ -426,9 +426,9 @@ impl Sim<'_> {
         {
             self.add_task(day, 1, false);
         }
-        let e = self.super_cup(brasfoot_model::saved::CompetitionKind::SuperCupE);
+        let e = self.super_cup(neofoot_model::saved::CompetitionKind::SuperCupE);
         self.continental_super_cup_draw(e);
-        let d = self.super_cup(brasfoot_model::saved::CompetitionKind::SuperCupD);
+        let d = self.super_cup(neofoot_model::saved::CompetitionKind::SuperCupD);
         self.continental_super_cup_draw(d);
         for cup in [e, d] {
             self.world.competition_mut(cup).scorers.clear();
@@ -438,13 +438,13 @@ impl Sim<'_> {
     /// `c.a.SR.aV()`, `aW()`: the Recopa Sudamericana (f.E: kind 8, subkind 1) and the European
     /// Super Cup (f.D: kind 8, subkind 0), made on first use (their names, "recopaS" and
     /// "recopaE", are the screens').
-    fn super_cup(&mut self, class: brasfoot_model::saved::CompetitionKind) -> CompetitionId {
-        use brasfoot_model::saved::CompetitionKind::*;
+    fn super_cup(&mut self, class: neofoot_model::saved::CompetitionKind) -> CompetitionId {
+        use neofoot_model::saved::CompetitionKind::*;
         let existing = if class == SuperCupE { self.world.game.super_cup_e } else { self.world.game.super_cup_d };
         if let Some(c) = existing {
             return c;
         }
-        let cup = brasfoot_model::saved::Competition { class, kind: 8, subkind: if class == SuperCupE { 1 } else { 0 }, ..Default::default() };
+        let cup = neofoot_model::saved::Competition { class, kind: 8, subkind: if class == SuperCupE { 1 } else { 0 }, ..Default::default() };
         let id = CompetitionId(self.world.competitions.len() as u32);
         self.world.competitions.push(cup);
         // c.a.SR.a(f.E), a(f.D)
@@ -459,7 +459,7 @@ impl Sim<'_> {
     /// `zR()` of f.E and f.D: the title holders of the cup and its second tier, when both are
     /// there and differ, in a two-legged final, the second tier's at home first.
     fn continental_super_cup_draw(&mut self, cup: CompetitionId) {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         let c = self.world.competition_mut(cup);
         c.participants.clear();
         c.final_stage = None;
@@ -486,7 +486,7 @@ impl Sim<'_> {
 
     /// `yq()` of each continental cup.
     fn continental_draw(&mut self, cup: CompetitionId) {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         let class = self.world.competition(cup).class;
         let label = match class {
             ConcacafChampionsCup => "w",
@@ -514,7 +514,7 @@ impl Sim<'_> {
     }
 
     fn ensure_default_continental_slots(&mut self, cup: CompetitionId) {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         let c = self.world.competition(cup);
         if !c.country_slots.is_empty() || !c.country_slots_yw.is_empty() {
             return;
@@ -539,7 +539,7 @@ impl Sim<'_> {
                 if country.clubs_hv.is_empty() && country.divisions.is_empty() {
                     return None;
                 }
-                let info = brasfoot_model::countries::country(country.country)?;
+                let info = neofoot_model::countries::country(country.country)?;
                 (info.confederation == conf).then_some((country.country, info.level))
             })
             .collect();
@@ -625,7 +625,7 @@ impl Sim<'_> {
     /// `yq()` of f.t, f.u and f.y: the title holder (but in Oceania) and the countries' places,
     /// to 32, 40 or 8 with one more of each country; the groups by level in the cup's order.
     fn groups_cup_draw(&mut self, cup: CompetitionId) {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         /// f.t: 8 groups of 4, two go on
         const CAF: [usize; 32] = [0, 15, 23, 31, 3, 14, 22, 29, 5, 13, 21, 27, 7, 12, 20, 25, 1, 11, 19, 30, 2, 10, 18, 28, 4, 9, 17, 26, 6, 8, 16, 24];
         /// f.u: 10 groups of 4, the winners and the best thirds go on (1403)
@@ -1067,14 +1067,14 @@ impl Sim<'_> {
                 && let Some(coach) = self.world.club(c).coach
             {
                 let (sender, id) = if from_groups == 0 { (32, 87) } else { (33, 88) };
-                brasfoot_engine::messages::send(self.world, coach, sender, id, String::new(), String::new());
+                neofoot_engine::messages::send(self.world, coach, sender, id, String::new(), String::new());
             }
         }
     }
 
     /// A knockout of the continental cups: `new z(null, clubs, kind, rounds, legs, cup, phase)`
     /// and its first round.
-    pub(crate) fn cup_knockout(&mut self, cup: CompetitionId, clubs: &[ClubId], rounds: i32, legs: Vec<bool>, phase: i32) -> brasfoot_model::ids::StageId {
+    pub(crate) fn cup_knockout(&mut self, cup: CompetitionId, clubs: &[ClubId], rounds: i32, legs: Vec<bool>, phase: i32) -> neofoot_model::ids::StageId {
         let kind = self.world.competition(cup).kind;
         let first_leg_twice = legs[0];
         let stage = self.new_knockout_stage(cup, None, clubs.len() as i32, kind, rounds, legs, phase);
@@ -1191,7 +1191,7 @@ impl Sim<'_> {
                 && let Some(coach) = self.world.club(c).coach
             {
                 let (s, i) = if from_groups == 0 { (sender, id) } else { (sender_groups, id_groups) };
-                brasfoot_engine::messages::send(self.world, coach, s, i, String::new(), String::new());
+                neofoot_engine::messages::send(self.world, coach, s, i, String::new(), String::new());
             }
         }
     }

@@ -7,9 +7,9 @@
 //! keeps the play-off's bracket: its winners meet the clubs placed 1st to 8th, the seeded at home
 //! in the second leg; from there the knockout runs as before (two legs, a one-match final).
 
-use brasfoot_model::ids::{ClubId, CompetitionId};
-use brasfoot_model::rng::JavaRandom;
-use brasfoot_model::saved::Group;
+use neofoot_model::ids::{ClubId, CompetitionId};
+use neofoot_model::rng::JavaRandom;
+use neofoot_model::saved::Group;
 
 use crate::Sim;
 use crate::stages::StageOptions;

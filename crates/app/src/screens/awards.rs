@@ -5,17 +5,17 @@
 
 use std::collections::HashMap;
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{AwardExtra, AwardKind, ClubSeason, Idol, RecordKind, TeamSlot};
-use brasfoot_model::world::World;
-use brasfoot_systems::academy::YouthLabel;
-use brasfoot_systems::awards::coaches::{self, CoachCandidate};
-use brasfoot_systems::awards::season::{Candidate, Season};
-use brasfoot_systems::awards::{club_coefficient, clubs, hall_of_fame, history};
-use brasfoot_systems::config::ModConfig;
-use brasfoot_systems::economy::year as economy_year;
-use brasfoot_systems::super_mundial;
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{AwardExtra, AwardKind, ClubSeason, Idol, RecordKind, TeamSlot};
+use neofoot_model::world::World;
+use neofoot_systems::academy::YouthLabel;
+use neofoot_systems::awards::coaches::{self, CoachCandidate};
+use neofoot_systems::awards::season::{Candidate, Season};
+use neofoot_systems::awards::{club_coefficient, clubs, hall_of_fame, history};
+use neofoot_systems::config::ModConfig;
+use neofoot_systems::economy::year as economy_year;
+use neofoot_systems::super_mundial;
 use eframe::egui::{self, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -533,13 +533,13 @@ fn coach_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World
 
 /// `tabelaPremiados`: one row per year, newest first; a kind won twice in a year shows the last.
 fn winners_rows(t: &Translator, world: &World) -> Vec<Vec<Cell>> {
-    let mut by_year: std::collections::BTreeMap<i32, HashMap<AwardKind, &brasfoot_model::mods::Award>> = Default::default();
+    let mut by_year: std::collections::BTreeMap<i32, HashMap<AwardKind, &neofoot_model::mods::Award>> = Default::default();
     for a in &world.mods.awards.awards {
         if a.kind != AwardKind::TeamOfTheYear {
             by_year.entry(a.year).or_default().insert(a.kind, a);
         }
     }
-    let cell = |a: Option<&&brasfoot_model::mods::Award>| match a {
+    let cell = |a: Option<&&neofoot_model::mods::Award>| match a {
         Some(a) => {
             let text = t.text("awards-ceremony-winner-cell", Some(&args([("name", a.name.clone()), ("club", a.club.clone().unwrap_or_else(|| "-".to_owned()))])));
             Cell::flagged(text, a.country)
@@ -790,7 +790,7 @@ fn build_hall_rows(t: &Translator, world: &World, config: &ModConfig, hall_tab: 
         0 => {
             // tabelaGaleria: each player's name and country from his last award
             let situations = hall_of_fame::situations(world);
-            let mut last: HashMap<&str, &brasfoot_model::mods::Award> = HashMap::new();
+            let mut last: HashMap<&str, &neofoot_model::mods::Award> = HashMap::new();
             for a in &world.mods.awards.awards {
                 last.insert(a.key.as_str(), a);
             }
@@ -1108,7 +1108,7 @@ fn super_mundial_tab(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world
 
 fn sm_day_dm(world: &World, day_idx: i32) -> Option<String> {
     let d = world.game.days.get(day_idx.max(0) as usize)?;
-    let f = brasfoot_model::clock::Clock::default().fields(d.date);
+    let f = neofoot_model::clock::Clock::default().fields(d.date);
     Some(format!("{:02}/{:02}", f.day, f.month + 1))
 }
 
@@ -1386,7 +1386,7 @@ fn sm_ranking(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &Worl
         .copied()
         .filter(|&c| {
             let cl = world.club(c);
-            !brasfoot_systems::economy::is_national_team(world, c)
+            !neofoot_systems::economy::is_national_team(world, c)
                 && super_mundial::confederation(cl.country) == conf
                 && coef.get(&cl.id).copied().unwrap_or(0.0) > 0.0
         })

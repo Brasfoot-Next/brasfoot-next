@@ -2,9 +2,9 @@
 //! best of all time, `o.mR()`) and assists (`a.y`: the season's assists of a country's players
 //! or of all, `y.mT()`). Both list at most 401 (`b.d`, `b.e`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CompetitionId};
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

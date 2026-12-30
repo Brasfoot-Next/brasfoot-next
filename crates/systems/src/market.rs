@@ -5,13 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_engine::tactics::best_value;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_engine::tactics::best_value;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
 
-use brasfoot_model::mods::SatellitePolicy;
+use neofoot_model::mods::SatellitePolicy;
 use crate::config::MarketIntensity;
 use crate::economy::{MI, ai_clubs, is_human, is_national_team};
 use crate::{Mod, ModSystems, sorte};
@@ -99,7 +99,7 @@ fn squad_value(world: &World, p: PlayerId) -> i32 {
 
 impl ModSystems {
     /// `Mercado.novoDia()`: the memory is kept for one calendar day.
-    fn market_day(&mut self, world: &World, clock: &brasfoot_model::clock::Clock) {
+    fn market_day(&mut self, world: &World, clock: &neofoot_model::clock::Clock) {
         let f = clock.fields(world.today_millis());
         let today = (f.year, f.month, f.day);
         if self.market.day != Some(today) {
@@ -112,7 +112,7 @@ impl ModSystems {
 
     /// `Mercado.compradorDoJogo(F, ah)`: a valuable sale of the game's yearly market is first
     /// offered to the richest clubs that would start him; one of the first three takes him.
-    pub fn game_buyer(&mut self, world: &mut World, runtime: &mut brasfoot_model::runtime::Runtime, player: PlayerId, drawn: Option<ClubId>) -> Option<ClubId> {
+    pub fn game_buyer(&mut self, world: &mut World, runtime: &mut neofoot_model::runtime::Runtime, player: PlayerId, drawn: Option<ClubId>) -> Option<ClubId> {
         let price = world.player(player).market_value as i64;
         if drawn.is_none() || price < AUCTION_MINIMUM || self.config.market() == MarketIntensity::Off {
             return drawn;
@@ -158,7 +158,7 @@ impl ModSystems {
     }
 
     /// `Mercado.aprovarVendaDoJogo(F, ah, int)`
-    pub fn approve_game_sale(&mut self, world: &mut World, runtime: &mut brasfoot_model::runtime::Runtime, player: PlayerId, buyer: ClubId, fee: i32) -> bool {
+    pub fn approve_game_sale(&mut self, world: &mut World, runtime: &mut neofoot_model::runtime::Runtime, player: PlayerId, buyer: ClubId, fee: i32) -> bool {
         if crate::credit::transfer_ban_in(world, &self.config, buyer) {
             return false;
         }
@@ -257,7 +257,7 @@ impl Mod<'_> {
     /// fortune: {club id, signings, budget}.
     pub fn project_plan(&mut self, club: ClubId) -> (i32, i64, i64) {
         let signings = 4 + sorte!(self, "Mercado").next_int_bounded(3) as i64;
-        let budget = brasfoot_model::rng::java_round(self.fortune(club) as f64 * 0.8);
+        let budget = neofoot_model::rng::java_round(self.fortune(club) as f64 * 0.8);
         (self.world.club(club).id, signings, budget)
     }
 
@@ -333,7 +333,7 @@ impl Mod<'_> {
             }
             let fortune = self.fortune(t);
             let wealth = (fortune as f64 / (800.0 * MI as f64)).min(1.0);
-            let amount = brasfoot_model::rng::java_round(self.world.player(p).market_value as f64 * (1.2 + 0.6 * wealth));
+            let amount = neofoot_model::rng::java_round(self.world.player(p).market_value as f64 * (1.2 + 0.6 * wealth));
             if amount as f64 > fortune as f64 * 0.6 {
                 continue;
             }
@@ -384,10 +384,10 @@ impl Mod<'_> {
     /// `Mercado.preco(F, ah, ah)`: the seller's price over the market value, more for bigger
     /// sellers, a bargain for clubs in crisis; the draw is fixed per player and year.
     pub fn price(&mut self, player: PlayerId, seller: ClubId, buyer: Option<ClubId>) -> i64 {
-        use brasfoot_model::java_hash::JavaHash;
+        use neofoot_model::java_hash::JavaHash;
         let x = self.world.player(player);
         let seed = (x.name.java_hash() as i64).wrapping_mul(31).wrapping_add(crate::economy::year(self.world) as i64);
-        let mut factor = 1.15 + self.world.club(seller).reputation.max(0) as f64 * 0.05 + brasfoot_model::rng::JavaRandom::new(seed).next_double() * 0.35;
+        let mut factor = 1.15 + self.world.club(seller).reputation.max(0) as f64 * 0.05 + neofoot_model::rng::JavaRandom::new(seed).next_double() * 0.35;
         let value = x.market_value;
         if self.fortune(seller) < 0 {
             factor *= 0.8;
@@ -399,7 +399,7 @@ impl Mod<'_> {
                 factor *= 1.15;
             }
         }
-        brasfoot_model::rng::java_round(value as f64 * factor)
+        neofoot_model::rng::java_round(value as f64 * factor)
     }
 
     /// `Mercado.planejar(int)`: how many signings and how much money each buyer brings to a
@@ -433,7 +433,7 @@ impl Mod<'_> {
                 } else {
                     0.30
                 };
-                let mut budget = brasfoot_model::rng::java_round(fortune as f64 * share);
+                let mut budget = neofoot_model::rng::java_round(fortune as f64 * share);
                 // not in the mod: the board of a human's owned satellite caps its spending
                 if let Some(left) = crate::satellite_management::budget_left(self.world, buyer) {
                     budget = budget.min(left);

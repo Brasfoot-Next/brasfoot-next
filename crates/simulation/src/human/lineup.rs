@@ -2,13 +2,13 @@
 // be picked (bz.U(boolean)), the grid (bz.lA(), bz.oe(), bz.a(ag, boolean)), a formation of the
 // combo (bz.cU(int)) and the confirmation (bz.oh(), bz.W(boolean), bz.oi()).
 
-use brasfoot_engine::clubs;
-use brasfoot_engine::lineup::{available, pick_for_slot, sort_by_strength};
-use brasfoot_engine::tables::{BENCH_SLOTS, FORMATIONS};
-use brasfoot_engine::tactics::set_club_tactic;
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::saved::SavedLineup;
-use brasfoot_model::world::World;
+use neofoot_engine::clubs;
+use neofoot_engine::lineup::{available, pick_for_slot, sort_by_strength};
+use neofoot_engine::tables::{BENCH_SLOTS, FORMATIONS};
+use neofoot_engine::tactics::set_club_tactic;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::saved::SavedLineup;
+use neofoot_model::world::World;
 
 /// Places of the grid (`bz.AE`, 92 `components.ao`): 1 to 25 the pitch, 26 to 36 the bench,
 /// from 37 on the players left out. Place 0 is never used.
@@ -63,7 +63,7 @@ pub(crate) fn pick_penalty_taker(world: &mut World, club: ClubId) {
     }
     sort_by_strength(world, &mut squad);
     world.club_mut(club).squad = squad.clone();
-    let find = |test: &dyn Fn(&brasfoot_model::saved::Player) -> bool| squad.iter().copied().find(|&p| test(world.player(p)));
+    let find = |test: &dyn Fn(&neofoot_model::saved::Player) -> bool| squad.iter().copied().find(|&p| test(world.player(p)));
     let taker = find(&|p| p.status == 1 && p.trait1 == 9)
         .or_else(|| find(&|p| p.status == 1 && p.position != 0))
         .or_else(|| find(&|p| p.position != 0));
@@ -406,8 +406,8 @@ mod tests {
     /// A world with one club, whose next match is its first.
     fn world() -> World {
         let mut world = World::default();
-        world.clubs.push(brasfoot_model::saved::Club { name: "Vila Exemplo".into(), ..Default::default() });
-        world.matches.push(brasfoot_model::saved::Match { home: Some(ClubId(0)), ..Default::default() });
+        world.clubs.push(neofoot_model::saved::Club { name: "Vila Exemplo".into(), ..Default::default() });
+        world.matches.push(neofoot_model::saved::Match { home: Some(ClubId(0)), ..Default::default() });
         world
     }
 

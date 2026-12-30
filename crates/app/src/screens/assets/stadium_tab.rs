@@ -3,10 +3,10 @@
 //! Not the mod's layout: the drawing, the bars and the boxes are the app's; the actions and the
 //! numbers are `Patrimonio`'s.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{ClubAssets, Pillar};
-use brasfoot_systems::assets::{self as sys, LEVEL_COST, MAX_LEVEL, NamingOffer};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{ClubAssets, Pillar};
+use neofoot_systems::assets::{self as sys, LEVEL_COST, MAX_LEVEL, NamingOffer};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Stroke, pos2, vec2};
 
 use super::{Action, AssetsState, MAX_PRICE, Pending, SECTORS, act, pillar_key, upkeep};
@@ -330,7 +330,7 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         clicked
     });
     if changed && state.auto {
-        state.prices = brasfoot_engine::stadium::default_prices(&s.career.world, 1, club).map(i64::from);
+        state.prices = neofoot_engine::stadium::default_prices(&s.career.world, 1, club).map(i64::from);
     }
     let row = Rect::from_min_max(inner.min + vec2(0.0, 32.0), inner.max - vec2(0.0, 42.0));
     for (i, key) in SECTORS.iter().enumerate() {
@@ -373,7 +373,7 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
 /// The naming rights: what they ask for, the offers or the contract.
 fn naming_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
     let career = &mut s.career;
-    let year = brasfoot_systems::economy::year(&career.world);
+    let year = neofoot_systems::economy::year(&career.world);
     let inner = card(ui, rect);
     title(ui, inner, &t.text("assets-naming-title", None));
     let head = Rect::from_min_size(inner.min - vec2(0.0, 5.0), vec2(inner.width(), 32.0));
@@ -414,7 +414,7 @@ fn naming_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
     }
     let offers: Vec<NamingOffer> = career.systems.with(&mut career.world, &mut career.runtime, |m| m.naming_offers(club));
     for (i, offer) in offers.iter().enumerate() {
-        let brand = brasfoot_model::brands::NAMING_BRANDS[offer.brand];
+        let brand = neofoot_model::brands::NAMING_BRANDS[offer.brand];
         let at = split(row, i, offers.len());
         let years = t.text("assets-naming-years", Some(&args([("years", offer.years)])));
         let fee = t.text("assets-naming-fee", Some(&args([("amount", format::mi(t, offer.signing_fee))])));

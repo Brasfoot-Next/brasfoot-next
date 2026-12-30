@@ -3,9 +3,9 @@
 //! BF_OPEN=<save> render_screens <png prefix> [<width>x<height>] [<tab>,<tab>,...]
 //! (default 1360x768, the original's; tabs as `BF_TAB`, empty for the main screen).
 
-use brasfoot_i18n::{DEFAULT_LOCALE, Translator};
-use brasfoot_next::game_files::GameFiles;
-use brasfoot_next::{App, theme};
+use neofoot_i18n::{DEFAULT_LOCALE, Translator};
+use neofoot::game_files::GameFiles;
+use neofoot::{App, theme};
 use eframe::egui;
 use egui_kittest::Harness;
 
@@ -20,7 +20,7 @@ fn main() {
     let tabs: Vec<String> = args.get(3).map(|t| t.split(',').map(str::to_owned).collect()).unwrap_or_else(|| vec![String::new(), "tables".into(), "calendar".into()]);
     // BF_UPDATES: the updater's list first (with BF_VERSION, an older build sees a new version)
     if std::env::var_os("BF_UPDATES").is_some() {
-        brasfoot_next::updater::check();
+        neofoot::updater::check();
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
     for tab in &tabs {

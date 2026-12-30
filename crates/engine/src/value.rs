@@ -1,11 +1,11 @@
 //! What the engine sees of a player.
 
-use brasfoot_model::countries;
-use brasfoot_model::ids::{MatchId, PlayerId};
-use brasfoot_model::player::attribute::*;
-use brasfoot_model::rng::java_round;
-use brasfoot_model::saved::Player;
-use brasfoot_model::world::World;
+use neofoot_model::countries;
+use neofoot_model::ids::{MatchId, PlayerId};
+use neofoot_model::player::attribute::*;
+use neofoot_model::rng::java_round;
+use neofoot_model::saved::Player;
+use neofoot_model::world::World;
 
 use crate::tables::SLOT_ROLE;
 

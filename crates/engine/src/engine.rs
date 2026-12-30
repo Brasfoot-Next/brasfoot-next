@@ -2,11 +2,11 @@
 // attacks: a midfield duel decides who keeps the ball, then attack against defence decides if a
 // shot comes out, then the shot against the keeper decides goal, save or wide.
 
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::rng::{JavaRandom, java_round};
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::saved::MatchEvent;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::rng::{JavaRandom, java_round};
+use neofoot_model::runtime::Runtime;
+use neofoot_model::saved::MatchEvent;
+use neofoot_model::world::World;
 
 use crate::clubs;
 use crate::events;

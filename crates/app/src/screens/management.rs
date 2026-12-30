@@ -2,12 +2,12 @@
 //! coaching staff (`bfmod.DesempenhoPainel`), the director of football's targets, the scouts, the
 //! club's loanees, the master sponsor and the fans.
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{StaffMember, StaffRole};
-use brasfoot_model::world::World;
-use brasfoot_systems::performance::{Analysis, Item, Kind};
-use brasfoot_systems::scouts::{self, ScoutError};
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{StaffMember, StaffRole};
+use neofoot_model::world::World;
+use neofoot_systems::performance::{Analysis, Item, Kind};
+use neofoot_systems::scouts::{self, ScoutError};
 use eframe::egui::{self, Color32, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -47,7 +47,7 @@ pub struct ManagementState {
     analysis: Option<Analysis>,
     candidates: Option<Vec<StaffMember>>,
     candidate: Option<usize>,
-    targets: Option<Vec<brasfoot_systems::director::Target>>,
+    targets: Option<Vec<neofoot_systems::director::Target>>,
     target: Option<usize>,
     /// The scouts' filters and the last search.
     position: usize,
@@ -111,7 +111,7 @@ pub fn window(s: &mut CareerScreen, state: &mut ManagementState, ctx: &egui::Con
         modkit::title(ui, &t.text("management-header", None), 15.0);
         if let Some(me) = s.career.human_club() {
             ui.add_space(6.0);
-            let line = t.text("management-subtitle", Some(&args([("club", world.club(me).name.clone()), ("cash", format::money(t, world.club(me).cash)), ("fans", brasfoot_systems::fans::confidence(world).to_string())])));
+            let line = t.text("management-subtitle", Some(&args([("club", world.club(me).name.clone()), ("cash", format::money(t, world.club(me).cash)), ("fans", neofoot_systems::fans::confidence(world).to_string())])));
             modkit::strong(ui, &line, 16.0, Color32::WHITE);
         }
         ui.add_space(8.0);
@@ -181,9 +181,9 @@ fn hire(s: &mut CareerScreen, state: &mut ManagementState, t: &Translator, i: us
     let career = &mut s.career;
     match career.systems.hire_staff(&mut career.world, &mut career.runtime, i) {
         Ok(()) => {}
-        Err(brasfoot_systems::staff::HireError::Unavailable) => state.question = Some(modkit::message(String::new(), t.text("management-staff-unavailable", None))),
-        Err(brasfoot_systems::staff::HireError::Reputation { minimum }) => {
-            let text = t.text("management-staff-reputation", Some(&args([("name", brasfoot_model::brands::staff(x.name)), ("reputation", minimum.to_string())])));
+        Err(neofoot_systems::staff::HireError::Unavailable) => state.question = Some(modkit::message(String::new(), t.text("management-staff-unavailable", None))),
+        Err(neofoot_systems::staff::HireError::Reputation { minimum }) => {
+            let text = t.text("management-staff-reputation", Some(&args([("name", neofoot_model::brands::staff(x.name)), ("reputation", minimum.to_string())])));
             state.question = Some(modkit::message(String::new(), text));
         }
     }
@@ -266,7 +266,7 @@ fn performance_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Manageme
     }
     let Some(a) = state.analysis.clone() else { return };
     let _ = me;
-    let recent: Vec<&brasfoot_systems::performance::Game> = a.window.iter().take(5).collect();
+    let recent: Vec<&neofoot_systems::performance::Game> = a.window.iter().take(5).collect();
     ui.columns(4, |cols| {
         let mut form = egui::text::LayoutJob::default();
         for g in recent.iter().rev() {
@@ -364,7 +364,7 @@ fn next_rival(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, a: &Analysis)
         lines.push(t.text("management-next-form", Some(&args([("form", form), ("for", scored.to_string()), ("against", conceded.to_string()), ("games", px.rival_form.len().to_string())]))));
     }
     if let Some((name, goals)) = &px.rival_scorer {
-        let mut a = brasfoot_i18n::Args::new();
+        let mut a = neofoot_i18n::Args::new();
         a.set("player", name.clone());
         a.set("goals", *goals as i64);
         lines.push(t.text("management-next-scorer", Some(&a)));
@@ -448,7 +448,7 @@ fn role_key(role: StaffRole) -> &'static str {
 
 fn staff_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementState, me: ClubId, t: &Translator, files: &GameFiles) {
     let career = &mut s.career;
-    if !career.systems.config.on(brasfoot_systems::config::Switch::Staff) {
+    if !career.systems.config.on(neofoot_systems::config::Switch::Staff) {
         modkit::text(ui, &t.text("management-staff-off", None), 13.0, theme::MUTED);
         return;
     }
@@ -469,7 +469,7 @@ fn staff_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementStat
                 ui.add_space(4.0);
                 match &hired {
                     Some(x) => {
-                        ui.label(egui::RichText::new(brasfoot_model::brands::staff(x.name)).font(theme::bold(15.0)).color(Color32::WHITE));
+                        ui.label(egui::RichText::new(neofoot_model::brands::staff(x.name)).font(theme::bold(15.0)).color(Color32::WHITE));
                         ui.label(egui::RichText::new(format!("{}   {}", stars(x.level), labels::staff_profile(t, x.profile))).font(theme::regular(12.0)).color(GOLD));
                         ui.label(egui::RichText::new(t.text("management-staff-since", Some(&args([("salary", format::money_short(t, x.salary)), ("year", x.since.to_string())])))).font(theme::regular(11.0)).color(theme::MUTED));
                     }
@@ -496,23 +496,23 @@ fn staff_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementStat
                 if let Some(x) = &hired
                     && controls::button(ui, &t.text("management-staff-fire", None), controls::Kind::Secondary, true).clicked()
                 {
-                    fire = Some((*role, brasfoot_model::brands::staff(x.name)));
+                    fire = Some((*role, neofoot_model::brands::staff(x.name)));
                 }
             });
         }
     });
     ui.add_space(10.0);
     let reputation = world.club(me).reputation;
-    ui.label(egui::RichText::new(t.text("management-staff-candidates", Some(&args([("wages", format::money_short(t, brasfoot_systems::staff::staff_wages(world)))])))).font(theme::bold(12.0)).color(GOLD));
+    ui.label(egui::RichText::new(t.text("management-staff-candidates", Some(&args([("wages", format::money_short(t, neofoot_systems::staff::staff_wages(world)))])))).font(theme::bold(12.0)).color(GOLD));
     ui.add_space(4.0);
     let rows: Vec<Vec<Cell>> = candidates
         .iter()
         .map(|x| {
-            let minimum = brasfoot_systems::staff::minimum_reputation(x.level);
+            let minimum = neofoot_systems::staff::minimum_reputation(x.level);
             let accepts = if reputation >= minimum { t.text("management-staff-accepts", None) } else { t.text("management-staff-refuses", Some(&args([("reputation", minimum.to_string())]))) };
             vec![
                 Cell::from(t.text(role_key(x.role), None)),
-                Cell::from(brasfoot_model::brands::staff(x.name)),
+                Cell::from(neofoot_model::brands::staff(x.name)),
                 Cell::from(stars(x.level)),
                 Cell::from(labels::staff_profile(t, x.profile)),
                 Cell::from(format::money_short(t, x.salary)),
@@ -541,7 +541,7 @@ fn staff_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementStat
                 Some(current) => {
                     let text = t.text(
                         "management-staff-swap",
-                        Some(&args([("current", brasfoot_model::brands::staff(current.name)), ("current_level", current.level.to_string()), ("new", brasfoot_model::brands::staff(x.name)), ("new_level", x.level.to_string())])),
+                        Some(&args([("current", neofoot_model::brands::staff(current.name)), ("current_level", current.level.to_string()), ("new", neofoot_model::brands::staff(x.name)), ("new_level", x.level.to_string())])),
                     );
                     state.question = Some(modkit::confirm(t.text("management-staff-title", None), text));
                     state.pending = Some(Pending::Hire(i));
@@ -565,7 +565,7 @@ fn director_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementS
     }
     let targets = state.targets.clone().unwrap_or_default();
     let world = &career.world;
-    let slot = findings::slot_name(t, brasfoot_systems::director::target_kind(world, me));
+    let slot = findings::slot_name(t, neofoot_systems::director::target_kind(world, me));
     modkit::text(ui, &t.text("management-director-top", Some(&args([("slot", slot)]))), 12.0, theme::MUTED);
     ui.add_space(6.0);
     if targets.is_empty() {
@@ -653,7 +653,7 @@ fn scouts_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementSta
         .iter()
         .map(|a| {
             let p = world.player(a.player);
-            let report = if scouts::margin(world, a.player) == 0 || p.age <= 21 { brasfoot_systems::academy::youth_report(world, &config, a.player) } else { None };
+            let report = if scouts::margin(world, a.player) == 0 || p.age <= 21 { neofoot_systems::academy::youth_report(world, &config, a.player) } else { None };
             let status = if a.watched {
                 t.text("management-scouts-watched", None)
             } else if a.being_watched {
@@ -730,7 +730,7 @@ fn scouts_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementSta
 fn loans_tab(ui: &mut egui::Ui, s: &mut CareerScreen, _me: ClubId, t: &Translator, files: &GameFiles) {
     let world = &s.career.world;
     let config = &s.career.systems.config;
-    let humans = brasfoot_systems::economy::humans(world);
+    let humans = neofoot_systems::economy::humans(world);
     // Emprestimos.meusEmprestados(): the loans of human clubs whose player plays elsewhere
     let rows: Vec<Vec<Cell>> = world
         .game
@@ -743,8 +743,8 @@ fn loans_tab(ui: &mut egui::Ui, s: &mut CareerScreen, _me: ClubId, t: &Translato
         })
         .map(|(p, until)| {
             let x = world.player(p);
-            let (games, goals, rating) = brasfoot_systems::loans::season_numbers(world, p);
-            let report = brasfoot_systems::academy::youth_report(world, config, p);
+            let (games, goals, rating) = neofoot_systems::loans::season_numbers(world, p);
+            let report = neofoot_systems::academy::youth_report(world, config, p);
             vec![
                 Cell::flagged(&x.name, x.country),
                 Cell::from(x.age),
@@ -787,7 +787,7 @@ fn sponsorship_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Manageme
     let millions = |v: i64| format::mi(t, v);
     match world.mods.master_sponsor.active() {
         Some(k) => {
-            let brand = brasfoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned();
+            let brand = neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned();
             modkit::strong(ui, &t.text("management-sponsor-master", Some(&args([("brand", brand), ("kind", labels::master_kind(t, k.kind))]))), 16.0, Color32::WHITE);
             ui.add_space(6.0);
             modkit::text(ui, &labels::master_description(t, k, &millions), 13.0, theme::TEXT);
@@ -811,9 +811,9 @@ fn sponsorship_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Manageme
 fn fans_tab(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameFiles) {
     let world = &s.career.world;
     let config = &s.career.systems.config;
-    modkit::strong(ui, &t.text("management-fans-confidence", Some(&args([("value", brasfoot_systems::fans::confidence(world).to_string())]))), 16.0, Color32::WHITE);
+    modkit::strong(ui, &t.text("management-fans-confidence", Some(&args([("value", neofoot_systems::fans::confidence(world).to_string())]))), 16.0, Color32::WHITE);
     ui.add_space(6.0);
-    modkit::text(ui, &t.text("management-fans-members", Some(&args([("amount", format::mi(t, brasfoot_systems::fans::monthly_members(world, config)))]))), 13.0, theme::TEXT);
+    modkit::text(ui, &t.text("management-fans-members", Some(&args([("amount", format::mi(t, neofoot_systems::fans::monthly_members(world, config)))]))), 13.0, theme::TEXT);
     modkit::text(ui, &t.text("management-fans-note", None), 12.0, theme::MUTED);
     ui.add_space(8.0);
     let reasons = &world.mods.fans.reasons;

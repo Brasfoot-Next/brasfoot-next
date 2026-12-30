@@ -1,12 +1,12 @@
 [package]
-name = "brasfoot-simulation"
+name = "neofoot-simulation"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-brasfoot-model.workspace = true
-brasfoot-engine.workspace = true
+neofoot-model.workspace = true
+neofoot-engine.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-brasfoot-persistence.workspace = true
+neofoot-persistence.workspace = true

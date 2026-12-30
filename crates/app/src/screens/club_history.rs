@@ -1,10 +1,10 @@
 //! The club's history (`a.hw`, "Retrospecto"): each season and competition of `ah.le()`
 //! (`best.aj`), newest first, with the placing (`aj.d(Z)`), the record and a total row per year.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::saved::{CompetitionKind, CompetitionRecord};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::saved::{CompetitionKind, CompetitionRecord};
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
@@ -138,7 +138,7 @@ fn competition(t: &Translator, world: &World, club: ClubId, r: &CompetitionRecor
         }
         // "Copa " + ad.bq() + " " + ac.bl()
         2 => {
-            let article = brasfoot_i18n::labels::cup_article(t, country);
+            let article = neofoot_i18n::labels::cup_article(t, country);
             t.text("club-history-cup", Some(&args([("article", article), ("country", country_name(t, country))])))
         }
         3 if (0..27).contains(&id) => t.text("club-history-state", Some(&args([("state", t.text(&format!("state-adjective-{id}"), None)), ("division", division.to_string())]))),
@@ -149,7 +149,7 @@ fn competition(t: &Translator, world: &World, club: ClubId, r: &CompetitionRecor
             .iter()
             .enumerate()
             .find(|(_, c)| c.kind == kind && c.subkind == id)
-            .map(|(i, _)| widgets::competition_name(t, world, brasfoot_model::ids::CompetitionId(i as u32)))
+            .map(|(i, _)| widgets::competition_name(t, world, neofoot_model::ids::CompetitionId(i as u32)))
             .unwrap_or_else(|| t.text(&format!("head-to-head-kind-{kind}"), None)),
         10 => t.text(&format!("regional-name-{id}"), None),
         7 => t.text(&format!("national-teams-cup-{id}"), None),

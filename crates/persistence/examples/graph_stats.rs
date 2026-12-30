@@ -1,10 +1,10 @@
 //! Ownership analysis of a `.s22` graph: per class, how many instances there are, how many are
 //! referenced from more than one place, and from which fields they are referenced.
-//! Usage: cargo run --release -p brasfoot-persistence --example graph_stats <file.s22> [class]
+//! Usage: cargo run --release -p neofoot-persistence --example graph_stats <file.s22> [class]
 
 use std::collections::{BTreeMap, HashMap};
 
-use brasfoot_persistence::kryo::{self, NodeData, Value};
+use neofoot_persistence::kryo::{self, NodeData, Value};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();

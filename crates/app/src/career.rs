@@ -4,21 +4,21 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_persistence::native::SaveMeta;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_persistence::native::SaveMeta;
 #[cfg(not(target_arch = "wasm32"))]
-use brasfoot_persistence::native::{read_save, write_save};
-use brasfoot_systems::ModSystems;
-use brasfoot_model::options::GameOptions;
-use brasfoot_simulation::Sim;
-use brasfoot_simulation::friendlies::{FriendlyAnswer, TournamentFormula};
-use brasfoot_simulation::human::HumanDecisions;
-use brasfoot_simulation::human::substitutions::MatchGrid;
-use brasfoot_simulation::new_game::NewGame;
-use brasfoot_systems::config::ModConfig;
+use neofoot_persistence::native::{read_save, write_save};
+use neofoot_systems::ModSystems;
+use neofoot_model::options::GameOptions;
+use neofoot_simulation::Sim;
+use neofoot_simulation::friendlies::{FriendlyAnswer, TournamentFormula};
+use neofoot_simulation::human::HumanDecisions;
+use neofoot_simulation::human::substitutions::MatchGrid;
+use neofoot_simulation::new_game::NewGame;
+use neofoot_systems::config::ModConfig;
 
 use crate::game_files::GameFiles;
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,9 +39,9 @@ pub struct Career {
     autosave: Autosave,
     /// The coach the player plays as: in an online career each player of the room has his
     /// own; `None` is the first human coach, as in the original.
-    pub me: Option<brasfoot_model::ids::CoachId>,
+    pub me: Option<neofoot_model::ids::CoachId>,
     /// The online room this career belongs to (`docs/online.md`).
-    pub online: Option<brasfoot_persistence::native::OnlineMeta>,
+    pub online: Option<neofoot_persistence::native::OnlineMeta>,
     /// Clubs that want a human coach, waiting for his answer (`a.gO`). Not saved: the clubs
     /// ask an unemployed coach again after the next league day.
     pub job_offers: Vec<JobOffer>,
@@ -50,7 +50,7 @@ pub struct Career {
 /// The clubs one human coach may choose from in `a.gO`.
 #[derive(Clone, Debug)]
 pub struct JobOffer {
-    pub coach: brasfoot_model::ids::CoachId,
+    pub coach: neofoot_model::ids::CoachId,
     pub clubs: Vec<ClubId>,
 }
 
@@ -127,7 +127,7 @@ impl Career {
     /// as it is: the transfers are not linked again (`g.b.Aj`), which would make it differ
     /// from the host's.
     pub fn from_room(bytes: &[u8], path: PathBuf, files: &GameFiles, config: &str) -> Result<Self, CareerError> {
-        let (_, world) = brasfoot_persistence::native::decode_save::<World>(bytes).map_err(|e| CareerError::Read(format!("{e:?}")))?;
+        let (_, world) = neofoot_persistence::native::decode_save::<World>(bytes).map_err(|e| CareerError::Read(format!("{e:?}")))?;
         let mut career = Career::new(world, path, files);
         career.systems = ModSystems::new(room_config(config));
         Ok(career)
@@ -135,8 +135,8 @@ impl Career {
 
     /// The save file of the world as it is, for a player who enters the room.
     pub fn room_bytes(&self) -> Result<Vec<u8>, String> {
-        let meta = SaveMeta { format_version: brasfoot_persistence::native::FORMAT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_owned(), ..Default::default() };
-        brasfoot_persistence::native::encode_save(&meta, &self.world).map_err(|e| format!("{e:?}"))
+        let meta = SaveMeta { format_version: neofoot_persistence::native::FORMAT_VERSION, app_version: env!("CARGO_PKG_VERSION").to_owned(), ..Default::default() };
+        neofoot_persistence::native::encode_save(&meta, &self.world).map_err(|e| format!("{e:?}"))
     }
 
     /// The text of the mod systems' switches, as the host's `bfmod.config` and the app's
@@ -151,7 +151,7 @@ impl Career {
     }
 
     /// The coach the player plays as.
-    pub fn my_coach(&self) -> Option<brasfoot_model::ids::CoachId> {
+    pub fn my_coach(&self) -> Option<neofoot_model::ids::CoachId> {
         if self.room_player_without_coach() {
             return None;
         }
@@ -175,10 +175,10 @@ impl Career {
         {
             let bytes = std::fs::read(s22).map_err(|e| CareerError::Read(e.to_string()))?;
             // a save the importer does not understand yet must not take the app down
-            let mut world = catch_unwind(AssertUnwindSafe(|| brasfoot_persistence::import::import_s22(bytes)))
+            let mut world = catch_unwind(AssertUnwindSafe(|| neofoot_persistence::import::import_s22(bytes)))
                 .map_err(|panic| CareerError::Read(panic.downcast_ref::<String>().cloned().unwrap_or_default()))?
                 .map_err(|e| CareerError::Read(format!("{e:?}")))?;
-            brasfoot_persistence::import::import_mods(s22, &mut world);
+            neofoot_persistence::import::import_mods(s22, &mut world);
             let path = data_dir().join("saves").join(format!("{}.bfn", file_stem(s22)));
             let mut career = Career::new(world, path, files);
             career.save(Some(s22)).map_err(CareerError::Read)?;
@@ -192,18 +192,18 @@ impl Career {
         #[cfg(target_arch = "wasm32")]
         let (_meta, mut world) = {
             let bytes = crate::web_saves::read(&save_stem(bfn)).ok_or_else(|| CareerError::Read("save not found".to_owned()))?;
-            brasfoot_persistence::native::decode_save::<World>(&bytes[..]).map_err(|e| CareerError::Read(format!("{e:?}")))?
+            neofoot_persistence::native::decode_save::<World>(&bytes[..]).map_err(|e| CareerError::Read(format!("{e:?}")))?
         };
         // the original's load relinks the transfer history by the numbers of the save (g.b.Aj)
         world.relink_transfers();
         #[cfg(not(target_arch = "wasm32"))]
-        let migrated_mods = if world.mods == brasfoot_model::mods::ModState::default()
+        let migrated_mods = if world.mods == neofoot_model::mods::ModState::default()
             && let Some(ref s22) = meta.imported_from
         {
             let s22_path = Path::new(s22);
             if s22_path.exists() {
-                brasfoot_persistence::import::import_mods(s22_path, &mut world);
-                world.mods != brasfoot_model::mods::ModState::default()
+                neofoot_persistence::import::import_mods(s22_path, &mut world);
+                world.mods != neofoot_model::mods::ModState::default()
             } else {
                 false
             }
@@ -248,7 +248,7 @@ impl Career {
     /// Encodes the save and hands it to IndexedDB; the outcome comes in [`Self::finished_save`].
     #[cfg(target_arch = "wasm32")]
     fn web_save(&mut self, meta: SaveMeta) -> Result<(), String> {
-        let bytes = brasfoot_persistence::native::encode_save(&meta, &*self.saved_world()).map_err(|e| format!("{e:?}"))?;
+        let bytes = neofoot_persistence::native::encode_save(&meta, &*self.saved_world()).map_err(|e| format!("{e:?}"))?;
         let outcome = crate::web_saves::Outcome::default();
         crate::web_saves::write(&save_stem(&self.path), bytes, outcome.clone());
         self.pending_save = Some(outcome);
@@ -344,7 +344,7 @@ impl Career {
         let coach = self.my_coach().map(|c| self.world.coach(c).name.clone()).unwrap_or_default();
         let f = self.runtime.clock.fields(self.world.today_millis());
         let meta = SaveMeta {
-            format_version: brasfoot_persistence::native::FORMAT_VERSION,
+            format_version: neofoot_persistence::native::FORMAT_VERSION,
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
             club,
             coach,
@@ -487,7 +487,7 @@ impl Career {
             let clubs = self.sim().job_offers(coach, false);
             self.job_offers.push(JobOffer { coach, clubs });
         } else {
-            self.runtime.sackings.push(brasfoot_model::runtime::Sacking { coach, successor, club, reason: 2 });
+            self.runtime.sackings.push(neofoot_model::runtime::Sacking { coach, successor, club, reason: 2 });
         }
     }
 
@@ -556,7 +556,7 @@ impl Career {
     /// about a third of a second every day.
     pub fn advance(&mut self) -> Result<(), CareerError> {
         let mut screen = ScreenDecisions::unattended();
-        let result = catch_unwind(AssertUnwindSafe(|| brasfoot_simulation::advance_with(&mut self.world, &mut self.runtime, &mut self.systems, &mut screen)));
+        let result = catch_unwind(AssertUnwindSafe(|| neofoot_simulation::advance_with(&mut self.world, &mut self.runtime, &mut self.systems, &mut screen)));
         self.job_offers.append(&mut screen.job_offers);
         self.deliver_sponsor_news();
         result.map_err(|panic| {
@@ -573,7 +573,7 @@ impl Career {
     /// there (no snapshot, as in [`Self::advance`]) and the transfer windows' calendar, which
     /// the purchases depend on, is still brought up to date.
     pub fn mod_tick(&mut self) -> Result<(), CareerError> {
-        use brasfoot_systems::windows;
+        use neofoot_systems::windows;
         let before = windows::seen(&self.world);
         let result = catch_unwind(AssertUnwindSafe(|| self.systems.main_screen_tick(&mut self.world, &mut self.runtime)));
         self.deliver_sponsor_news();
@@ -595,26 +595,26 @@ impl Career {
     /// that can end or sign a deal, so that a save or a new club never loses a message.
     pub fn deliver_sponsor_news(&mut self) {
         for (coach, news) in std::mem::take(&mut self.systems.sponsor_news) {
-            brasfoot_engine::messages::send_sponsor(&mut self.world, coach, news);
+            neofoot_engine::messages::send_sponsor(&mut self.world, coach, news);
         }
     }
 
     /// `eg.qr()` when the main screen opens on the human's club: the automatic renewal and the
     /// warnings about contracts ending (messages 66 and 67).
-    pub fn contract_checks(&mut self, club: ClubId) -> brasfoot_simulation::human::contract::ContractNotes {
-        brasfoot_simulation::human::contract::main_screen_checks(&mut self.world, &mut self.runtime.contract_warned, club)
+    pub fn contract_checks(&mut self, club: ClubId) -> neofoot_simulation::human::contract::ContractNotes {
+        neofoot_simulation::human::contract::main_screen_checks(&mut self.world, &mut self.runtime.contract_warned, club)
     }
 
     /// The human's answer on the offer screen (`a.jm`) to an offer of the mod's windows; a sale
     /// or a loan brings the main screen back, and with it the mod's clock (`best.S.aY(2)`).
-    pub fn answer_squad_offer(&mut self, offer: brasfoot_systems::windows::SquadOffer, accept: bool) {
+    pub fn answer_squad_offer(&mut self, offer: neofoot_systems::windows::SquadOffer, accept: bool) {
         let done = self.systems.with(&mut self.world, &mut self.runtime, |m| m.answer_squad_offer(offer, accept));
         if done {
             let _ = self.mod_tick();
         }
     }
 
-    pub fn start_live_round(&mut self) -> Result<brasfoot_simulation::human::round::LiveRound, CareerError> {
+    pub fn start_live_round(&mut self) -> Result<neofoot_simulation::human::round::LiveRound, CareerError> {
         let result = catch_unwind(AssertUnwindSafe(|| {
             Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.start_human_day()
         }));
@@ -629,7 +629,7 @@ impl Career {
     /// A question the round asks (`LiveRound::question`) stops it until the screen answers
     /// with `answer_penalty_taker` or `answer_shootout_order`; a tick with it still open takes
     /// the default answer.
-    pub fn step_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound) -> Option<(MatchId, bool)> {
+    pub fn step_live_round(&mut self, round: &mut neofoot_simulation::human::round::LiveRound) -> Option<(MatchId, bool)> {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
         self.job_offers.append(&mut screen.job_offers);
@@ -638,7 +638,7 @@ impl Career {
     }
 
     /// `a.gh` answered: the penalty is taken and the minute goes on, which may ask again.
-    pub fn answer_penalty_taker(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, taker: Option<PlayerId>) -> Option<(MatchId, bool)> {
+    pub fn answer_penalty_taker(&mut self, round: &mut neofoot_simulation::human::round::LiveRound, taker: Option<PlayerId>) -> Option<(MatchId, bool)> {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_penalty_taker(round, taker);
         self.job_offers.append(&mut screen.job_offers);
@@ -647,7 +647,7 @@ impl Career {
     }
 
     /// `a.C` answered: the shoot-outs go on, which may ask again.
-    pub fn answer_shootout_order(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, order: Vec<PlayerId>) -> Option<(MatchId, bool)> {
+    pub fn answer_shootout_order(&mut self, round: &mut neofoot_simulation::human::round::LiveRound, order: Vec<PlayerId>) -> Option<(MatchId, bool)> {
         let mut screen = self.screen_decisions();
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.answer_shootout_order(round, order);
         self.job_offers.append(&mut screen.job_offers);
@@ -663,17 +663,17 @@ impl Career {
     }
 
     /// `a.ji.qW()`: a player of the human's club retires now; true when he did.
-    pub fn retire_player(&mut self, player: brasfoot_model::ids::PlayerId, name: Option<String>, position: i32) -> bool {
+    pub fn retire_player(&mut self, player: neofoot_model::ids::PlayerId, name: Option<String>, position: i32) -> bool {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.retire_by_request(player, name, position)
     }
 
     /// `bn.a(as)`: a message shown is read.
-    pub fn read_message(&mut self, coach: brasfoot_model::ids::CoachId, index: usize) {
+    pub fn read_message(&mut self, coach: neofoot_model::ids::CoachId, index: usize) {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.read_message(coach, index);
     }
 
     /// `bn.cQ(int)`: the answer to the board about fining a player; true when fined.
-    pub fn answer_fine(&mut self, club: ClubId, coach: brasfoot_model::ids::CoachId, index: usize, fine: bool) -> bool {
+    pub fn answer_fine(&mut self, club: ClubId, coach: neofoot_model::ids::CoachId, index: usize, fine: bool) -> bool {
         Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: None }.answer_fine(club, coach, index, fine)
     }
 
@@ -712,12 +712,12 @@ impl Career {
     /// The club plays with the line-up it left; when that is not eleven any more (an injury,
     /// a ban), the smart AI picks it.
     pub fn auto_lineup(&mut self, club: ClubId, m: MatchId) {
-        let screen = brasfoot_simulation::human::lineup::LineupScreen::open(&mut self.world, club, m);
+        let screen = neofoot_simulation::human::lineup::LineupScreen::open(&mut self.world, club, m);
         if screen.confirm(&mut self.world).is_err() {
             let side = if self.world.game_match(m).home == Some(club) { 1 } else { 2 };
             let smart = self.world.mods.smart_ai;
             self.world.mods.smart_ai = true;
-            brasfoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, false);
+            neofoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, false);
             self.world.mods.smart_ai = smart;
             self.world.club_mut(club).lineup_set = true;
         }
@@ -725,7 +725,7 @@ impl Career {
 
     /// The rest of the round at once, without its questions. `seen` gets the round after each
     /// tick: it drops the rows of a group of matches as it goes on to the next.
-    pub fn finish_live_round(&mut self, round: &mut brasfoot_simulation::human::round::LiveRound, mut seen: impl FnMut(&brasfoot_simulation::human::round::LiveRound)) {
+    pub fn finish_live_round(&mut self, round: &mut neofoot_simulation::human::round::LiveRound, mut seen: impl FnMut(&neofoot_simulation::human::round::LiveRound)) {
         let mut screen = ScreenDecisions::unattended();
         while round.on {
             Sim { world: &mut self.world, runtime: &mut self.runtime, hooks: &mut self.systems, human: Some(&mut screen) }.round_tick_step(round);
@@ -737,7 +737,7 @@ impl Career {
 
     /// `a.gO.rT()`: the coach takes one of the clubs that asked for him, and the main screen
     /// comes back with the mod's clock. False when the club is no longer the AI's to give.
-    pub fn take_job(&mut self, coach: brasfoot_model::ids::CoachId, club: ClubId) -> bool {
+    pub fn take_job(&mut self, coach: neofoot_model::ids::CoachId, club: ClubId) -> bool {
         if self.world.club(club).human {
             return false;
         }
@@ -749,10 +749,10 @@ impl Career {
 
 /// The window is the same for all: online or with more than one human coach, each with a club
 /// gets the message.
-fn tell_transfer_window(world: &mut World, news: brasfoot_model::mods::WindowNews) {
+fn tell_transfer_window(world: &mut World, news: neofoot_model::mods::WindowNews) {
     for coach in world.game.human_coaches.clone() {
         if world.coach(coach).club_id.is_some() {
-            brasfoot_engine::messages::send_transfer_window(world, coach, news);
+            neofoot_engine::messages::send_transfer_window(world, coach, news);
         }
     }
 }
@@ -794,7 +794,7 @@ impl HumanDecisions for ScreenDecisions {
     /// Not the original's moment: `a.gO` stops the day in the middle, before the boards sack
     /// anyone. The screen asks when the day is over, so the answer here is always no and the
     /// offers wait in `Career::job_offers`. The clubs drawn are the same.
-    fn job_offer(&mut self, _world: &World, coach: brasfoot_model::ids::CoachId, clubs: &[ClubId]) -> Option<ClubId> {
+    fn job_offer(&mut self, _world: &World, coach: neofoot_model::ids::CoachId, clubs: &[ClubId]) -> Option<ClubId> {
         self.job_offers.push(JobOffer { coach, clubs: clubs.to_vec() });
         None
     }
@@ -804,10 +804,10 @@ impl HumanDecisions for ScreenDecisions {
 fn room_config(text: &str) -> ModConfig {
     let mut config = ModConfig::parse(text);
     // the app plays with the smart AI unless bfmod.config turns it off
-    config.default_on(brasfoot_systems::config::Switch::SmartAi);
-    config.default_on(brasfoot_systems::config::Switch::SuperMundialBreak);
-    config.default_on(brasfoot_systems::config::Switch::RealChampions);
-    config.default_on(brasfoot_systems::config::Switch::RealisticYouth);
+    config.default_on(neofoot_systems::config::Switch::SmartAi);
+    config.default_on(neofoot_systems::config::Switch::SuperMundialBreak);
+    config.default_on(neofoot_systems::config::Switch::RealChampions);
+    config.default_on(neofoot_systems::config::Switch::RealisticYouth);
     config
 }
 
@@ -855,7 +855,7 @@ pub fn own_saves() -> Vec<(PathBuf, SaveMeta)> {
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "bfn"))
-            .filter_map(|p| brasfoot_persistence::native::read_meta(&p).ok().map(|m| (p, m)))
+            .filter_map(|p| neofoot_persistence::native::read_meta(&p).ok().map(|m| (p, m)))
             .collect();
         saves.sort_by_key(|(_, m)| std::cmp::Reverse(m.saved_at));
         saves
@@ -865,7 +865,7 @@ pub fn own_saves() -> Vec<(PathBuf, SaveMeta)> {
     {
         let mut saves: Vec<(PathBuf, SaveMeta)> = crate::web_saves::with_all(|all| {
             all.iter()
-                .filter_map(|(stem, bytes)| brasfoot_persistence::native::decode_meta(&mut &bytes[..]).ok().map(|m| (PathBuf::from(format!("{stem}.bfn")), m)))
+                .filter_map(|(stem, bytes)| neofoot_persistence::native::decode_meta(&mut &bytes[..]).ok().map(|m| (PathBuf::from(format!("{stem}.bfn")), m)))
                 .collect()
         });
         saves.sort_by_key(|(_, m)| std::cmp::Reverse(m.saved_at));
@@ -882,7 +882,7 @@ pub fn save_stem(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::ids::CoachId;
+    use neofoot_model::ids::CoachId;
 
     #[test]
     fn a_job_offered_during_the_day_waits_for_the_screen() {
@@ -898,10 +898,10 @@ mod tests {
     fn every_human_coach_with_a_club_hears_of_the_transfer_window() {
         let mut world = World::default();
         for (i, club_id) in [Some(ClubId(0)), Some(ClubId(1)), None].into_iter().enumerate() {
-            world.coaches.push(brasfoot_model::saved::Coach { club_id, ..Default::default() });
+            world.coaches.push(neofoot_model::saved::Coach { club_id, ..Default::default() });
             world.game.human_coaches.push(CoachId(i as u32));
         }
-        let news = brasfoot_model::mods::WindowNews { closes: 0, last_week: true };
+        let news = neofoot_model::mods::WindowNews { closes: 0, last_week: true };
         tell_transfer_window(&mut world, news);
         let told: Vec<usize> = world.coaches.iter().map(|c| c.messages.len()).collect();
         assert_eq!(told, [1, 1, 0]);

@@ -9,14 +9,14 @@ edition = "2024"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-brasfoot-model = { path = "crates/model" }
-brasfoot-engine = { path = "crates/engine" }
-brasfoot-simulation = { path = "crates/simulation" }
-brasfoot-systems = { path = "crates/systems" }
-brasfoot-persistence = { path = "crates/persistence" }
-brasfoot-online = { path = "crates/online" }
-brasfoot-i18n = { path = "crates/i18n" }
-brasfoot-datapack = { path = "crates/datapack" }
+neofoot-model = { path = "crates/model" }
+neofoot-engine = { path = "crates/engine" }
+neofoot-simulation = { path = "crates/simulation" }
+neofoot-systems = { path = "crates/systems" }
+neofoot-persistence = { path = "crates/persistence" }
+neofoot-online = { path = "crates/online" }
+neofoot-i18n = { path = "crates/i18n" }
+neofoot-datapack = { path = "crates/datapack" }
 
 # The app must stay fluid in a plain `cargo run`: dependencies (egui, wgpu, image) are always
 # built optimized, the workspace's own code lightly.

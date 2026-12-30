@@ -3,10 +3,10 @@
 //! quote and works (`simulation::human::stadium`). With the mod's `PATRIMONIO` on, the toolbar
 //! opens the mod's window instead and this one is its "Tela Clássica do Jogo".
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::stadium::{self as expansion, Quote};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
+use neofoot_simulation::human::stadium::{self as expansion, Quote};
 use eframe::egui::{self, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -50,7 +50,7 @@ impl StadiumState {
 
 /// `best.v.a(eg.tR, club)`: the main screen's competition kind is the league's (1).
 fn suggested(world: &World, club: ClubId) -> [i32; 4] {
-    brasfoot_engine::stadium::default_prices(world, 1, club)
+    neofoot_engine::stadium::default_prices(world, 1, club)
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut StadiumState, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {

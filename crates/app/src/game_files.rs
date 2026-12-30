@@ -6,7 +6,7 @@ use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use brasfoot_model::names::NameLists;
+use neofoot_model::names::NameLists;
 
 use crate::patches::Library;
 
@@ -39,9 +39,10 @@ impl GameFiles {
         self
     }
 
-    /// `BRASFOOT_GAME_DIR`, or the default install folder.
+    /// `NEOFOOT_GAME_DIR` / `BRASFOOT_GAME_DIR`, or the default install folder.
     pub fn locate() -> Self {
-        let dir = std::env::var_os("BRASFOOT_GAME_DIR")
+        let dir = std::env::var_os("NEOFOOT_GAME_DIR")
+            .or_else(|| std::env::var_os("BRASFOOT_GAME_DIR"))
             .map(PathBuf::from)
             .unwrap_or_else(|| home().join(".local/share/brasfoot"));
         Self::locate_at(&dir)
@@ -96,19 +97,19 @@ impl GameFiles {
     /// A club's kit (0 to 2) as an image URI: only the clubs of the data packs have them, and not
     /// all have the three.
     pub fn kit(&self, ctx: &eframe::egui::Context, file_ref: &str, kit: usize) -> Option<String> {
-        let name = brasfoot_datapack::format::KITS.get(kit)?;
+        let name = neofoot_datapack::format::KITS.get(kit)?;
         file_ref.contains('/').then(|| self.patches.picture(ctx, &format!("clubs/{file_ref}/{name}"))).flatten()
     }
 
     /// Whether a trophy's picture exists (`aq.w`): in the data packs (see
-    /// `brasfoot_datapack::trophies`) or in the game folder.
+    /// `neofoot_datapack::trophies`) or in the game folder.
     pub fn has_trophy(&self, name: &str) -> bool {
-        brasfoot_datapack::trophies::pack_path(name).is_some_and(|p| self.patches.has(&p)) || self.trophy_on_disk(name).is_some()
+        neofoot_datapack::trophies::pack_path(name).is_some_and(|p| self.patches.has(&p)) || self.trophy_on_disk(name).is_some()
     }
 
     /// A trophy's picture (`aq.x`) as an image URI, from the data packs or the game folder.
     pub fn trophy(&self, ctx: &eframe::egui::Context, name: &str) -> Option<String> {
-        if let Some(uri) = brasfoot_datapack::trophies::pack_path(name).and_then(|p| self.patches.picture(ctx, &p)) {
+        if let Some(uri) = neofoot_datapack::trophies::pack_path(name).and_then(|p| self.patches.picture(ctx, &p)) {
             return Some(uri);
         }
         self.trophy_on_disk(name).map(|p| format!("file://{}", p.display()))
@@ -131,7 +132,7 @@ impl GameFiles {
 
     /// The data packs' drawing of a club's stadium as an image URI, for the clubs that have one.
     pub fn own_stadium(&self, ctx: &eframe::egui::Context, file_ref: &str) -> Option<String> {
-        file_ref.contains('/').then(|| self.patches.picture(ctx, &format!("clubs/{file_ref}/{}", brasfoot_datapack::format::STADIUM))).flatten()
+        file_ref.contains('/').then(|| self.patches.picture(ctx, &format!("clubs/{file_ref}/{}", neofoot_datapack::format::STADIUM))).flatten()
     }
 
     /// The drawing of a club's stadium as an image URI: the data packs' one, or the same for every
@@ -224,11 +225,19 @@ pub fn home() -> PathBuf {
 }
 
 /// Where this app keeps its own saves (`.bfn`).
+/// Falls back to the legacy `brasfoot-next` folder when it already exists and `neofoot` does not,
+/// so existing players keep their careers and patches untouched.
 pub fn data_dir() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
+    let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".local/share"))
-        .join("brasfoot-next")
+        .unwrap_or_else(|| home().join(".local/share"));
+    let neofoot = base.join("neofoot");
+    let legacy = base.join("brasfoot-next");
+    if !neofoot.exists() && legacy.exists() {
+        legacy
+    } else {
+        neofoot
+    }
 }
 
 pub fn file_stem(path: &Path) -> String {

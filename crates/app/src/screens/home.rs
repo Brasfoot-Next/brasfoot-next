@@ -3,8 +3,8 @@
 //! Rating column). The original paints the left side in the club's colors (`ah.kB()`,
 //! `ah.kC()`) and lets the player change them (`J-a-bb`); here the whole app keeps one theme.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, PlayerId};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, PlayerId};
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
@@ -57,7 +57,7 @@ pub fn show(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &Gam
 /// The squad as the main screen lists it (`h.y`, `h.a.abe`): position, style, strength, stars
 /// first. The original sorts the player's squad in place each time it builds this screen
 /// (`eg.qJ`); that comes with the human club's day.
-fn listed_squad(world: &brasfoot_model::world::World, club: brasfoot_model::ids::ClubId) -> Vec<PlayerId> {
+fn listed_squad(world: &neofoot_model::world::World, club: neofoot_model::ids::ClubId) -> Vec<PlayerId> {
     let mut squad = world.club(club).squad.clone();
     squad.sort_by(|&a, &b| {
         let (x, y) = (world.player(a), world.player(b));
@@ -251,7 +251,7 @@ fn next_match(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
     };
     let g = world.game_match(m);
     let home = g.home == Some(s.club);
-    let derby = brasfoot_simulation::matchday_rivalry(world, m);
+    let derby = neofoot_simulation::matchday_rivalry(world, m);
     let key = match (home, derby) {
         (true, false) => "home-next-home",
         (false, false) => "home-next-away",
@@ -371,7 +371,7 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             x.market_value,
             x.salary,
             x.fitness,
-            brasfoot_engine::tactics::best_value(world, p),
+            neofoot_engine::tactics::best_value(world, p),
             assists,
             goals,
             games,
@@ -612,9 +612,9 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
 }
 
 /// `Torcida.dica()`: tooltip for the fan confidence bar on the main screen.
-fn fan_tooltip(t: &Translator, world: &brasfoot_model::world::World, config: &brasfoot_systems::config::ModConfig) -> String {
-    let conf = brasfoot_systems::fans::confidence(world);
-    let members = format::mi(t, brasfoot_systems::fans::monthly_members(world, config));
+fn fan_tooltip(t: &Translator, world: &neofoot_model::world::World, config: &neofoot_systems::config::ModConfig) -> String {
+    let conf = neofoot_systems::fans::confidence(world);
+    let members = format::mi(t, neofoot_systems::fans::monthly_members(world, config));
     let mut lines = vec![
         t.text("fans-tooltip-header", Some(&args([("value", conf.to_string())]))),
         t.text("fans-tooltip-members", Some(&args([("amount", members)]))),
@@ -625,7 +625,7 @@ fn fan_tooltip(t: &Translator, world: &brasfoot_model::world::World, config: &br
         lines.push(t.text("fans-tooltip-recent", None));
         for r in reasons.iter().rev().take(6) {
             let effect = if r.change > 0 { format!("+{}", r.change) } else { r.change.to_string() };
-            let why = brasfoot_i18n::labels::fan_event(t, &r.why);
+            let why = neofoot_i18n::labels::fan_event(t, &r.why);
             lines.push(t.text("fans-tooltip-reason-line", Some(&args([("effect", effect), ("why", why)]))));
         }
     }

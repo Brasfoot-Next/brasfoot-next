@@ -3,10 +3,10 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::rng::JavaRandom;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::rng::JavaRandom;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
 
 use crate::hooks::MatchHooks;
 use crate::value::mod_value;
@@ -73,7 +73,7 @@ pub struct TacticsMatch {
 /// Smart AI: a match of a human club, of a competition of a human club's country or of a
 /// continental or world competition. These get the full forecast; the rest the AI rules
 /// without their noise, which is far cheaper.
-pub fn matters_to_human(world: &World, m: brasfoot_model::ids::MatchId) -> bool {
+pub fn matters_to_human(world: &World, m: neofoot_model::ids::MatchId) -> bool {
     let g = world.game_match(m);
     if [g.home, g.away].into_iter().flatten().any(|c| world.club(c).human) {
         return true;
@@ -175,11 +175,11 @@ fn fit(world: &World, l: &Lineup) -> [f64; 3] {
         let slot = l.slot(world, p);
         let player = world.player(p);
         if (18..=25).contains(&slot) {
-            speed += player.attributes[brasfoot_model::player::attribute::SPEED] as f64;
+            speed += player.attributes[neofoot_model::player::attribute::SPEED] as f64;
             ns += 1;
         }
         if (3..=8).contains(&slot) || (11..=13).contains(&slot) {
-            defending += player.attributes[brasfoot_model::player::attribute::DEFENDING] as f64;
+            defending += player.attributes[neofoot_model::player::attribute::DEFENDING] as f64;
             nd += 1;
         }
     }
@@ -663,12 +663,12 @@ pub fn best_kind(world: &World, p: PlayerId) -> usize {
 /// The player's role: the kind of `Motor.melhorTipo` with individual skills (as `BaseDialog`
 /// shows it next to the value), the traits' guess without them, where every kind of a position
 /// is worth the same.
-pub fn role(world: &World, p: PlayerId) -> brasfoot_model::player::Role {
+pub fn role(world: &World, p: PlayerId) -> neofoot_model::player::Role {
     role_of(world, world.player(p))
 }
 
 /// [`role`] for a player in hand.
-pub fn role_of(world: &World, player: &brasfoot_model::saved::Player) -> brasfoot_model::player::Role {
+pub fn role_of(world: &World, player: &neofoot_model::saved::Player) -> neofoot_model::player::Role {
     if !individual(world) {
         return player.role_from_traits();
     }
@@ -681,7 +681,7 @@ pub fn role_of(world: &World, player: &brasfoot_model::saved::Player) -> brasfoo
             kind = t;
         }
     }
-    brasfoot_model::player::Role::ALL[kind]
+    neofoot_model::player::Role::ALL[kind]
 }
 
 /// `Motor.titular`: in the club's last line-up.

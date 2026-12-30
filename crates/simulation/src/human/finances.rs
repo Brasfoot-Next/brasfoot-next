@@ -2,8 +2,8 @@
 // time up to a limit by division (C.m), paid back 500 thousand at a time (C.l), at 3% a month
 // (C.eP).
 
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
 
 /// The most a club can owe (`C.m`): by its division, the first when outside 1 to 4.
 pub fn emergency_limit(world: &World, club: ClubId) -> i32 {

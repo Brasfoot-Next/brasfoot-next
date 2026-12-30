@@ -61,6 +61,13 @@ pub fn image(ctx: &egui::Context, uri: String, size: f32) -> egui::Image<'static
     egui::Image::new(uri)
 }
 
+/// Any picture scaled down here to fit a square of `size` points, centered in it, for the same
+/// reason as the small crests; `None` while it is not ready.
+pub fn scaled_down(ctx: &egui::Context, uri: &str, size: f32) -> Option<egui::Image<'static>> {
+    let side = ((size * ctx.pixels_per_point()).round() as usize).clamp(1, MAX_SIDE);
+    texture(ctx, uri, side, false).map(|texture| egui::Image::from_texture(egui::load::SizedTexture::from_handle(&texture)))
+}
+
 fn texture(ctx: &egui::Context, uri: &str, side: usize, volume: bool) -> Option<TextureHandle> {
     let cache = ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Cache>>>(egui::Id::unique("crest-volume")).clone());
     let mut cache = cache.lock().ok()?;

@@ -504,9 +504,8 @@ pub fn stadium_title(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: 
         ui,
         |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 24.0), egui::Sense::hover());
-            let image = egui::Image::new(uri).show_loading_spinner(false);
-            if let Some(size) = image.load_and_calc_size(ui, rect.size()) {
-                image.paint_at(ui, egui::Rect::from_center_size(rect.center(), size));
+            if let Some(image) = crate::screens::crest_volume::scaled_down(ui.ctx(), &uri, rect.width()) {
+                image.paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width(), rect.width())));
             }
             ui.add_space(6.0);
         },

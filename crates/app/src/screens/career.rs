@@ -1181,10 +1181,9 @@ fn tool_button_with(ui: &mut egui::Ui, t: &Translator, key: &str, glyph: &str, o
     // modern layout; the screens not ported yet are dimmed and their tooltip says so
     if layout::current() == Layout::Modern && let Some(uri) = own {
         // a drawing is wider than an icon: a little more room, or it would look smaller
-        let room = icon_rect.size() * egui::vec2(1.2, 1.03);
-        let image = egui::Image::new(uri).show_loading_spinner(false);
-        if let Some(size) = image.load_and_calc_size(ui, room) {
-            image.paint_at(ui, egui::Rect::from_center_size(icon_rect.center(), size));
+        let size = icon_size * 1.2;
+        if let Some(image) = super::crest_volume::scaled_down(ui.ctx(), &uri, size) {
+            image.paint_at(ui, egui::Rect::from_center_size(icon_rect.center(), egui::vec2(size, size)));
         }
     } else if layout::current() == Layout::Modern && let Some((uri, bytes)) = menu_picture(glyph) {
         let tint = if enabled { egui::Color32::WHITE } else { egui::Color32::WHITE.gamma_multiply(0.35) };

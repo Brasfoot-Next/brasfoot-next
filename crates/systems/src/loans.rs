@@ -5,11 +5,11 @@
 
 use std::collections::HashSet;
 
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::LoansState;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::LoansState;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
 
 use crate::economy::{ai_clubs, is_human};
 use crate::market::{starters_average, value};
@@ -165,7 +165,7 @@ impl Mod<'_> {
         if self.parent_of(to) == Some(owner) || self.parent_of(owner) == Some(to) {
             return 0;
         }
-        brasfoot_model::rng::java_round(self.world.player(p).market_value as f64 * FEE)
+        neofoot_model::rng::java_round(self.world.player(p).market_value as f64 * FEE)
     }
 
     /// `Emprestimos.pagar(ah, ah, long, boolean)`: a fee (category 1) or a fine (9 for the
@@ -219,7 +219,7 @@ impl Mod<'_> {
     }
 
     /// `Emprestimos.multar(I)`
-    fn fine_loanees(&mut self, m: brasfoot_model::ids::MatchId) {
+    fn fine_loanees(&mut self, m: neofoot_model::ids::MatchId) {
         let g = self.world.game_match(m);
         let (Some(home), Some(away)) = (g.home, g.away) else { return };
         for i in 0..self.world.game.loans.len() {
@@ -249,7 +249,7 @@ impl Mod<'_> {
 }
 
 /// `Emprestimos.jogou(I, F)`: started the match or came on (a substitution, event 6, names both).
-fn played_in(world: &World, m: brasfoot_model::ids::MatchId, p: PlayerId) -> bool {
+fn played_in(world: &World, m: neofoot_model::ids::MatchId, p: PlayerId) -> bool {
     let g = world.game_match(m);
     if g.home_starters.contains(&p) || g.away_starters.contains(&p) {
         return true;

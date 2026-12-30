@@ -3,11 +3,11 @@
 //! (`Mercado.mostrarPropostas`), one after another. Selling or lending rebuilds the main screen,
 //! which runs the mod's clock again (`best.S.aY(2)`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::player::attribute;
-use brasfoot_model::world::World;
-use brasfoot_systems::windows::SquadOffer;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::PlayerId;
+use neofoot_model::player::attribute;
+use neofoot_model::world::World;
+use neofoot_systems::windows::SquadOffer;
 use eframe::egui::{self, Align2, Color32, Rect, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -19,7 +19,7 @@ use crate::{format, glyphs, motion, theme};
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
     // Mercado.mostrar: an offer for a player no longer at a human club is not shown
     while let Some(&offer) = s.career.systems.squad_offers.first() {
-        let shown = s.career.world.player(offer.player).club.is_some_and(|c| brasfoot_systems::economy::is_human(&s.career.world, c));
+        let shown = s.career.world.player(offer.player).club.is_some_and(|c| neofoot_systems::economy::is_human(&s.career.world, c));
         if shown {
             break;
         }
@@ -134,7 +134,7 @@ fn player(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFiles
     let mut y = inner.top() + 66.0;
     let label = |ui: &egui::Ui, i: usize, y: f32, key: &str| ui.painter().text(pos2(column(i), y), Align2::LEFT_CENTER, t.text(key, None), theme::regular(12.5), theme::MUTED);
     let value = |ui: &egui::Ui, i: usize, y: f32, text: String| ui.painter().text(pos2(column(i) + half, y), Align2::RIGHT_CENTER, text, theme::bold(12.5), theme::TEXT);
-    let overall = brasfoot_engine::tactics::best_value(world, p);
+    let overall = neofoot_engine::tactics::best_value(world, p);
     let contract = format::date(t, &s.career.runtime.clock, x.contract_until);
     for (left, right) in [
         (("player-strength", x.strength.to_string()), ("squad-column-salary", format::money(t, x.salary as i64))),

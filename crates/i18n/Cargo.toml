@@ -1,5 +1,5 @@
 [package]
-name = "brasfoot-i18n"
+name = "neofoot-i18n"
 version.workspace = true
 edition.workspace = true
 
@@ -7,4 +7,4 @@ edition.workspace = true
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
 unic-langid = "0.9.6"
-brasfoot-model.workspace = true
+neofoot-model.workspace = true

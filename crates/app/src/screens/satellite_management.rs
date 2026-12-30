@@ -2,11 +2,11 @@
 //! its board (coach, wage cap, transfer budget), its brand (name, colours, crest) and the
 //! automatic moves of players with the parent. Every action is `systems::satellite_management`'s.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CoachId};
-use brasfoot_model::mods::{CrestDesign, SatelliteBoard, SatelliteGoal, SatelliteManagement, SatelliteRules};
-use brasfoot_model::world::World;
-use brasfoot_systems::satellite_management::{GoalProgress, ManagementError, Standing};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CoachId};
+use neofoot_model::mods::{CrestDesign, SatelliteBoard, SatelliteGoal, SatelliteManagement, SatelliteRules};
+use neofoot_model::world::World;
+use neofoot_systems::satellite_management::{GoalProgress, ManagementError, Standing};
 use eframe::egui::{self, Color32, vec2};
 
 use crate::format;

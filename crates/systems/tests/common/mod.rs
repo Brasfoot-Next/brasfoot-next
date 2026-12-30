@@ -3,10 +3,10 @@
 
 #![allow(dead_code)] // each test uses its own part
 
-use brasfoot_i18n::{Translator, labels};
-use brasfoot_model::brands;
-use brasfoot_model::mods::{StaffMember, StaffRole};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, labels};
+use neofoot_model::brands;
+use neofoot_model::mods::{StaffMember, StaffRole};
+use neofoot_model::world::World;
 
 /// `Economia.salvar()`, the processed transfers apart (a `HashSet`: compared sorted).
 pub fn economy_file(t: &Translator, world: &World) -> (String, Vec<String>) {
@@ -14,7 +14,7 @@ pub fn economy_file(t: &Translator, world: &World) -> (String, Vec<String>) {
 }
 
 /// [`economy_file`] of an economy state (the one last saved, say).
-pub fn economy_file_of(t: &Translator, world: &World, e: &brasfoot_model::mods::EconomyState) -> (String, Vec<String>) {
+pub fn economy_file_of(t: &Translator, world: &World, e: &neofoot_model::mods::EconomyState) -> (String, Vec<String>) {
     let mut out = format!("TEMPORADA\t{}\n", e.last_season);
     if e.cleaned {
         out += "SANEADO\t1\n";
@@ -124,7 +124,7 @@ pub fn gems_file(world: &World) -> String {
 }
 
 /// `Torcida.salvar()`; the dates as `best.a.f()` writes them.
-pub fn fans_file(t: &Translator, world: &World, clock: &brasfoot_model::clock::Clock) -> String {
+pub fn fans_file(t: &Translator, world: &World, clock: &neofoot_model::clock::Clock) -> String {
     let f = &world.mods.fans;
     let clean = |s: &str| s.replace(['\t', '\n'], " ");
     let mut out = String::new();
@@ -179,7 +179,7 @@ pub fn java_millions(v: i64) -> String {
 
 /// `Patrocinio.salvar()`
 pub fn master_sponsor_file(t: &Translator, world: &World) -> String {
-    use brasfoot_model::mods::MasterKind;
+    use neofoot_model::mods::MasterKind;
     let s = &world.mods.master_sponsor;
     let mut out = String::new();
     if let Some(k) = &s.contract {
@@ -206,7 +206,7 @@ pub fn master_sponsor_file(t: &Translator, world: &World) -> String {
 
 /// `Cotas.salvar()`; nothing before the first save (the first tick with a club).
 pub fn sponsor_slots_file(t: &Translator, world: &World) -> String {
-    use brasfoot_model::mods::{SlotContract, SlotKind, SponsorSlot};
+    use neofoot_model::mods::{SlotContract, SlotKind, SponsorSlot};
     let s = &world.mods.sponsor_slots;
     if s.club < 0 {
         return String::new();
@@ -246,7 +246,7 @@ pub fn sponsor_slots_file(t: &Translator, world: &World) -> String {
 /// `Investidor.salvar()`; nothing before the first tick.
 pub fn investor_file(world: &World) -> String {
     let s = &world.mods.investor;
-    if *s == brasfoot_model::mods::InvestorState::default() {
+    if *s == neofoot_model::mods::InvestorState::default() {
         return String::new();
     }
     let mut out = format!("SORTEIO\t{}\nPAGO\t{}\nAVALIADO\t{}\nCOBRANCA\t{}\t{}\n", s.year_drawn, s.year_paid, s.year_judged, s.club, s.complaints);
@@ -301,7 +301,7 @@ pub fn stadiums_file(world: &World) -> String {
 /// `Satelites.salvar()`: the networks as the mod writes them; the history's detail column, worded
 /// by the mod, is left out (and so on the Java side by the caller).
 pub fn satellites_file(t: &Translator, world: &World) -> String {
-    use brasfoot_model::mods::{LoanRole, SatellitePolicy};
+    use neofoot_model::mods::{LoanRole, SatellitePolicy};
     let Some(s) = &world.mods.satellites else { return String::new() };
     let clean = |t: &str| t.replace(['\t', '\n'], " ");
     let policy = |p: SatellitePolicy| match p {
@@ -325,7 +325,7 @@ pub fn satellites_file(t: &Translator, world: &World) -> String {
         out += &format!("PAPEL\t{}\t{}\n", clean(k), role(*r));
     }
     for h in s.history.iter().skip(s.history.len().saturating_sub(120)) {
-        let kind = t.text(brasfoot_i18n::labels::satellite_event_key(&h.event), None);
+        let kind = t.text(neofoot_i18n::labels::satellite_event_key(&h.event), None);
         out += &format!("HIST\t{}\t{}\t{}\t{}\n", h.year, clean(&kind), clean(h.parent.as_deref().unwrap_or("-")), clean(h.satellite.as_deref().unwrap_or("-")));
     }
     out
@@ -341,7 +341,7 @@ pub fn satellites_java(text: &str) -> String {
 
 /// `Credito.salvar()`; the statuses come from a `HashMap` and are compared sorted.
 pub fn credit_file(world: &World) -> String {
-    use brasfoot_model::mods::CreditStage;
+    use neofoot_model::mods::CreditStage;
     let Some(b) = &world.mods.credit else { return String::new() };
     let mut out = format!("PROXIMO_ID\t{}\n", b.next_id);
     for (_, loans) in &b.loans {
@@ -390,7 +390,7 @@ pub fn loans_file(world: &World) -> String {
 
 /// `SuperMundial.salvar()`, its lines sorted (the original walks `HashMap`s).
 pub fn super_mundial_file(t: &Translator, world: &World) -> Vec<String> {
-    use brasfoot_i18n::labels;
+    use neofoot_i18n::labels;
     let s = &world.mods.super_mundial;
     let clean = |t: &str| t.replace(['\t', '\n'], " ");
     let mut out = Vec::new();
@@ -456,7 +456,7 @@ pub fn youth_league_file(t: &Translator, world: &World) -> String {
         out += &format!("TITULAR\t{}\n", clean(&k));
     }
     for m in &s.matches {
-        let goals: Vec<String> = m.goals.iter().map(|g| brasfoot_i18n::labels::youth_league_goal(t, g)).collect();
+        let goals: Vec<String> = m.goals.iter().map(|g| neofoot_i18n::labels::youth_league_goal(t, g)).collect();
         out += &format!(
             "JOGO\t{}\t{}\t{:02}/{:02}/{:04}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             m.round,
@@ -532,8 +532,8 @@ pub fn youth_league_history_file(t: &Translator, world: &World) -> String {
             h.country,
             clean(&h.champion),
             clean(&h.runner_up),
-            clean(&brasfoot_i18n::labels::youth_league_top_scorer(t, h)),
-            clean(&brasfoot_i18n::labels::youth_league_best_player(t, h, &comma)),
+            clean(&neofoot_i18n::labels::youth_league_top_scorer(t, h)),
+            clean(&neofoot_i18n::labels::youth_league_best_player(t, h, &comma)),
             h.player_position
         );
     }

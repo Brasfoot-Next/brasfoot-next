@@ -51,7 +51,7 @@ jobs:
         env:
           # the online rooms' relay, as in release.yml
           BF_RELAY_URL: ${{ vars.BF_RELAY_URL }}
-        run: trunk build --release --public-url /brasfoot-next/
+        run: trunk build --release --public-url /neofoot/
 
       - name: Stamp the build, so open tabs see a new deploy
         run: |

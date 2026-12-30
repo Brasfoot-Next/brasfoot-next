@@ -2,13 +2,13 @@
 //! clubs; edit `club.toml`, crests, kits and classic rivalries; manage `squad.csv` and `youth.csv`
 //! with 1-click toggles, player creation/editing, transfers between clubs and squad generation.
 
-use brasfoot_datapack::codes;
-use brasfoot_datapack::format::{
+use neofoot_datapack::codes;
+use neofoot_datapack::format::{
     CLUB, CREST, ClubFile, CoachFile, KITS, SQUAD, StadiumFile, YOUTH,
 };
-use brasfoot_datapack::legacy::slug;
-use brasfoot_datapack::read::is_slug;
-use brasfoot_i18n::{Translator, args};
+use neofoot_datapack::legacy::slug;
+use neofoot_datapack::read::is_slug;
+use neofoot_i18n::{Translator, args};
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -1241,7 +1241,7 @@ impl EditorScreen {
             },
         };
 
-        if let Ok(bytes) = brasfoot_datapack::write::club_bytes(&club_file) {
+        if let Ok(bytes) = neofoot_datapack::write::club_bytes(&club_file) {
             self.write_patch_file(&format!("clubs/{target_id}/{CLUB}"), bytes);
         }
 
@@ -1259,7 +1259,7 @@ impl EditorScreen {
                 self.rng_seed,
                 Some(&mut self.name_lists),
             );
-            if let Ok(csv_bytes) = brasfoot_datapack::write::players_bytes(&squad) {
+            if let Ok(csv_bytes) = neofoot_datapack::write::players_bytes(&squad) {
                 self.write_patch_file(&format!("clubs/{target_id}/{SQUAD}"), csv_bytes);
             }
             let crest = crest_png(&club_file.name, &club_file.colors[0], &club_file.colors[1], self.club_form.crest_pattern);
@@ -1272,12 +1272,12 @@ impl EditorScreen {
             // Copy squad, youth and pictures to the new country folder and remove the old one
             if let Some(old_club) = self.composed.content.clubs.get(&old_id).cloned() {
                 if let Some(sq) = &old_club.squad
-                    && let Ok(b) = brasfoot_datapack::write::players_bytes(sq)
+                    && let Ok(b) = neofoot_datapack::write::players_bytes(sq)
                 {
                     self.write_patch_file(&format!("clubs/{target_id}/{SQUAD}"), b);
                 }
                 if let Some(yt) = &old_club.youth
-                    && let Ok(b) = brasfoot_datapack::write::players_bytes(yt)
+                    && let Ok(b) = neofoot_datapack::write::players_bytes(yt)
                 {
                     self.write_patch_file(&format!("clubs/{target_id}/{YOUTH}"), b);
                 }

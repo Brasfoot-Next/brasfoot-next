@@ -3,7 +3,7 @@
 //! investor's offer to buy the club (`Investidor`, "Proposta de compra do clube"). Both open by
 //! themselves on the main screen while the system keeps them waiting.
 
-use brasfoot_i18n::{Translator, args, labels};
+use neofoot_i18n::{Translator, args, labels};
 use eframe::egui::{self, Color32, vec2};
 
 use crate::game_files::GameFiles;
@@ -33,7 +33,7 @@ pub fn master_window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, 
                 modkit::item(None, None).inner_margin(12).show(&mut cols[i], |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(egui::RichText::new(labels::master_kind(t, k.kind).to_uppercase()).font(theme::bold(13.0)).color(GOLD));
-                    ui.label(egui::RichText::new(brasfoot_model::brands::MASTER_BRANDS[k.brand as usize]).font(theme::bold(16.0)).color(Color32::WHITE));
+                    ui.label(egui::RichText::new(neofoot_model::brands::MASTER_BRANDS[k.brand as usize]).font(theme::bold(16.0)).color(Color32::WHITE));
                     ui.add_space(4.0);
                     ui.label(egui::RichText::new(t.text("proposals-master-yearly", Some(&args([("amount", format::mi(t, k.yearly))])))).font(theme::bold(14.0)));
                     ui.label(egui::RichText::new(t.text("proposals-master-years", Some(&args([("years", k.years as i64)])))).font(theme::regular(12.0)).color(theme::MUTED));
@@ -66,7 +66,7 @@ pub fn investor_window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator
     let Some(offer) = s.career.world.mods.investor.shown.clone() else { return };
     let Some(me) = s.career.human_club() else { return };
     let club = s.career.world.club(me).name.clone();
-    let investor = brasfoot_model::brands::owner(offer.investor);
+    let investor = neofoot_model::brands::owner(offer.investor);
     let mut answer = None;
     let frame = egui::Frame::new().fill(theme::PANEL);
     let mut keep = true;

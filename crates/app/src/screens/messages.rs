@@ -2,12 +2,12 @@
 //! (`b.u`, the mod's `b.ar` renderer), the one picked on the right with the board's question
 //! when it may fine the player.
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::CoachId;
-use brasfoot_model::mods::SponsorNews;
-use brasfoot_model::saved::Message;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::CoachId;
+use neofoot_model::mods::SponsorNews;
+use neofoot_model::saved::Message;
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -72,8 +72,8 @@ fn text2(t: &Translator, m: &Message) -> String {
 /// Not in the original: what the commercial department tells about a sponsorship slot.
 fn sponsor_body(t: &Translator, news: &SponsorNews) -> String {
     let slot = news.slot().map(|slot| labels::sponsor_slot(t, slot, false)).unwrap_or_default();
-    let brand = brasfoot_model::brands::slot_brand;
-    let master = |b: u16| brasfoot_model::brands::MASTER_BRANDS[b as usize].to_owned();
+    let brand = neofoot_model::brands::slot_brand;
+    let master = |b: u16| neofoot_model::brands::MASTER_BRANDS[b as usize].to_owned();
     match news {
         SponsorNews::Offers { count, .. } => {
             let mut values = args([("count", *count)]);
@@ -257,14 +257,14 @@ fn shown(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::mods::{MasterContract, MasterKind, SlotContract, SlotKind, SponsorSlot};
+    use neofoot_model::mods::{MasterContract, MasterKind, SlotContract, SlotKind, SponsorSlot};
 
     #[test]
     fn the_commercial_department_tells_each_news() {
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         let slot = SponsorSlot::Sleeve;
         let contract = SlotContract { slot, brand: (0, 0), kind: SlotKind::Fixed, yearly: 2_000_000, bonus: 0, years: 3, valid_until: 0 };
-        let brand = brasfoot_model::brands::slot_brand((0, 0));
+        let brand = neofoot_model::brands::slot_brand((0, 0));
         for (news, says) in [
             (SponsorNews::Offers { slot, count: 1 }, "uma proposta. Ela vale"),
             (SponsorNews::Offers { slot, count: 3 }, "3 propostas. Elas valem"),
@@ -276,7 +276,7 @@ mod tests {
             let text = sponsor_body(&t, &news).replace(['\u{2068}', '\u{2069}'], "");
             assert!(text.contains(says) && text.contains("Manga"), "{text}");
         }
-        let master = brasfoot_model::brands::MASTER_BRANDS[0];
+        let master = neofoot_model::brands::MASTER_BRANDS[0];
         let contract = MasterContract { brand: 0, kind: MasterKind::Fixed, yearly: 2_000_000, bonus_top4: 0, bonus_league: 0, bonus_continental: 0, years: 3 };
         for (news, says) in [(SponsorNews::MasterSigned { contract }, "3 temporadas"), (SponsorNews::MasterEnded { brand: 0 }, "terminou")] {
             let text = sponsor_body(&t, &news).replace(['\u{2068}', '\u{2069}'], "");

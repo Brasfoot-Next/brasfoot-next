@@ -2,8 +2,8 @@
 //! (`ah.bZ(int)`), and whether the assistant coach picks it each week (`ah.M(boolean)`). Both are
 //! written at once, the original has no save button.
 
-use brasfoot_i18n::Translator;
-use brasfoot_model::ids::ClubId;
+use neofoot_i18n::Translator;
+use neofoot_model::ids::ClubId;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -13,7 +13,7 @@ use crate::screens::{menu, widgets};
 use crate::{motion, theme};
 
 /// `eg.qU()`: only with individual skills, for the human's club.
-pub fn available(world: &brasfoot_model::world::World, club: Option<ClubId>) -> bool {
+pub fn available(world: &neofoot_model::world::World, club: Option<ClubId>) -> bool {
     world.game.individual_skills && club.is_some()
 }
 

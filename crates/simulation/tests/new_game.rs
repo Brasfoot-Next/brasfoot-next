@@ -5,15 +5,15 @@
 
 use std::path::Path;
 
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::options::GameOptions;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
-use brasfoot_simulation::new_game::NewGame;
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::names::NameLists;
+use neofoot_model::options::GameOptions;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
+use neofoot_simulation::new_game::NewGame;
 
 fn fixtures() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -47,10 +47,10 @@ fn new_world_from(prefix: &str, international: bool, states: bool, year: i32) ->
     // the made-up teams, in the order the harness made them
     let mut files: Vec<_> = std::fs::read_dir(fixtures().join(format!("{prefix}sim-teams"))).unwrap().flatten().map(|e| e.path()).collect();
     files.sort();
-    let templates: Vec<_> = files.iter().map(|f| brasfoot_persistence::game_data::read_team(&std::fs::read(f).unwrap()).unwrap()).collect();
+    let templates: Vec<_> = files.iter().map(|f| neofoot_persistence::game_data::read_team(&std::fs::read(f).unwrap()).unwrap()).collect();
     let mut new_game = NewGame::new(templates.clone(), Vec::new());
     if states {
-        new_game.state_configs = brasfoot_persistence::game_data::read_state_league_configs(&fixtures().join("states-conf"));
+        new_game.state_configs = neofoot_persistence::game_data::read_state_league_configs(&fixtures().join("states-conf"));
     }
     for league in &mut new_game.leagues {
         league.selected = true;
@@ -64,7 +64,7 @@ fn new_world_from(prefix: &str, international: bool, states: bool, year: i32) ->
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     runtime.names = NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
     let mut world = World::default();
-    let mut hooks = brasfoot_engine::hooks::NoSystems::default();
+    let mut hooks = neofoot_engine::hooks::NoSystems::default();
     let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
     // SimHarness.player(): the harness drew each made-up player's traits (F.at(int)) before
     for t in &templates {
@@ -90,8 +90,8 @@ fn compare(mut world: World, runtime: &Runtime, fixture: &str) {
     world.number_players_for_save();
     world.number_competitions_for_save();
     world.relink_transfers();
-    brasfoot_model::messages::fill_date_texts(&mut world, &runtime.clock);
-    let java = brasfoot_persistence::import::import_s22(std::fs::read(fixtures().join(fixture)).unwrap()).unwrap();
+    neofoot_model::messages::fill_date_texts(&mut world, &runtime.clock);
+    let java = neofoot_persistence::import::import_s22(std::fs::read(fixtures().join(fixture)).unwrap()).unwrap();
     let expected = canonical(&java);
     if let Ok(dir) = std::env::var("BF_DUMP") {
         std::fs::write(Path::new(&dir).join("rust-new.txt"), canonical(&world)).unwrap();
@@ -123,15 +123,15 @@ fn new_game_with_the_state_leagues_matches_the_game() {
 fn human_coach_of_the_new_game_matches_the_game() {
     let (mut world, mut runtime) = new_world();
     let club = world.club_by_game_id(1).unwrap();
-    let mut hooks = brasfoot_engine::hooks::NoSystems::default();
+    let mut hooks = neofoot_engine::hooks::NoSystems::default();
     Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.hire_new_human_coach(club, "Técnico Fictício", 72);
     compare(world, &runtime, "coach-screen-start.s22");
 }
 
 /// The league stages on the calendar of a new world with the national teams and the
 /// international club cups.
-fn scheduled_league_stages(world: &World) -> Vec<brasfoot_model::ids::StageId> {
-    let mut stages: Vec<_> = world.game.days.iter().flat_map(|d| d.stages.iter().copied()).filter(|&s| world.stage(s).class == brasfoot_model::saved::StageKind::League).collect();
+fn scheduled_league_stages(world: &World) -> Vec<neofoot_model::ids::StageId> {
+    let mut stages: Vec<_> = world.game.days.iter().flat_map(|d| d.stages.iter().copied()).filter(|&s| world.stage(s).class == neofoot_model::saved::StageKind::League).collect();
     stages.sort_by_key(|s| s.0);
     stages.dedup();
     stages
@@ -163,9 +163,9 @@ fn a_stage_left_with_no_team_passes_its_last_day() {
     world.competition_mut(gold_cup).main_stage = None;
     world.competition_mut(gold_cup).clubs.clear();
     let last = world.game.days.iter().rposition(|d| d.stages.contains(&stage)).expect("the stage's days");
-    let mut hooks = brasfoot_engine::hooks::NoSystems::default();
+    let mut hooks = neofoot_engine::hooks::NoSystems::default();
     while world.game.day.max(0) as usize <= last && !world.game.season_over {
-        brasfoot_simulation::advance(&mut world, &mut runtime, &mut hooks);
+        neofoot_simulation::advance(&mut world, &mut runtime, &mut hooks);
     }
     assert!(world.game.day as usize > last);
 }

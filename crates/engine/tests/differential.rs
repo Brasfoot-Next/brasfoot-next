@@ -7,14 +7,14 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use brasfoot_engine::clubs;
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_engine::lineup::pick_ai_lineup;
-use brasfoot_engine::simulate::{Play, prepare_squads};
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
+use neofoot_engine::clubs;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_engine::lineup::pick_ai_lineup;
+use neofoot_engine::simulate::{Play, prepare_squads};
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
 
 const FIRST_SEED: i64 = 1000;
 
@@ -192,8 +192,8 @@ fn dump_players(out: &mut String, world: &mut World, runtime: &Runtime) {
     }
 }
 
-fn dump_tactics(out: &mut String, world: &World, engine: &brasfoot_engine::engine::MatchEngine) {
-    use brasfoot_engine::tactics;
+fn dump_tactics(out: &mut String, world: &World, engine: &neofoot_engine::engine::MatchEngine) {
+    use neofoot_engine::tactics;
     let Some(p) = &engine.tactics else {
         writeln!(out, "T none").unwrap();
         return;
@@ -231,14 +231,14 @@ fn dump_tactics(out: &mut String, world: &World, engine: &brasfoot_engine::engin
     let mut v = String::from("V");
     for &p in &world.game_match(engine.game_match).home_starters {
         let player = world.player(p);
-        write!(v, " {}:{}[{} {}]", player.slot, brasfoot_engine::value::mod_value(true, player, player.slot), player.position, ints(&player.attributes)).unwrap();
+        write!(v, " {}:{}[{} {}]", player.slot, neofoot_engine::value::mod_value(true, player, player.slot), player.position, ints(&player.attributes)).unwrap();
     }
     writeln!(out, "{v}").unwrap();
 }
 
 fn play_day(tactics: bool) -> String {
     let bytes = std::fs::read(fixtures().join("engine-world.s22")).unwrap();
-    let mut world = brasfoot_persistence::import::import_s22(bytes).unwrap();
+    let mut world = neofoot_persistence::import::import_s22(bytes).unwrap();
     let mut runtime = Runtime::new(RandomSource::deterministic(FIRST_SEED));
     let mut hooks = NoSystems { tactics_off: !tactics };
     let mut out = String::new();

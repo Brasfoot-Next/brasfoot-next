@@ -1,11 +1,11 @@
 //! The loans (`a.bs`, "Jogadores emprestados"): the players on loan at the club (`SR.e(ah)`,
 //! up to 4) and the club's players on loan elsewhere (`SR.f(ah)`, up to 10).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
-use brasfoot_simulation::human::purchase::{BORROWED_MAX, LENT_MAX};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
+use neofoot_simulation::human::purchase::{BORROWED_MAX, LENT_MAX};
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

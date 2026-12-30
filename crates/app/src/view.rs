@@ -1,8 +1,8 @@
 //! What the screens read from the world: plain data for drawing, no text.
 
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId, StageId};
-use brasfoot_model::saved::StageKind;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId, StageId};
+use neofoot_model::saved::StageKind;
+use neofoot_model::world::World;
 
 /// A row of a table: the club and `ah.d(f.s)` {points, games, wins, draws, losses, for,
 /// against, difference}.
@@ -14,7 +14,7 @@ pub struct StandingRow {
 /// The clubs of a league stage in table order (`f.s.yK()`), or per group.
 pub fn standings(world: &World, stage: StageId) -> Vec<Vec<StandingRow>> {
     let s = world.stage(stage);
-    let row = |c: ClubId| StandingRow { club: c, numbers: brasfoot_simulation::clubs::stage_record_numbers(world, c, stage) };
+    let row = |c: ClubId| StandingRow { club: c, numbers: neofoot_simulation::clubs::stage_record_numbers(world, c, stage) };
     if s.groups.is_empty() {
         vec![s.clubs.iter().map(|&c| row(c)).collect()]
     } else {
@@ -25,7 +25,7 @@ pub fn standings(world: &World, stage: StageId) -> Vec<Vec<StandingRow>> {
 /// The stages of a competition worth showing, main first.
 pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
     let comp = world.competition(c);
-    let final_is_prelim = comp.class == brasfoot_model::saved::CompetitionKind::ChampionsLeague
+    let final_is_prelim = comp.class == neofoot_model::saved::CompetitionKind::ChampionsLeague
         || comp.final_round.is_some_and(|st| {
             let s = world.stage(st);
             s.format_code == 4000 || s.phase_code == 4000
@@ -38,7 +38,7 @@ pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
         comp.qualifying_round_3,
         comp.qualifying_round_4,
         // the Champions League's play-off of 2024 on comes after its table, below
-        comp.playoff_round.filter(|&p| world.stage(p).phase_code != brasfoot_simulation::champions_2024::PLAYOFF),
+        comp.playoff_round.filter(|&p| world.stage(p).phase_code != neofoot_simulation::champions_2024::PLAYOFF),
         comp.league,
         comp.second_league,
         comp.league_a,
@@ -68,7 +68,7 @@ pub fn stages_of(world: &World, c: CompetitionId) -> Vec<StageId> {
         if !out.contains(&s) {
             out.push(s);
             if Some(s) == comp.main_stage
-                && let Some(p) = comp.playoff_round.filter(|&p| world.stage(p).phase_code == brasfoot_simulation::champions_2024::PLAYOFF)
+                && let Some(p) = comp.playoff_round.filter(|&p| world.stage(p).phase_code == neofoot_simulation::champions_2024::PLAYOFF)
             {
                 out.push(p);
             }
@@ -93,7 +93,7 @@ pub fn competitions(world: &World) -> Vec<CompetitionId> {
     out.extend(world.game.national_super_cups.iter().copied());
     if world.game.plays_international_clubs {
         let g = &world.game;
-        let super_mundial = g.friendly_tournament.filter(|&c| brasfoot_systems::super_mundial::is_super_mundial(world, c));
+        let super_mundial = g.friendly_tournament.filter(|&c| neofoot_systems::super_mundial::is_super_mundial(world, c));
         for c in [
             g.champions_league,
             g.europa_league,
@@ -309,15 +309,15 @@ thread_local! {
     /// The coach of whoever plays on this screen (online, each one has his own), set by the
     /// career screen every frame; screens that only get the world read it through
     /// [`my_coach`]. Not in the world: it is not the room's state.
-    static ME: std::cell::Cell<Option<brasfoot_model::ids::CoachId>> = const { std::cell::Cell::new(None) };
+    static ME: std::cell::Cell<Option<neofoot_model::ids::CoachId>> = const { std::cell::Cell::new(None) };
 }
 
-pub fn set_me(me: Option<brasfoot_model::ids::CoachId>) {
+pub fn set_me(me: Option<neofoot_model::ids::CoachId>) {
     ME.with(|m| m.set(me));
 }
 
 /// The coach of whoever plays: his own online, else the first human coach.
-pub fn my_coach(world: &World) -> Option<brasfoot_model::ids::CoachId> {
+pub fn my_coach(world: &World) -> Option<neofoot_model::ids::CoachId> {
     ME.with(|m| m.get()).filter(|c| c.index() < world.coaches.len()).or_else(|| world.game.human_coaches.first().copied())
 }
 
@@ -329,7 +329,7 @@ pub fn my_club(world: &World) -> Option<ClubId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::saved::{KnockoutRound, Match, Stage};
+    use neofoot_model::saved::{KnockoutRound, Match, Stage};
 
     #[test]
     fn the_first_leg_is_of_the_same_tie_in_the_order_of_the_second() {

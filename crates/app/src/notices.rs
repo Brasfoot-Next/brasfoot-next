@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
-use brasfoot_i18n::{Args, Translator};
+use neofoot_i18n::{Args, Translator};
 use eframe::egui;
 use serde::Deserialize;
 
@@ -20,7 +20,7 @@ use crate::screens::widgets;
 use crate::{glyphs, motion, theme};
 
 /// The feed of notices, read on start (the `main` branch of the repository).
-pub const FEED_URL: &str = "https://raw.githubusercontent.com/Brasfoot-Next/brasfoot-next/main/notices.json";
+pub const FEED_URL: &str = "https://raw.githubusercontent.com/neofoot-app/neofoot/main/notices.json";
 /// The project's Discord server.
 pub const DISCORD_URL: &str = "https://discord.gg/Hf6BXCdGzK";
 
@@ -507,7 +507,7 @@ impl Localized {
     fn pick(&self, locale: &str) -> Option<String> {
         match self {
             Localized::One(text) => Some(text.clone()),
-            Localized::ByLocale(map) => map.get(locale).or_else(|| map.get(brasfoot_i18n::DEFAULT_LOCALE)).or_else(|| map.values().next()).cloned(),
+            Localized::ByLocale(map) => map.get(locale).or_else(|| map.get(neofoot_i18n::DEFAULT_LOCALE)).or_else(|| map.values().next()).cloned(),
         }
     }
 }
@@ -519,7 +519,7 @@ fn fetch_feed() {
         if !response.ok {
             return;
         }
-        for notice in parse_feed(&response.bytes, brasfoot_i18n::DEFAULT_LOCALE, today(), current_version()) {
+        for notice in parse_feed(&response.bytes, neofoot_i18n::DEFAULT_LOCALE, today(), current_version()) {
             push(notice);
         }
     });

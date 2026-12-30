@@ -4,11 +4,11 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::ids::*;
+use neofoot_model::ids::*;
 
 use crate::kryo::{Graph, NodeData, NodeId, Value};
 
-/// Arena kinds, in the order of [`brasfoot_model::world::World`]'s fields.
+/// Arena kinds, in the order of [`neofoot_model::world::World`]'s fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Arena {
     Player,

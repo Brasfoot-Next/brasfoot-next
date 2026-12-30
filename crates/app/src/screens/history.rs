@@ -1,7 +1,7 @@
 //! The Transfer History screen (`a.hC`, "Histórico de transferências"): every club's last 200
 //! transfers, or all of one club's when opened from `Times` (`a.hC(ah, 0)`, `hC.si()`).
 
-use brasfoot_i18n::Translator;
+use neofoot_i18n::Translator;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::format;
@@ -52,7 +52,7 @@ fn body(
     // hC.si(): newest first, the club's whole list or the last 200 of everybody's; a transfer
     // whose player is gone (ap.x() null) is left out
     let club_id = s.history_club.map(|c| world.club(c).id);
-    let shown: Vec<&brasfoot_model::saved::Transfer> = world
+    let shown: Vec<&neofoot_model::saved::Transfer> = world
         .game
         .transfers
         .iter()

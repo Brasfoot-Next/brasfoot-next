@@ -23,7 +23,7 @@ pub mod traits {
 /// The slot kinds of the mod's engine (`bfmod.Motor`: goleiro, zagueiro, lateral, ala, volante,
 /// meia, atacante, ponta), in its order: the role a player has inside his position. With
 /// individual skills the engine finds it from the attributes (`Motor.melhorTipo`,
-/// `brasfoot_engine::tactics::role`); without them every kind of a position is worth the same
+/// `neofoot_engine::tactics::role`); without them every kind of a position is worth the same
 /// and [`Role::from_traits`] reads it from the traits instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {

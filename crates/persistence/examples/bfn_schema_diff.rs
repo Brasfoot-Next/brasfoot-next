@@ -46,7 +46,7 @@ fn main() {
     let mut skip = vec![0u8; len];
     f.read_exact(&mut skip).unwrap();
     let old_value: ciborium::Value = ciborium::from_reader(zstd::Decoder::new(f).unwrap()).unwrap();
-    let world = brasfoot_persistence::import::import_s22(std::fs::read(&s22).unwrap()).unwrap();
+    let world = neofoot_persistence::import::import_s22(std::fs::read(&s22).unwrap()).unwrap();
     let mut bytes = Vec::new();
     ciborium::into_writer(&world, &mut bytes).unwrap();
     let new_value: ciborium::Value = ciborium::from_reader(&bytes[..]).unwrap();

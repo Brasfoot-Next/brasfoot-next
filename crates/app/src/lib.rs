@@ -19,7 +19,7 @@ pub mod view;
 #[cfg(target_arch = "wasm32")]
 pub mod web_saves;
 
-use brasfoot_i18n::Translator;
+use neofoot_i18n::Translator;
 use eframe::egui;
 
 use crate::career::Career;
@@ -102,17 +102,17 @@ impl App {
                     Ok("tables-state") => {
                         let world = &screen.career.world;
                         let club = screen.club;
-                        screen.standings_competition = (0..world.competitions.len() as u32).map(brasfoot_model::ids::CompetitionId).find(|&c| {
+                        screen.standings_competition = (0..world.competitions.len() as u32).map(neofoot_model::ids::CompetitionId).find(|&c| {
                             let comp = world.competition(c);
-                            comp.class == brasfoot_model::saved::CompetitionKind::StateChampionship && comp.league.is_some_and(|s| world.stage(s).clubs.contains(&club))
+                            comp.class == neofoot_model::saved::CompetitionKind::StateChampionship && comp.league.is_some_and(|s| world.stage(s).clubs.contains(&club))
                         });
                         screen.standings_stage = screen.standings_competition.map(|c| screens::standings::default_stage_index(&screen.career.world, c)).unwrap_or(0);
                         screen.tables_open = true;
                     }
                     Ok("calendar") => screen.calendar_open = true,
                     Ok("season-summary") => screen.summary = Some(screens::season_summary::SummaryState::new(&screen.career.world, &t)),
-                    Ok("pre-season") => screen.career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: true, new_season: false }),
-                    Ok("pre-season-tournament") => screen.career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: false, new_season: false }),
+                    Ok("pre-season") => screen.career.world.mods.pre_season = Some(neofoot_model::mods::PreSeason { friendlies: true, new_season: false }),
+                    Ok("pre-season-tournament") => screen.career.world.mods.pre_season = Some(neofoot_model::mods::PreSeason { friendlies: false, new_season: false }),
                     Ok("friendlies") => screen.open_friendlies(),
                     Ok("transfers") => {
                         screen.history_club = Some(screen.club);
@@ -126,10 +126,10 @@ impl App {
                     Ok("loans") => screen.loans = Some(screen.club),
                     Ok("squad-offer") => {
                         let world = &screen.career.world;
-                        let buyer = (0..world.clubs.len() as u32).map(brasfoot_model::ids::ClubId).find(|&c| c != screen.club);
+                        let buyer = (0..world.clubs.len() as u32).map(neofoot_model::ids::ClubId).find(|&c| c != screen.club);
                         if let (Some(&player), Some(buyer)) = (world.club(screen.club).squad.get(5), buyer) {
                             let value = world.player(player).market_value as i64 * 114 / 100;
-                            screen.career.systems.squad_offers.push(brasfoot_systems::windows::SquadOffer { player, buyer, value, loan: false });
+                            screen.career.systems.squad_offers.push(neofoot_systems::windows::SquadOffer { player, buyer, value, loan: false });
                         }
                     }
                     Ok("player") => screen.open_player = screen.career.world.club(screen.club).squad.get(5).copied(),
@@ -197,7 +197,7 @@ impl App {
                         if let Some(club) = screen.career.human_club()
                             && let Some(m) = view::next_match(&screen.career.world, club)
                         {
-                            let mut lineup = brasfoot_simulation::human::lineup::LineupScreen::open(&mut screen.career.world, club, m);
+                            let mut lineup = neofoot_simulation::human::lineup::LineupScreen::open(&mut screen.career.world, club, m);
                             lineup.pick_formation(&screen.career.world, 4);
                             if lineup.confirm(&mut screen.career.world).is_ok()
                                 && let Ok(round) = screen.career.start_live_round()

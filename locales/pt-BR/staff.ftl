@@ -1,5 +1,5 @@
 # The coaching staff (bfmod.Comissao): the roles, what each level brings, the professionals'
-# profiles (PERFIS); the names are data (brasfoot_model::brands)
+# profiles (PERFIS); the names are data (neofoot_model::brands)
 
 staff-role-analyst = Analista de desempenho
 staff-role-analyst-level-0 = Só a leitura do técnico: forma e médias dos últimos 5 jogos.

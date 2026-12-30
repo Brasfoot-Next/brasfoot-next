@@ -1,7 +1,7 @@
 // Prints which of the game's optional competitions a save uses (read only).
 fn main() {
     let path = std::env::args().nth(1).expect("a .s22");
-    let world = brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap();
+    let world = neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap();
     let g = &world.game;
     println!("season {} start year {} day {}", g.season, g.start_year, g.day);
     println!("plays_international_clubs {}", g.plays_international_clubs);

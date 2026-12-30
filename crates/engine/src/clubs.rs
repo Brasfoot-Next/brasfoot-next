@@ -1,7 +1,7 @@
 //! Club getters of `best.ah` that the match uses. Several fix the club as they read it.
 
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
 
 /// `ah.lp()`: the club is a national team (some country's `jn()`).
 pub fn is_national_team(world: &World, club: ClubId) -> bool {
@@ -10,7 +10,7 @@ pub fn is_national_team(world: &World, club: ClubId) -> bool {
 
 /// The pattern of `ah.kd()`, `ke()`, `lq()` and `lr()`: a designated player who left the club is
 /// forgotten, except by national teams, which keep him while he is in their squad.
-fn designated(world: &mut World, club: ClubId, get: fn(&mut brasfoot_model::saved::Club) -> &mut Option<PlayerId>) -> Option<PlayerId> {
+fn designated(world: &mut World, club: ClubId, get: fn(&mut neofoot_model::saved::Club) -> &mut Option<PlayerId>) -> Option<PlayerId> {
     let player = *get(world.club_mut(club));
     if let Some(p) = player
         && world.player(p).club != Some(club)

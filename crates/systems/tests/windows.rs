@@ -5,13 +5,13 @@
 
 use std::path::Path;
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_simulation::advance;
-use brasfoot_systems::ModSystems;
-use brasfoot_systems::config::ModConfig;
+use neofoot_model::clock::Clock;
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_simulation::advance;
+use neofoot_systems::ModSystems;
+use neofoot_systems::config::ModConfig;
 
 const AWARDS_ON: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=1\nPROPOSTAS=0\nJANELA_USUARIO=0\n\
 EMPRESTIMOS_IA=0\nPEDIDOS_EMPRESTIMO=0\nBASE=0\nPATROCINIO=0\nINVESTIDOR=0\nTORCIDA=0\nCOMISSAO=0\nCAMPEONATO_BASE=0\n\
@@ -20,7 +20,7 @@ PATRIMONIO=0\nESTADIOS=0\nCREDITO=0\nSATELITES=0\nMERCADO=DESLIGADO\n";
 #[test]
 fn the_windows_open_and_close_like_the_game() {
     let start = Path::new(env!("CARGO_MANIFEST_DIR")).join("../simulation/tests/fixtures/sim-start.s22");
-    let mut world = brasfoot_persistence::import::import_s22(std::fs::read(start).unwrap()).unwrap();
+    let mut world = neofoot_persistence::import::import_s22(std::fs::read(start).unwrap()).unwrap();
     let mut runtime = Runtime::new(RandomSource::deterministic(1000));
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     runtime.names = NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));

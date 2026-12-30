@@ -511,131 +511,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "brasfoot-datapack"
-version = "0.1.0"
-dependencies = [
- "brasfoot-model",
- "brasfoot-persistence",
- "brasfoot-simulation",
- "csv",
- "deunicode",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "toml",
- "zip",
-]
-
-[[package]]
-name = "brasfoot-engine"
-version = "0.1.0"
-dependencies = [
- "brasfoot-model",
- "brasfoot-persistence",
-]
-
-[[package]]
-name = "brasfoot-i18n"
-version = "0.1.0"
-dependencies = [
- "brasfoot-model",
- "fluent-bundle",
- "fluent-syntax",
- "unic-langid",
-]
-
-[[package]]
-name = "brasfoot-model"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "serde",
- "web-time",
-]
-
-[[package]]
-name = "brasfoot-next"
-version = "0.3.0"
-dependencies = [
- "brasfoot-datapack",
- "brasfoot-engine",
- "brasfoot-i18n",
- "brasfoot-model",
- "brasfoot-online",
- "brasfoot-persistence",
- "brasfoot-simulation",
- "brasfoot-systems",
- "deunicode",
- "eframe",
- "egui_extras",
- "egui_kittest",
- "ehttp",
- "ewebsock",
- "flate2",
- "image",
- "js-sys",
- "log",
- "pollster 0.4.0",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "ureq",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
- "zip",
-]
-
-[[package]]
-name = "brasfoot-online"
-version = "0.1.0"
-dependencies = [
- "brasfoot-model",
- "brasfoot-persistence",
- "ciborium",
- "serde",
- "zstd",
-]
-
-[[package]]
-name = "brasfoot-persistence"
-version = "0.1.0"
-dependencies = [
- "brasfoot-model",
- "ciborium",
- "serde",
- "serde_json",
- "tempfile",
- "zstd",
-]
-
-[[package]]
-name = "brasfoot-simulation"
-version = "0.1.0"
-dependencies = [
- "brasfoot-engine",
- "brasfoot-model",
- "brasfoot-persistence",
- "serde",
-]
-
-[[package]]
-name = "brasfoot-systems"
-version = "0.1.0"
-dependencies = [
- "brasfoot-engine",
- "brasfoot-i18n",
- "brasfoot-model",
- "brasfoot-persistence",
- "brasfoot-simulation",
- "zstd",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2586,6 +2461,131 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "neofoot"
+version = "0.3.0"
+dependencies = [
+ "deunicode",
+ "eframe",
+ "egui_extras",
+ "egui_kittest",
+ "ehttp",
+ "ewebsock",
+ "flate2",
+ "image",
+ "js-sys",
+ "log",
+ "neofoot-datapack",
+ "neofoot-engine",
+ "neofoot-i18n",
+ "neofoot-model",
+ "neofoot-online",
+ "neofoot-persistence",
+ "neofoot-simulation",
+ "neofoot-systems",
+ "pollster 0.4.0",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "ureq",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "zip",
+]
+
+[[package]]
+name = "neofoot-datapack"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "deunicode",
+ "neofoot-model",
+ "neofoot-persistence",
+ "neofoot-simulation",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
+ "zip",
+]
+
+[[package]]
+name = "neofoot-engine"
+version = "0.1.0"
+dependencies = [
+ "neofoot-model",
+ "neofoot-persistence",
+]
+
+[[package]]
+name = "neofoot-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-syntax",
+ "neofoot-model",
+ "unic-langid",
+]
+
+[[package]]
+name = "neofoot-model"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "serde",
+ "web-time",
+]
+
+[[package]]
+name = "neofoot-online"
+version = "0.1.0"
+dependencies = [
+ "ciborium",
+ "neofoot-model",
+ "neofoot-persistence",
+ "serde",
+ "zstd",
+]
+
+[[package]]
+name = "neofoot-persistence"
+version = "0.1.0"
+dependencies = [
+ "ciborium",
+ "neofoot-model",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zstd",
+]
+
+[[package]]
+name = "neofoot-simulation"
+version = "0.1.0"
+dependencies = [
+ "neofoot-engine",
+ "neofoot-model",
+ "neofoot-persistence",
+ "serde",
+]
+
+[[package]]
+name = "neofoot-systems"
+version = "0.1.0"
+dependencies = [
+ "neofoot-engine",
+ "neofoot-i18n",
+ "neofoot-model",
+ "neofoot-persistence",
+ "neofoot-simulation",
+ "zstd",
 ]
 
 [[package]]

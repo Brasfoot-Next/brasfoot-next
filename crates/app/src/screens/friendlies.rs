@@ -5,10 +5,10 @@
 //! other; here they are the two tabs of one window, and "Começar temporada" is the "Não" and the
 //! end of both.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
-use brasfoot_simulation::friendlies::{FriendlyAnswer, TournamentFormula};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
+use neofoot_simulation::friendlies::{FriendlyAnswer, TournamentFormula};
 use eframe::egui::{self, Color32, RichText};
 
 use crate::career::{Career, CareerError};
@@ -210,7 +210,7 @@ fn propose(career: &mut Career, state: &mut FriendlyState, t: &Translator) {
 }
 
 /// The date of a calendar day with its weekday, "Sáb 15/01/2028".
-fn day_text(t: &Translator, world: &World, clock: &brasfoot_model::clock::Clock, day: usize) -> String {
+fn day_text(t: &Translator, world: &World, clock: &neofoot_model::clock::Clock, day: usize) -> String {
     let date = world.game.days[day].date;
     let weekday = t.text(&format!("weekday-short-{}", clock.fields(date).weekday), None);
     t.text("friendly-date", Some(&args([("weekday", weekday), ("date", format::date(t, clock, date))])))

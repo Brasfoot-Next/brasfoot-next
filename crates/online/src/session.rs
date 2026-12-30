@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use brasfoot_model::ids::CoachId;
-use brasfoot_model::world::World;
+use neofoot_model::ids::CoachId;
+use neofoot_model::world::World;
 
 use crate::protocol::{MAX_COACHES, Member, Offer, PROTOCOL, PeerId, Phase, PlayerKey, Refusal, Role, RoomState, RoundMove, ToHost, ToPeer};
 use crate::sync::{self, Arena, Changes, Conflict, Part, Snapshot};
@@ -22,7 +22,7 @@ pub type Out = (Target, ToPeer);
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostEvent {
     /// A player takes a club (`Career::add_human_coach`), then [`Host::assign`].
-    TakeClub { key: PlayerKey, club: brasfoot_model::ids::ClubId, coach_name: String, nationality: i32 },
+    TakeClub { key: PlayerKey, club: neofoot_model::ids::ClubId, coach_name: String, nationality: i32 },
     /// A player's move in the live round.
     Round { key: PlayerKey, action: RoundMove },
     /// A chat line, to show on the host's screen too.
@@ -82,7 +82,7 @@ impl Host {
 
     /// A minute of the live round: the round as the host's screen has it and what changed in
     /// the day's matches, clubs and players (`only`); the rest goes with the next [`Self::flush`].
-    pub fn round_frame(&mut self, world: &World, only: &[(Arena, u32)], round: Vec<u8>, waiting: Option<(PlayerKey, brasfoot_model::ids::MatchId, bool, u32)>, over: bool) -> Out {
+    pub fn round_frame(&mut self, world: &World, only: &[(Arena, u32)], round: Vec<u8>, waiting: Option<(PlayerKey, neofoot_model::ids::MatchId, bool, u32)>, over: bool) -> Out {
         let changes = self.snapshot.diff_parts(world, Some(only), &[Part::Game]);
         if !changes.is_empty() {
             self.snapshot.commit(&changes).expect("the host's own changes fit its snapshot");
@@ -469,7 +469,7 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::saved::{Club, Transfer};
+    use neofoot_model::saved::{Club, Transfer};
 
     fn world() -> World {
         let mut w = World::default();
@@ -505,8 +505,8 @@ mod tests {
 
     #[test]
     fn an_offer_goes_to_the_club_s_coach_and_the_answer_back_to_the_buyer() {
-        use brasfoot_model::ids::{ClubId, PlayerId};
-        use brasfoot_model::saved::{Coach, Player as Footballer};
+        use neofoot_model::ids::{ClubId, PlayerId};
+        use neofoot_model::saved::{Coach, Player as Footballer};
         let mut hw = world();
         hw.coaches.push(Coach { name: "Técnico A".into(), club_id: Some(ClubId(0)), ..Default::default() });
         hw.coaches.push(Coach { name: "Técnico B".into(), club_id: Some(ClubId(1)), ..Default::default() });

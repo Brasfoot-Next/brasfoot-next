@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
+use neofoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
 
 use crate::codes;
 use crate::format::*;

@@ -2,8 +2,8 @@
 // League (f.J) and the Copa Sudamericana (f.H), from their qualifying rounds to the final
 // knockout.
 
-use brasfoot_model::ids::{ClubId, CompetitionId, StageId};
-use brasfoot_model::rng::JavaRandom;
+use neofoot_model::ids::{ClubId, CompetitionId, StageId};
+use neofoot_model::rng::JavaRandom;
 
 use crate::Sim;
 use crate::continental::{Tie, separate_countries};

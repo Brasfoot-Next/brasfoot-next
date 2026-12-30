@@ -1,6 +1,6 @@
 //! What a competition's name is made of. The original composes some names in Portuguese
 //! (`f.s.getNome()`, and the names it gives the competitions it creates); here the parts are
-//! data, kept for history (the mod's awards) and turned into text by `brasfoot_i18n::labels`.
+//! data, kept for history (the mod's awards) and turned into text by `neofoot_i18n::labels`.
 
 use serde::{Deserialize, Serialize};
 

@@ -3,10 +3,10 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::java_hash::JavaHashMap;
-use brasfoot_model::mods::{ClubSeason, Idol};
-use brasfoot_model::world::World;
+use neofoot_model::ids::ClubId;
+use neofoot_model::java_hash::JavaHashMap;
+use neofoot_model::mods::{ClubSeason, Idol};
+use neofoot_model::world::World;
 
 use super::coaches::campaigns;
 use super::season::{Season, player_key};

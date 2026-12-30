@@ -1,10 +1,10 @@
 [package]
-name = "brasfoot-engine"
+name = "neofoot-engine"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-brasfoot-model.workspace = true
+neofoot-model.workspace = true
 
 [dev-dependencies]
-brasfoot-persistence = { path = "../persistence" }
+neofoot-persistence = { path = "../persistence" }

@@ -1,7 +1,7 @@
 // Port of the national cup's new format (f.f with phase code 2029): each round's winners are
 // drawn into the next one by f.f.ad, ao, as, at, au and av.
 
-use brasfoot_model::ids::{ClubId, CompetitionId};
+use neofoot_model::ids::{ClubId, CompetitionId};
 
 use crate::Sim;
 

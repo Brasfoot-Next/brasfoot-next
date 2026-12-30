@@ -2,9 +2,9 @@
 // credit rating (AAA to D); a missed instalment brings interest, a lower rating, then a transfer
 // ban with 30% of the income seized, then points lost in the league and the best player sold.
 
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{BankLoan, CreditStage, CreditState, CreditStatus, SatellitePolicy};
-use brasfoot_model::rng::java_round;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{BankLoan, CreditStage, CreditState, CreditStatus, SatellitePolicy};
+use neofoot_model::rng::java_round;
 
 use crate::config::Switch;
 use crate::economy::{ai_clubs, clubs_by_id, is_human, year};
@@ -468,7 +468,7 @@ impl Mod<'_> {
             // order as it was until this league's next round)
             if let Some(read) = self.runtime.table_stage {
                 let mut clubs = self.world.stage(table).clubs.clone();
-                clubs.sort_by(|&a, &b| brasfoot_simulation::sorting::standings(self.world, read, a, b));
+                clubs.sort_by(|&a, &b| neofoot_simulation::sorting::standings(self.world, read, a, b));
                 self.world.stage_mut(table).clubs = clubs;
             }
             return true;
@@ -512,7 +512,7 @@ impl Mod<'_> {
             }
         }
         let Some(buyer) = buyer else { return };
-        brasfoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }.transfer(p, buyer, price.min(i32::MAX as i64) as i32);
+        neofoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }.transfer(p, buyer, price.min(i32::MAX as i64) as i32);
         self.account_transfers();
         let l = &mut self.loans_of_id(id).expect("the club's loans")[loan];
         let paid = price.min(l.balance);
@@ -659,7 +659,7 @@ impl Mod<'_> {
 
 /// `Credito.temTransferBan(ah)` on the world alone (the status is created on first use, as the
 /// original's `statusDe`).
-pub fn transfer_ban_in(world: &mut brasfoot_model::world::World, config: &crate::config::ModConfig, club: ClubId) -> bool {
+pub fn transfer_ban_in(world: &mut neofoot_model::world::World, config: &crate::config::ModConfig, club: ClubId) -> bool {
     if !config.on(Switch::Credit) {
         return false;
     }
@@ -673,7 +673,7 @@ pub fn transfer_ban_in(world: &mut brasfoot_model::world::World, config: &crate:
 }
 
 /// `Credito.temTransferBan(ah)` for the screens: no state is created.
-pub fn has_transfer_ban(world: &brasfoot_model::world::World, config: &crate::config::ModConfig, club: ClubId) -> bool {
+pub fn has_transfer_ban(world: &neofoot_model::world::World, config: &crate::config::ModConfig, club: ClubId) -> bool {
     if !config.on(Switch::Credit) {
         return false;
     }

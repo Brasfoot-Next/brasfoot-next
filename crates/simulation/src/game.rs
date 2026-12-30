@@ -1,8 +1,8 @@
 // Port of the day loop of best.f: V() -> ap() (a match day) or aa() (a new season), and at()
 // with what it calls. Parts still to port stop with `unported!`.
 
-use brasfoot_model::ids::StageId;
-use brasfoot_model::saved::StageKind;
+use neofoot_model::ids::StageId;
+use neofoot_model::saved::StageKind;
 
 use crate::Sim;
 
@@ -19,7 +19,7 @@ impl Sim<'_> {
 
     /// `f.ay()`: the first human club playing today whose line-up is not confirmed, with its
     /// match; `f.ap()` waits for it instead of playing the day.
-    pub fn human_waiting(&self) -> Option<(brasfoot_model::ids::ClubId, brasfoot_model::ids::MatchId)> {
+    pub fn human_waiting(&self) -> Option<(neofoot_model::ids::ClubId, neofoot_model::ids::MatchId)> {
         for &m in &self.today().matches {
             let g = self.world.game_match(m);
             for (club, played) in [(g.home, &g.home_played), (g.away, &g.away_played)] {
@@ -40,7 +40,7 @@ impl Sim<'_> {
         self.after_day();
     }
 
-    fn today(&self) -> &brasfoot_model::saved::Day {
+    fn today(&self) -> &neofoot_model::saved::Day {
         &self.world.game.days[self.world.game.day as usize]
     }
 
@@ -212,7 +212,7 @@ impl Sim<'_> {
             "cO" => {
                 // a.k(): the call-up screen of a human coach's national team
                 if self.world.game.plays_all_national_teams {
-                    let teams: Vec<brasfoot_model::ids::CountryId> = self
+                    let teams: Vec<neofoot_model::ids::CountryId> = self
                         .world
                         .game
                         .human_coaches
@@ -294,14 +294,14 @@ impl Sim<'_> {
     }
 
     /// `S.a(ArrayList, al, 0)`: the human sees the offers in `a.gO` and may take one.
-    fn offer_jobs(&mut self, coach: brasfoot_model::ids::CoachId, clubs: Vec<brasfoot_model::ids::ClubId>) {
+    fn offer_jobs(&mut self, coach: neofoot_model::ids::CoachId, clubs: Vec<neofoot_model::ids::ClubId>) {
         if let Some(club) = self.ask(|d, w| d.job_offer(w, coach, &clubs)) {
             self.take_job(coach, club);
         }
     }
 
     /// `ah.bY(int)`: some calendar day of that month has a match of the club.
-    fn clubs_playing_in_month(&self, month: i32) -> Vec<brasfoot_model::ids::ClubId> {
+    fn clubs_playing_in_month(&self, month: i32) -> Vec<neofoot_model::ids::ClubId> {
         let mut clubs = std::collections::BTreeSet::new();
         for d in &self.world.game.days {
             if self.runtime.clock.fields(d.date).month != month {
@@ -363,14 +363,14 @@ impl Sim<'_> {
             if back {
                 done.push(i);
                 if let Some(coach) = owner_coach {
-                    brasfoot_engine::messages::send(self.world, coach, 29, 83, String::new(), name);
+                    neofoot_engine::messages::send(self.world, coach, 29, 83, String::new(), name);
                 } else if let Some(coach) = borrower_coach {
-                    brasfoot_engine::messages::send(self.world, coach, 29, 84, String::new(), name);
+                    neofoot_engine::messages::send(self.world, coach, 29, 84, String::new(), name);
                 }
             } else if let Some(coach) = owner_coach
                 && !loan.flag_po
             {
-                brasfoot_engine::messages::send(self.world, coach, 28, 82, String::new(), name);
+                neofoot_engine::messages::send(self.world, coach, 28, 82, String::new(), name);
                 self.world.game.loans[i].flag_po = true;
             }
         }
@@ -409,7 +409,7 @@ impl Sim<'_> {
     }
 
     /// `I.hy().b()`
-    fn match_kind(&self, m: brasfoot_model::ids::MatchId) -> i32 {
+    fn match_kind(&self, m: neofoot_model::ids::MatchId) -> i32 {
         self.world.game_match(m).competition.map(|c| self.world.competition(c).kind).unwrap_or(0)
     }
 
@@ -469,7 +469,7 @@ impl Sim<'_> {
                 // the reason a.dm shows (aq.sg): 1 the debts, else 2 or 3
                 let reason = if self.world.club(club).cash < 0 { 1 } else { self.runtime.rng.fresh_int(2) + 2 };
                 let successor = self.replace_coach(club);
-                self.runtime.sackings.push(brasfoot_model::runtime::Sacking { coach, successor, club, reason });
+                self.runtime.sackings.push(neofoot_model::runtime::Sacking { coach, successor, club, reason });
             } else if i > 5 {
                 self.replace_coach(club);
                 // the number of the components.h shown on the coach changes screen
@@ -481,12 +481,12 @@ impl Sim<'_> {
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_engine::hooks::NoSystems;
-    use brasfoot_model::ids::{ClubId, CompetitionId};
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::saved::{Club, Competition, CompetitionKind, Day, TitleRecord};
-    use brasfoot_model::world::World;
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::ids::{ClubId, CompetitionId};
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Competition, CompetitionKind, Day, TitleRecord};
+    use neofoot_model::world::World;
 
     use crate::Sim;
 

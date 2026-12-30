@@ -16,13 +16,14 @@ use brasfoot_model::world::World;
 use brasfoot_simulation::human::substitutions::match_grid;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 
+use crate::game_files::GameFiles;
 use crate::screens::pitch::PITCH_SLOTS;
 use crate::screens::round::{event_text, paint_event_icon};
 use crate::screens::widgets;
 use crate::{format, theme};
 
 /// `MatchEvent::detail` of a goal.
-const OWN_GOAL: i32 = 2;
+pub const OWN_GOAL: i32 = 2;
 const PENALTY: i32 = 3;
 const FREE_KICK: i32 = 4;
 
@@ -898,9 +899,11 @@ fn rating_text(t: &Translator, r: Option<f64>) -> String {
     }
 }
 
-/// The ratings of both sides once the match is over: starters by place, then those who came on
-/// (`hk.Lr`, `hk.Ls`), each with his goals, cards and substitution, and the best on the pitch.
-pub fn ratings(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, height: f32) {
+/// The players of a match for its ratings: of each side the starters by place, then those who came
+/// on (`hk.Lr`, `hk.Ls`); and the best on the pitch, with his rating.
+type Rated = ([(Vec<PlayerId>, Vec<PlayerId>); 2], Option<(PlayerId, f64)>);
+
+fn rated(world: &World, m: MatchId) -> Rated {
     let g = world.game_match(m);
     let lists = |side: usize| {
         let starters = if side == 0 { &g.home_starters } else { &g.away_starters };
@@ -920,6 +923,57 @@ pub fn ratings(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, hei
         .flat_map(|(a, b)| a.iter().chain(b.iter()))
         .filter_map(|&p| rating_of(world, g, p).filter(|&r| r >= 2.0).map(|r| (p, r)))
         .max_by(|a, b| a.1.total_cmp(&b.1));
+    (sides, best)
+}
+
+/// The ratings once the round is over: the best on the pitch in a strip of his own, and each side
+/// under its color, who came on right after the starters.
+pub fn final_ratings(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, m: MatchId, height: f32) {
+    const STRIP: f32 = 40.0;
+    let g = world.game_match(m);
+    let (sides, best) = rated(world, m);
+    let mut rows = height;
+    if let Some((p, rating)) = best {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP), egui::Sense::hover());
+        ui.painter().rect(rect, 8.0, theme::STAR.gamma_multiply(0.14), Stroke::new(1.0, theme::STAR.gamma_multiply(0.45)), egui::StrokeKind::Inside);
+        let y = rect.center().y;
+        widgets::paint_star(ui, files, Rect::from_center_size(pos2(rect.left() + 24.0, y), vec2(20.0, 20.0)), true, false);
+        let title = ui.painter().text(pos2(rect.left() + 44.0, y), egui::Align2::LEFT_CENTER, t.text("match-best-title", None), theme::bold(12.5), theme::STAR);
+        let badge = Rect::from_center_size(pos2(rect.right() - 33.0, y), vec2(38.0, 20.0));
+        rating_badge(ui.painter(), t, badge, Some(rating));
+        let name = ui.painter().text(pos2(title.right() + 12.0, y), egui::Align2::LEFT_CENTER, &world.player(p).name, theme::bold(12.5), theme::TEXT);
+        let side = usize::from(sides[1].0.contains(&p) || sides[1].1.contains(&p));
+        let club = [g.home, g.away][side].map(|c| world.club(c).name.clone()).unwrap_or_default();
+        let goals = g.events.iter().filter(|e| e.done && e.kind == event_kind::GOAL && e.detail != OWN_GOAL && e.player == Some(p)).count();
+        let mut a = args([("goals", goals as i32)]);
+        a.set("club", club);
+        let about = t.text("match-best-about", Some(&a));
+        let about = widgets::fit_text(ui.painter(), &about, theme::regular(12.5), badge.left() - name.right() - 24.0);
+        ui.painter().text(pos2(name.right() + 12.0, y), egui::Align2::LEFT_CENTER, about, theme::regular(12.5), theme::MUTED);
+        ui.add_space(10.0);
+        rows -= STRIP + 10.0;
+    }
+    egui::ScrollArea::vertical().id_salt(("final-ratings", m.0)).max_height(rows).auto_shrink([false, false]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 22.0;
+        ui.columns(2, |cols| {
+            for (side, (starters, came)) in sides.iter().enumerate() {
+                let ui = &mut cols[side];
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), egui::Sense::hover());
+                ui.painter().rect_filled(line.with_max_y(line.top() + 2.0), 1.0, SIDE_COLORS[side]);
+                for &p in starters.iter().chain(came) {
+                    rating_row(ui, t, world, g, p, None, best.map(|b| b.0) == Some(p));
+                }
+            }
+        });
+    });
+}
+
+/// The ratings of both sides of a match already played, each player with his goals, cards and
+/// substitution, and the best on the pitch.
+pub fn ratings(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, height: f32) {
+    let g = world.game_match(m);
+    let (sides, best) = rated(world, m);
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(t.text("match-ratings-title", None)).font(theme::bold(14.0)));
         if let Some((p, r)) = best {
@@ -936,13 +990,13 @@ pub fn ratings(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, hei
                 let ui = &mut cols[side];
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for &p in starters {
-                    rating_row(ui, t, world, g, p, side, best.map(|b| b.0) == Some(p));
+                    rating_row(ui, t, world, g, p, Some(side), best.map(|b| b.0) == Some(p));
                 }
                 if !came.is_empty() {
                     ui.add_space(4.0);
                     ui.label(egui::RichText::new(t.text("match-ratings-substitutes", None)).font(theme::bold(11.0)).color(theme::MUTED));
                     for &p in came {
-                        rating_row(ui, t, world, g, p, side, best.map(|b| b.0) == Some(p));
+                        rating_row(ui, t, world, g, p, Some(side), best.map(|b| b.0) == Some(p));
                     }
                 }
             }
@@ -950,26 +1004,34 @@ pub fn ratings(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, hei
     });
 }
 
-fn rating_row(ui: &mut egui::Ui, t: &Translator, world: &World, g: &Match, p: PlayerId, side: usize, best: bool) {
-    let x = world.player(p);
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::hover());
-    let painter = ui.painter_at(rect);
-    if best {
-        painter.rect_filled(rect, 6.0, theme::STAR.gamma_multiply(0.12));
-    }
-    painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 7.0), vec2(3.0, 8.0)), 1.0, SIDE_COLORS[side]);
-    let chip = Rect::from_min_size(rect.min + vec2(8.0, 3.0), vec2(20.0, 16.0));
-    painter.rect_filled(chip, 4.0, theme::position_color(x.position));
-    painter.text(chip.center(), egui::Align2::CENTER_CENTER, t.text(&format!("position-short-{}", x.position.clamp(0, 4)), None), theme::bold(10.0), Color32::WHITE);
-    // the rating on the right
-    let rating = rating_of(world, g, p);
-    let badge = Rect::from_min_size(pos2(rect.right() - 40.0, rect.top() + 2.0), vec2(38.0, 18.0));
+/// A rating on its color.
+fn rating_badge(painter: &egui::Painter, t: &Translator, badge: Rect, rating: Option<f64>) {
     let color = match rating {
         Some(r) if r >= 2.0 => widgets::rating_color(r),
         _ => theme::MUTED,
     };
     painter.rect_filled(badge, 5.0, color.gamma_multiply(0.18));
     painter.text(badge.center(), egui::Align2::CENTER_CENTER, rating_text(t, rating), theme::bold(12.0), color);
+}
+
+/// A player and his rating; `side` gives the row the mark of its color.
+fn rating_row(ui: &mut egui::Ui, t: &Translator, world: &World, g: &Match, p: PlayerId, side: Option<usize>, best: bool) {
+    let x = world.player(p);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    if best {
+        painter.rect_filled(rect, 6.0, theme::STAR.gamma_multiply(0.12));
+    }
+    if let Some(side) = side {
+        painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 7.0), vec2(3.0, 8.0)), 1.0, SIDE_COLORS[side]);
+    }
+    let chip = Rect::from_min_size(rect.min + vec2(if side.is_some() { 8.0 } else { 4.0 }, 3.0), vec2(20.0, 16.0));
+    painter.rect_filled(chip, 4.0, theme::position_color(x.position));
+    painter.text(chip.center(), egui::Align2::CENTER_CENTER, t.text(&format!("position-short-{}", x.position.clamp(0, 4)), None), theme::bold(10.0), Color32::WHITE);
+    // the rating on the right
+    let rating = rating_of(world, g, p);
+    let badge = Rect::from_min_size(pos2(rect.right() - 40.0, rect.top() + 2.0), vec2(38.0, 18.0));
+    rating_badge(&painter, t, badge, rating);
     // what he did, right to left before the rating
     let mine: Vec<&MatchEvent> = g
         .events

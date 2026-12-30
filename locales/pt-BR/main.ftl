@@ -585,6 +585,9 @@ live-round-full-time = Fim de jogo
 live-round-finished = Fim da rodada
 live-round-speed-instant = Pular
 live-round-continue = Continuar
+live-round-open-table = Ver classificação
+live-round-scorer = { $player } { $minutes }
+live-round-scorer-own = { $player } { $minutes } (contra)
 live-round-penalties = Pên: { $home } x { $away }
 live-round-pause = Pausar
 live-round-resume = Retomar
@@ -600,6 +603,12 @@ match-view-danger = Perigo! { $club } chega na área
 match-ratings-title = Notas dos jogadores
 match-ratings-best = Melhor em campo: { $player } ({ $rating })
 match-ratings-substitutes = Substituições
+match-best-title = Melhor em campo
+match-best-about = { $goals ->
+    [0] { $club }
+    [one] { $club } · 1 gol
+   *[other] { $club } · { $goals } gols
+}
 
 # Contract Renewal (a.fy - Novo Contrato)
 contract-title = Renovação de Contrato

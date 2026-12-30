@@ -27,6 +27,13 @@ macro_rules! change {
 
 /// The newest first, the changes of a release together.
 const CHANGES: &[Change] = &[
+    change!("stadium-ranking", None),
+    change!("stadium-pictures", None),
+    change!("teams-stadium", None),
+    change!("teams-status", None),
+    change!("last-search", None),
+    change!("database-notice", None),
+    change!("credits", None),
     change!("trait-icons", None),
     change!("table-traits", None),
     change!("purchase-offer", None),

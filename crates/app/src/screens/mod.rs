@@ -4,6 +4,8 @@ pub mod assets;
 pub mod awards;
 pub mod calendar;
 pub mod champions;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod changes;
 pub mod club_history;
 pub mod club_ranking;
 pub mod coaches;

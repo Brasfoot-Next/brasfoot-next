@@ -1,7 +1,8 @@
 # The app's updates (not in the original): the opening screen's card, the career's toolbar pill
 # and the window "Atualizações e versões"
-updates-title = Atualizações e versões
-updates-current = Você está na versão { $version }
+updates-title = Atualizações
+updates-tab-versions = Versões
+updates-current = Versão { $version }
 updates-available = Nova versão { $version } disponível
 updates-available-detail = Você está na { $current }. Atualize para ter as correções e novidades.
 updates-downloading = Baixando a versão { $version }...
@@ -25,9 +26,10 @@ updates-automatic-detail = Ao abrir o jogo, a versão nova é baixada e instalad
 updates-blocked-development = Esta é uma versão de desenvolvimento (cargo run): ela não se atualiza sozinha.
 updates-blocked-read-only = A pasta do jogo não pode ser alterada por este usuário. Baixe a versão nova pela página dela.
 updates-blocked-platform = Não há pacotes do jogo para este sistema.
-updates-rollback-warning = Voltar para uma versão antiga desliga a atualização automática. Um save gravado por uma versão mais nova pode não abrir numa versão antiga.
-updates-versions = Versões publicadas
+updates-back-title = Voltar para a { $version }?
+updates-back-question = A atualização automática será desligada. Um save gravado na { $current } pode não abrir nesta versão.
 updates-no-releases = Nenhuma versão encontrada ainda.
+updates-no-notes = Esta versão foi publicada sem descrição.
 updates-tag-current = Atual
 updates-tag-newest = Mais nova
 updates-tag-prerelease = Teste
@@ -38,3 +40,39 @@ updates-pill-tip = Atualizações e versões
 opening-updates = Atualizações e versões
 opening-updates-detail = Versão { $version } · atualizar ou voltar para uma versão anterior
 options-updates = Atualizações e versões
+
+# The tab "Histórico de alterações" (not in the original). Each change has its name
+# (change-<id>) and what the player sees different (change-<id>-detail).
+changes-title = Histórico de alterações
+changes-version = Versão { $version }
+changes-latest = Mais recentes
+changes-before = Antes
+changes-after = Depois
+changes-previous = Anterior
+changes-next = Próxima
+change-lineup = Tela de escalação
+change-lineup-detail = Uniformes no campo, banco e jogadores disponíveis lado a lado.
+change-stadium = Tela do estádio
+change-stadium-detail = Desenho do estádio, setores com barras e a próxima obra em destaque.
+change-search = Procura de jogadores
+change-search-detail = Mais filtros, tabela maior e ordenada por qualquer coluna.
+change-menu-icons = Ícones do menu
+change-menu-icons-detail = O layout Moderno ganhou ícones coloridos no menu.
+change-crests = Escudos com volume
+change-crests-detail = Os escudos ganharam luz e sombra no layout Moderno.
+change-pitch-score = Placar no campo
+change-pitch-score-detail = O placar da partida pode ficar no canto do campo, com relógio circular. A escolha fica em Preferências.
+change-trait-icons = Características com ícones
+change-trait-icons-detail = Cada característica ganhou um ícone no filtro da Procura e na janela do jogador.
+change-table-traits = Características nas tabelas
+change-table-traits-detail = Ícone e sigla lado a lado no Elenco, em Times e na Procura.
+change-purchase-offer = Oferta de compra
+change-purchase-offer-detail = A oferta mostra os dados do jogador, a diferença para o valor do passe e o caixa depois da venda.
+change-substitutions = Substituição
+change-substitutions-detail = Banco com características, energia e overall, e as táticas com ícones.
+change-match-end = Fim de jogo
+change-match-end-detail = Goleadores com os minutos, melhor em campo e estatísticas dos dois times.
+change-window-sizes = Tamanho das janelas
+change-window-sizes-detail = As janelas grandes têm o mesmo tamanho e os botões ficam sempre no mesmo lugar.
+change-skipped-scores = Placar ao pular
+change-skipped-scores-detail = Ao pular a partida, o placar final conta todos os gols.

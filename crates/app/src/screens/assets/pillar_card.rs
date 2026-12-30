@@ -13,7 +13,7 @@ use super::{Action, AssetsState, act, pillar_key, upkeep};
 use crate::screens::career::CareerScreen;
 use crate::screens::modkit::{GOLD, GREEN};
 use crate::screens::{controls, widgets};
-use crate::{format, theme};
+use crate::{format, glyphs, theme};
 
 /// The heights inside the card, but for the drawing's, which takes what is left.
 const ROW: f32 = 26.0;
@@ -27,6 +27,16 @@ pub(super) struct Gain {
     pub now: String,
     pub next: String,
     pub better: bool,
+}
+
+/// In the place of the button, why the level can't be built yet: brighter than a button off, as
+/// it is there to be read.
+fn locked(ui: &egui::Ui, rect: Rect, text: &str) {
+    ui.painter().rect(rect, 8.0, theme::PANEL, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::bold(13.0), GOLD);
+    let left = rect.center().x - (galley.size().x + 22.0) / 2.0;
+    widgets::paint_icon(ui.painter(), Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(16.0, 16.0)), glyphs::LOCK, GOLD);
+    ui.painter().galley(pos2(left + 22.0, rect.center().y - galley.size().y / 2.0), galley, GOLD);
 }
 
 /// The level beside the club's in the table: the one looked at, or the next one to build.
@@ -103,13 +113,14 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
         };
         let mut width = next_row.width();
         if other > level {
-            let (label, kind, side) = if ready {
-                (t.text("assets-arena-button", Some(&cost)), controls::Kind::Primary, 150.0)
-            } else {
-                (t.text("assets-pillar-needs", Some(&args([("level", other - 1)]))), controls::Kind::Secondary, 190.0)
-            };
+            let side = if ready { 150.0 } else { 205.0 };
             let button = Rect::from_min_size(pos2(next_row.right() - side, next_row.center().y - 16.0), vec2(side, 32.0));
-            upgrade = place(ui, button, true, |ui| controls::wide_button(ui, &label, kind, ready).clicked()) && ready;
+            if ready {
+                let label = t.text("assets-arena-button", Some(&cost));
+                upgrade = place(ui, button, true, |ui| controls::wide_button(ui, &label, controls::Kind::Primary, true).clicked());
+            } else {
+                locked(ui, button, &t.text("assets-pillar-needs", Some(&args([("level", other - 1)]))));
+            }
             width -= side + 10.0;
         }
         line(ui, next_row.left_center() - vec2(0.0, 10.0), Align2::LEFT_CENTER, width, &caption, theme::regular(11.0), color);

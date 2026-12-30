@@ -354,13 +354,13 @@ fn filters(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         let traits: Vec<(i32, String)> = (0..TRAITS).map(|i| (i, t.text(&format!("trait-{i}"), None))).collect();
         ui.columns(2, |cols| {
             menu::field_label(&mut cols[0], &t.text("player-search-label-trait1", None));
-            combo(&mut cols[0], "search-trait1", t, &mut state.trait1, &traits);
+            widgets::trait_combo(&mut cols[0], "search-trait1", t, "player-search-combo-any", &mut state.trait1, &traits);
             menu::field_label(&mut cols[1], &t.text("player-search-label-trait2", None));
-            combo(&mut cols[1], "search-trait2", t, &mut state.trait2, &traits);
+            widgets::trait_combo(&mut cols[1], "search-trait2", t, "player-search-combo-any", &mut state.trait2, &traits);
         });
         ui.add_space(6.0);
         menu::field_label(ui, &t.text("player-search-label-any-trait", None));
-        combo(ui, "search-any-trait", t, &mut state.any_trait, &traits);
+        widgets::trait_combo(ui, "search-any-trait", t, "player-search-combo-any", &mut state.any_trait, &traits);
         ui.add_space(6.0);
     });
     ui.add_space(8.0);

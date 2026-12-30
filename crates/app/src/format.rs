@@ -177,6 +177,14 @@ pub fn money_short(t: &Translator, value: i64) -> String {
     t.text(unit, Some(&args([("sign", sign.to_owned()), ("value", number)])))
 }
 
+/// Not in the original: `money_short` of a round amount, "20 mi" and not "20,0 mi".
+pub fn money_round(t: &Translator, value: i64) -> String {
+    if (1_000_000..1_000_000_000).contains(&value) && value % 1_000_000 == 0 {
+        return t.text("money-short-mi", Some(&args([("sign", String::new()), ("value", decimal(t, value as f64 / 1e6, 0))])));
+    }
+    money_short(t, value)
+}
+
 /// Port of `Economia.aproximado(long)`: "~ 15 mi", "~ 2,3 mi", "~ 1,2 bi".
 pub fn approximate(t: &Translator, value: i64) -> String {
     const MI: f64 = 1_000_000.0;

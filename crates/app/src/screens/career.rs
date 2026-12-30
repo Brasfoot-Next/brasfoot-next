@@ -770,7 +770,9 @@ impl CareerScreen {
             }
             // eg.ra(), or PatrimonioDialog.mostrar with PATRIMONIO on; only with a stadium
             let stadium_club = self.career.human_club().filter(|_| assets::available(&self.career.world, self.career.human_club()));
-            if tool_button(ui, t, files, "toolbar-stadium", glyphs::STADIUM, stadium_club.is_some(), &not_yet).clicked() {
+            // the club's own stadium, when the data packs have its drawing
+            let own = stadium_club.and_then(|club| files.own_stadium(ui.ctx(), &self.career.world.club(club).file_ref));
+            if tool_button_with(ui, t, "toolbar-stadium", glyphs::STADIUM, own, stadium_club.is_some(), &not_yet).clicked() {
                 self.open_stadium();
             }
             if config.on(Switch::Satellites) {
@@ -1156,6 +1158,11 @@ const TOOL_WIDTH: &str = "tool-button-width";
 const DAY_ROOM: &str = "tool-day-room";
 
 fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str, glyph: &str, enabled: bool, not_ported: &str) -> egui::Response {
+    tool_button_with(ui, t, key, glyph, None, enabled, not_ported)
+}
+
+/// `tool_button` with a drawing (its URI) in the place of the icon's picture of the modern layout.
+fn tool_button_with(ui: &mut egui::Ui, t: &Translator, key: &str, glyph: &str, own: Option<String>, enabled: bool, not_ported: &str) -> egui::Response {
     let width = ui.data(|d| d.get_temp::<f32>(egui::Id::unique(TOOL_WIDTH))).unwrap_or(64.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 60.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     // the modern touch: the button lights up and its icon rises a little under the mouse
@@ -1172,7 +1179,14 @@ fn tool_button(ui: &mut egui::Ui, t: &Translator, _files: &GameFiles, key: &str,
     let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 22.0 - 2.0 * hover), egui::vec2(icon_size, icon_size) * pressed);
     // the icon (Phosphor) in the text color, the accent under the mouse, or its picture in the
     // modern layout; the screens not ported yet are dimmed and their tooltip says so
-    if layout::current() == Layout::Modern && let Some((uri, bytes)) = menu_picture(glyph) {
+    if layout::current() == Layout::Modern && let Some(uri) = own {
+        // a drawing is wider than an icon: a little more room, or it would look smaller
+        let room = icon_rect.size() * egui::vec2(1.2, 1.03);
+        let image = egui::Image::new(uri).show_loading_spinner(false);
+        if let Some(size) = image.load_and_calc_size(ui, room) {
+            image.paint_at(ui, egui::Rect::from_center_size(icon_rect.center(), size));
+        }
+    } else if layout::current() == Layout::Modern && let Some((uri, bytes)) = menu_picture(glyph) {
         let tint = if enabled { egui::Color32::WHITE } else { egui::Color32::WHITE.gamma_multiply(0.35) };
         egui::Image::from_bytes(uri, bytes).tint(tint).paint_at(ui, icon_rect);
     } else {

@@ -74,7 +74,7 @@ pub fn read_content(tree: &dyn FileTree, issues: &mut Vec<Issue>) -> Content {
                     continue;
                 }
                 let id = format!("{country}/{slug}");
-                let known = *file == CLUB || *file == SQUAD || *file == YOUTH || *file == CREST || KITS.contains(file);
+                let known = *file == CLUB || *file == SQUAD || *file == YOUTH || *file == CREST || *file == STADIUM || KITS.contains(file);
                 if !known {
                     issue(IssueKind::UnknownFile);
                     continue;

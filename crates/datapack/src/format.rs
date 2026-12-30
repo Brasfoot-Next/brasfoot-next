@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! manifest.toml
-//! clubs/<country>/<slug>/club.toml, squad.csv, youth.csv, crest.png, kit.png, kit2.png, kit3.png
+//! clubs/<country>/<slug>/club.toml, squad.csv, youth.csv, crest.png, kit.png, kit2.png, kit3.png, stadium.png
 //! leagues/<country>.toml
 //! state-leagues/<state>.toml
 //! national-teams/<country>/crest.png, kit.png, kit2.png
@@ -23,6 +23,8 @@ pub const CLUB: &str = "club.toml";
 pub const SQUAD: &str = "squad.csv";
 pub const YOUTH: &str = "youth.csv";
 pub const CREST: &str = "crest.png";
+/// The drawing of the club's stadium.
+pub const STADIUM: &str = "stadium.png";
 pub const KITS: [&str; 3] = ["kit.png", "kit2.png", "kit3.png"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -60,7 +60,7 @@ Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_d
 | `BF_ZOOM=<fator>` | Zoom fixo. |
 | `BF_WINDOW=<largura>x<altura>` | Tamanho da janela ao abrir. |
 | `BF_LAYOUT=classic\|modern` | Começa nesse layout, sem ler a escolha do jogador. |
-| `BF_NO_FEED=1` | Não lê o feed de avisos. |
+| `BF_NO_FEED=1` | Não lê o feed de avisos nem procura versão nova do banco oficial. |
 | `BF_VERSION=<x.y.z>` | Finge outra versão (para testar o atualizador). |
 | `BF_RELAY=<url>` | Servidor das salas online (no build, `BF_RELAY_URL`). |
 | `BF_HOST_ROOM=<nome>` | Com `BF_OPEN`, abre a carreira como sala sem cliques e escreve `BF_ROOM=<código>` na saída. |

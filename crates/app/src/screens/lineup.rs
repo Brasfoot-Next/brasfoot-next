@@ -15,6 +15,7 @@ use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use crate::career::{Career, CareerError};
 use crate::game_files::GameFiles;
 use crate::glyphs;
+use crate::layout::{self, Layout};
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
 use crate::screens::pitch::{Kits, TOKEN, Worn, kit_area, kit_center, kit_side, paint_pitch};
@@ -42,9 +43,6 @@ pub const FORMATION_KEYS: [&str; 14] = [
 ];
 /// The legend under the pitch.
 const LEGEND: f32 = 28.0;
-/// `aq.pb`: the pitch's condition (`I.dX()`).
-const CONDITION_KEYS: [&str; 4] = ["lineup-pitch-excellent", "lineup-pitch-very-good", "lineup-pitch-bad", "lineup-pitch-poor"];
-
 
 pub struct LineupState {
     pub lineup: LineupScreen,
@@ -745,8 +743,13 @@ fn match_info(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &Worl
         ui.label(egui::RichText::new(&world.club(o).name).font(theme::bold(13.0)).color(theme::TEXT));
         ui.add_space(14.0);
     }
-    let condition = g.stadium_condition.clamp(0, 3) as usize;
-    let color = [theme::GOOD, theme::GOOD, theme::WARN, theme::BAD][condition];
+    let condition = g.stadium_condition;
+    let color = [theme::GOOD, theme::GOOD, theme::WARN, theme::BAD][condition.clamp(0, 3) as usize];
     ui.label(egui::RichText::new(t.text("lineup-pitch-condition", None)).font(theme::regular(12.0)).color(theme::MUTED));
-    ui.label(egui::RichText::new(t.text(CONDITION_KEYS[condition], None)).font(theme::bold(13.0)).color(color));
+    if layout::current() == Layout::Modern {
+        // as tall as the crest next to it, not to make the row taller
+        let (rect, _) = ui.allocate_exact_size(vec2(32.0, 28.0), egui::Sense::hover());
+        widgets::paint_pitch_condition(ui.painter(), Rect::from_center_size(rect.center(), vec2(32.0, 32.0)), condition);
+    }
+    ui.label(egui::RichText::new(widgets::pitch_condition(t, condition)).font(theme::bold(13.0)).color(color));
 }

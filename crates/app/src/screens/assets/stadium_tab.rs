@@ -14,9 +14,14 @@ use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::controls;
 use crate::screens::modkit::{self, GOLD, GREEN};
-use crate::{format, theme};
+use crate::screens::widgets;
+use crate::layout::{self, Layout};
+use crate::{format, glyphs, theme};
 
 const GAP: f32 = 10.0;
+/// The picture of a sector, and the space after it.
+const SECTOR_PICTURE: f32 = 30.0;
+const SECTOR_GAP: f32 = 6.0;
 /// The cards' heights: the two of a column add up to the other column's.
 const EXPANSION: f32 = 222.0;
 const NAMING: f32 = 106.0;
@@ -75,10 +80,10 @@ fn title(ui: &egui::Ui, inner: Rect, text: &str) -> f32 {
     line(ui, pos2(inner.left(), inner.top() + 10.0), Align2::LEFT_CENTER, inner.width(), text, theme::bold(15.0), GOLD)
 }
 
-/// A caption over its value in a tile.
-fn fact(ui: &egui::Ui, inner: Rect, caption: &str, value: &str, color: Color32) {
+/// A caption over its value in a tile; the width of the value.
+fn fact(ui: &egui::Ui, inner: Rect, caption: &str, value: &str, color: Color32) -> f32 {
     line(ui, inner.left_top(), Align2::LEFT_TOP, inner.width(), caption, theme::regular(11.0), theme::MUTED);
-    line(ui, inner.left_bottom(), Align2::LEFT_BOTTOM, inner.width(), value, theme::bold(14.0), color);
+    line(ui, inner.left_bottom(), Align2::LEFT_BOTTOM, inner.width(), value, theme::bold(14.0), color)
 }
 
 fn bar(ui: &egui::Ui, rect: Rect, share: f32) {
@@ -177,23 +182,42 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     bar(ui, Rect::from_min_size(pos2(left, top + 86.0), vec2(width, 9.0)), seats as f32 / limit.max(1) as f32);
     let hover = Rect::from_min_max(pos2(left, top + 62.0), pos2(right, top + 97.0));
     ui.interact(hover, ui.scope_id().with("seats-limit"), egui::Sense::hover()).on_hover_text(t.text("assets-tip", None));
-    let pitch = t.text(&format!("assets-pitch-{}", st.condition.clamp(0, 3)), None);
+    let pitch = widgets::pitch_condition(t, st.condition);
     let pitch_color = match st.condition {
         ..=1 => GREEN,
         2 => theme::WARN,
         _ => theme::BAD,
     };
     let gate = sys::arena_gains(data.arena)[0];
+    let modern = layout::current() == Layout::Modern;
+    // the picture takes the room of the words
+    let monthly = if modern { format::mi(t, upkeep_total) } else { t.text("assets-per-month", Some(&args([("amount", format::mi(t, upkeep_total))]))) };
     let facts = [
         ("assets-fact-pitch", pitch, pitch_color),
-        ("assets-fact-upkeep", t.text("assets-per-month", Some(&args([("amount", format::mi(t, upkeep_total))]))), theme::TEXT),
+        ("assets-fact-upkeep", monthly, theme::TEXT),
         ("assets-fact-gate", format::percent(t, gate), if gate > 0.0 { GREEN } else { theme::TEXT }),
         ("assets-fact-cash", format::money_short(t, c.cash), if c.cash < 0 { theme::BAD } else { theme::TEXT }),
     ];
     let row = Rect::from_min_size(pos2(left, top + 116.0), vec2(width, 60.0));
     for (i, (caption, value, color)) in facts.iter().enumerate() {
         let inner = tile(ui, split(row, i, facts.len()), false).shrink2(vec2(0.0, 2.0));
-        fact(ui, inner, &t.text(caption, None), value, *color);
+        let width = fact(ui, inner, &t.text(caption, None), value, *color);
+        let picture = |right: f32, size: f32| Rect::from_center_size(pos2(inner.right() - right, inner.center().y), vec2(size, size));
+        match i {
+            0 => {
+                widgets::paint_pitch_condition(ui.painter(), picture(24.0, 52.0), st.condition);
+            }
+            1 if modern => {
+                line(ui, inner.left_bottom() + vec2(width + 2.0, -1.5), Align2::LEFT_BOTTOM, 40.0, &t.text("assets-per-month-short", None), theme::regular(11.0), theme::MUTED);
+                widgets::paint_upkeep(ui.painter(), picture(22.0, 54.0));
+            }
+            2 => {
+                widgets::paint_gate(ui.painter(), picture(22.0, 54.0));
+            }
+            // the club's cash has the same icon in every screen
+            3 if modern => widgets::paint_icon(ui.painter(), picture(20.0, 46.0), glyphs::CASH, theme::GOOD),
+            _ => {}
+        }
     }
     let cash = split(row, facts.len() - 1, facts.len());
     ui.interact(cash, ui.scope_id().with("cash"), egui::Sense::hover()).on_hover_text(format::money(t, c.cash));
@@ -214,9 +238,11 @@ fn expansion_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &m
         let row = Rect::from_min_size(inner.min + vec2(0.0, 30.0 + i as f32 * 33.0), vec2(inner.width(), 28.0));
         let count = t.text("assets-sector-seats", Some(&args([("current", format::thousands(t, current[i] as i64)), ("limit", format::thousands(t, limits[i] as i64))])));
         let bar_right = row.right() - 164.0;
-        line(ui, pos2(row.left(), row.top() + 8.0), Align2::LEFT_CENTER, 140.0, &t.text(SECTORS[i], None), theme::bold(13.0), theme::TEXT);
+        let picture = Rect::from_min_size(pos2(row.left(), row.top() - 2.0), vec2(SECTOR_PICTURE, SECTOR_PICTURE));
+        let left = if widgets::paint_sector(ui.painter(), picture, i) { picture.right() + SECTOR_GAP } else { row.left() };
+        line(ui, pos2(left, row.top() + 8.0), Align2::LEFT_CENTER, 120.0, &t.text(SECTORS[i], None), theme::bold(13.0), theme::TEXT);
         line(ui, pos2(bar_right, row.top() + 8.0), Align2::RIGHT_CENTER, 160.0, &count, theme::regular(12.0), theme::MUTED);
-        bar(ui, Rect::from_min_max(pos2(row.left(), row.top() + 19.0), pos2(bar_right, row.top() + 24.0)), current[i] as f32 / limits[i].max(1) as f32);
+        bar(ui, Rect::from_min_max(pos2(left, row.top() + 19.0), pos2(bar_right, row.top() + 24.0)), current[i] as f32 / limits[i].max(1) as f32);
         state.add[i] = state.add[i].min(room[i]);
         let step = if i == 3 { 50 } else { 500 };
         let field = Rect::from_min_max(pos2(row.right() - 144.0, row.top()), row.max);
@@ -257,29 +283,34 @@ fn arena_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut A
     let inner = card(ui, rect);
     title(ui, inner, &t.text("assets-arena-title", None));
     steps(ui, Rect::from_min_size(pos2(inner.right() - 116.0, inner.top() + 6.0), vec2(116.0, 8.0)), data.arena, MAX_LEVEL);
+    let next = (data.arena + 1).min(MAX_LEVEL);
+    let picture = Rect::from_min_size(inner.min + vec2(-3.0, 34.0), vec2(102.0, 102.0));
+    let pictured = widgets::paint_arena_level(ui.painter(), picture, next);
+    let left = if pictured { picture.right() + 6.0 } else { inner.left() };
     if data.arena >= MAX_LEVEL {
-        line(ui, pos2(inner.left(), inner.top() + 44.0), Align2::LEFT_CENTER, inner.width(), &t.text("assets-pillar-max", None), theme::bold(13.0), GREEN);
+        line(ui, pos2(left, inner.top() + 44.0), Align2::LEFT_CENTER, inner.right() - left, &t.text("assets-pillar-max", None), theme::bold(13.0), GREEN);
         return;
     }
-    let next = data.arena + 1;
     let name = t.text(&format!("assets-pillar-arena-level-{next}"), None);
-    line(ui, pos2(inner.left(), inner.top() + 42.0), Align2::LEFT_CENTER, inner.width(), &t.text("assets-arena-next", Some(&args([("level", next.to_string()), ("name", name)]))), theme::bold(13.0), theme::TEXT);
-    let mut x = inner.left();
+    line(ui, pos2(left, inner.top() + 42.0), Align2::LEFT_CENTER, inner.right() - left, &t.text("assets-arena-next", Some(&args([("level", next.to_string()), ("name", name)]))), theme::bold(13.0), theme::TEXT);
+    // smaller beside the picture, or the gains of the last levels would not fit
+    let (size, padding, gap) = if pictured { (11.0, 6.0, 5.0) } else { (12.0, 10.0, 8.0) };
+    let mut x = left;
     for (key, gain) in ["assets-gain-gate", "assets-gain-crowd", "assets-gain-home"].iter().zip(sys::arena_gains(next)) {
         if gain <= 0.0 {
             continue;
         }
-        let galley = ui.painter().layout_no_wrap(t.text(key, Some(&args([("gain", format::percent(t, gain))]))), theme::bold(12.0), GREEN);
-        let chip = Rect::from_min_size(pos2(x, inner.top() + 62.0), galley.size() + vec2(20.0, 9.0));
+        let galley = ui.painter().layout_no_wrap(t.text(key, Some(&args([("gain", format::percent(t, gain))]))), theme::bold(size), GREEN);
+        let chip = Rect::from_min_size(pos2(x, inner.top() + 62.0), galley.size() + vec2(2.0 * padding, 9.0));
         ui.painter().rect_filled(chip, chip.height() / 2.0, GREEN.gamma_multiply(0.16));
-        ui.painter().galley(chip.min + vec2(10.0, 4.5), galley, GREEN);
-        x = chip.right() + 8.0;
+        ui.painter().galley(chip.min + vec2(padding, 4.5), galley, GREEN);
+        x = chip.right() + gap;
     }
     let hover = Rect::from_min_max(pos2(inner.left(), inner.top() + 32.0), pos2(inner.right(), inner.top() + 88.0));
     ui.interact(hover, ui.scope_id().with("arena-next"), egui::Sense::hover()).on_hover_text(t.text(&format!("assets-pillar-arena-effect-{next}"), None));
     let row = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 32.0), inner.max);
     let cost = t.text("assets-arena-upkeep", Some(&args([("upkeep", format::mi(t, upkeep(Pillar::Arena, next)))])));
-    line(ui, row.left_center(), Align2::LEFT_CENTER, 260.0, &cost, theme::regular(12.0), theme::MUTED);
+    line(ui, pos2(left, row.center().y), Align2::LEFT_CENTER, 260.0_f32.min(row.right() - left - 150.0), &cost, theme::regular(12.0), theme::MUTED);
     let label = t.text("assets-arena-button", Some(&args([("cost", format::mi(t, LEVEL_COST[next as usize]))])));
     if place(ui, row, true, |ui| controls::button(ui, &label, controls::Kind::Primary, true).clicked()) {
         act(s, state, club, t, t.text(pillar_key(Pillar::Arena), None), Action::Upgrade(Pillar::Arena), |m| m.upgrade_pillar(club, Pillar::Arena));
@@ -307,7 +338,17 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         line(ui, cell.center_top() + vec2(0.0, 7.0), Align2::CENTER_CENTER, cell.width(), &t.text(key, None), theme::regular(12.0), theme::MUTED);
         let middle = cell.center() + vec2(0.0, 11.0);
         if state.auto {
-            line(ui, middle, Align2::CENTER_CENTER, cell.width(), &t.text("assets-price", Some(&args([("price", state.prices[i].to_string())]))), theme::bold(19.0), theme::TEXT);
+            // the sector's picture before the price, the two centered; the field below takes the
+            // whole tile and leaves no room for it
+            let price = t.text("assets-price", Some(&args([("price", state.prices[i].to_string())])));
+            let width = ui.painter().layout_no_wrap(price.clone(), theme::bold(19.0), theme::TEXT).size().x;
+            let left = middle.x - (SECTOR_PICTURE + SECTOR_GAP + width) / 2.0;
+            let picture = Rect::from_min_size(pos2(left, middle.y - SECTOR_PICTURE / 2.0), vec2(SECTOR_PICTURE, SECTOR_PICTURE));
+            if widgets::paint_sector(ui.painter(), picture, i) {
+                line(ui, pos2(picture.right() + SECTOR_GAP, middle.y), Align2::LEFT_CENTER, cell.width(), &price, theme::bold(19.0), theme::TEXT);
+            } else {
+                line(ui, middle, Align2::CENTER_CENTER, cell.width(), &price, theme::bold(19.0), theme::TEXT);
+            }
         } else {
             let field = Rect::from_center_size(middle, vec2(cell.width() + 12.0, 26.0));
             changed |= number(ui, field, &mut state.prices[i], 1..=MAX_PRICE[i], 1, "$", true);
@@ -362,9 +403,12 @@ fn naming_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         for (i, (key, level, goal)) in needs.into_iter().enumerate() {
             let cell = tile(ui, split(row, i, 2), false);
             let done = level >= goal;
-            line(ui, cell.left_top(), Align2::LEFT_TOP, cell.width() - 50.0, &t.text(key, Some(&args([("level", goal)]))), theme::bold(13.0), if done { GREEN } else { theme::TEXT });
+            let picture = Rect::from_center_size(pos2(cell.left() + 18.0, cell.center().y), vec2(48.0, 48.0));
+            let pictured = if i == 0 { widgets::paint_arena_level(ui.painter(), picture, goal) } else { widgets::paint_naming_marketing(ui.painter(), picture) };
+            let left = if pictured { picture.right() + 8.0 } else { cell.left() };
+            line(ui, pos2(left, cell.top()), Align2::LEFT_TOP, cell.right() - left - 50.0, &t.text(key, Some(&args([("level", goal)]))), theme::bold(13.0), if done { GREEN } else { theme::TEXT });
             line(ui, cell.right_top(), Align2::RIGHT_TOP, 50.0, &t.text("assets-naming-progress", Some(&args([("level", level.min(goal)), ("goal", goal)]))), theme::regular(12.0), theme::MUTED);
-            steps(ui, Rect::from_min_max(pos2(cell.left(), cell.bottom() - 9.0), pos2(cell.right(), cell.bottom() - 3.0)), level.min(goal), goal);
+            steps(ui, Rect::from_min_max(pos2(left, cell.bottom() - 9.0), pos2(cell.right(), cell.bottom() - 3.0)), level.min(goal), goal);
         }
         return;
     }

@@ -75,6 +75,7 @@ assets-seats = { $seats } lugares
 assets-limit = Limite atual: { $limit }
 assets-percent = +{ $value }%
 assets-per-month = { $amount } por mês
+assets-per-month-short = /mês
 assets-per-year = { $amount }/ano
 assets-fact-pitch = Gramado
 assets-fact-upkeep = Manutenção

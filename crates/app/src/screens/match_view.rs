@@ -174,6 +174,8 @@ pub struct PitchPlay {
     notice: f32,
     /// The narration so far, a line a minute at most.
     told: Vec<Told>,
+    /// The penalties waiting on the spot for their result ([`Live::held`]).
+    held: Vec<usize>,
 }
 
 /// A line of the narration that was on screen: its half and minute, the side with the ball and
@@ -202,6 +204,9 @@ pub struct Live {
     pub live_numbers: bool,
     /// How much faster than real time the play runs (the screen's speed).
     pub speed: f32,
+    /// The penalties whose result was not told yet (indexes into the match's events): the ball
+    /// waits on the spot, whoever takes it.
+    pub held: Vec<usize>,
     /// The width the score takes on the pitch's top left corner; 0 when it is over the pitch.
     pub board: f32,
 }
@@ -225,6 +230,7 @@ impl PitchPlay {
             pending: Vec::new(),
             notice: 0.0,
             told: Vec::new(),
+            held: Vec::new(),
         }
     }
 
@@ -426,6 +432,50 @@ impl PitchPlay {
         }
     }
 
+    /// The kick an event tells: the ball is in 0.35 after the shot starts, and the score waits for it.
+    fn kick(&mut self, t: &Translator, world: &World, sides: &Sides, (i, e): (usize, &MatchEvent), side: usize, dice: &mut Dice) {
+        let outcome = outcome_of(e);
+        let shot_at = self.end().0.max(self.clock);
+        let goal = matches!(outcome, Outcome::Goal);
+        self.shot(sides, side, outcome, dice);
+        if goal {
+            self.captions.push(Caption { at: shot_at + 0.35, seconds: 2.2, text: event_text(t, world, e), goal: true });
+            self.pending.push((i, side, shot_at + 0.35));
+        } else {
+            self.captions.push(Caption { at: shot_at + 0.3, seconds: 2.0, text: event_text(t, world, e), goal: false });
+        }
+    }
+
+    /// A penalty: the taker runs to the spot with the ball.
+    fn run_to_spot(&mut self, t: &Translator, sides: &Sides, side: usize, taker: Option<PlayerId>) {
+        let spot = pos2(along(side, 0.885), 0.5);
+        self.win_ball(sides, side);
+        self.caption(t.text("match-view-penalty", None), 1.6, false);
+        let taker = taker.filter(|&p| sides.slot(side, p).is_some()).or_else(|| self.receiver(sides, side, spot, None));
+        if let Some(p) = taker {
+            self.push(Segment { to: spot, seconds: 0.7, kind: Move::Carry, holder: Some((side, p)), team: side, show_name: true });
+        }
+    }
+
+    /// The penalties the round's windows tell: the ball goes to the spot and waits there, and the
+    /// kick is taken when its result is told.
+    fn penalties(&mut self, t: &Translator, world: &World, g: &Match, sides: &Sides, live: &Live) {
+        let side_of = |e: &MatchEvent| [g.home, g.away].iter().position(|&c| c.is_some() && c == e.club);
+        let mut dice = Dice::new(self.game_match, live.minute.0, live.minute.1);
+        for i in std::mem::replace(&mut self.held, live.held.clone()) {
+            let Some(e) = g.events.get(i).filter(|_| !live.held.contains(&i) && self.seen.insert(i)) else { continue };
+            let Some(side) = side_of(e) else { continue };
+            self.cut();
+            let taker = e.player.filter(|&p| sides.slot(side, p).is_some()).map(|p| (side, p));
+            self.place(pos2(along(side, 0.885), 0.5), taker, side);
+            self.kick(t, world, sides, (i, e), side, &mut dice);
+            // counted here: the next minute has no shot of it left to show
+            for (now, before) in [(&g.shots, &mut self.shots), (&g.shots_on_target, &mut self.on_target)] {
+                *before = [now.first().copied().unwrap_or(0), now.get(1).copied().unwrap_or(0)];
+            }
+        }
+    }
+
     /// The minute the screen just reached: its events, its shots, or passes.
     fn plan(&mut self, t: &Translator, world: &World, g: &Match, sides: &Sides, live: &Live) {
         let (h, a) = (g.home, g.away);
@@ -434,7 +484,7 @@ impl PitchPlay {
         let mut dice = Dice::new(self.game_match, half, minute);
         if self.key.is_none() {
             // opened in the middle of a match: what was shown is not played again
-            self.seen = g.events.iter().enumerate().filter(|(_, e)| e.done).map(|(i, _)| i).collect();
+            self.seen = g.events.iter().enumerate().filter(|(i, e)| e.done && !live.held.contains(i)).map(|(i, _)| i).collect();
             self.shots = [g.shots.first().copied().unwrap_or(0), g.shots.get(1).copied().unwrap_or(0)];
             self.on_target = [g.shots_on_target.first().copied().unwrap_or(0), g.shots_on_target.get(1).copied().unwrap_or(0)];
             return;
@@ -448,7 +498,7 @@ impl PitchPlay {
             self.hold(0.6);
             return;
         }
-        let fresh: Vec<usize> = (0..g.events.len()).filter(|&i| g.events[i].done && !self.seen.contains(&i)).collect();
+        let fresh: Vec<usize> = (0..g.events.len()).filter(|&i| g.events[i].done && !self.seen.contains(&i) && !live.held.contains(&i)).collect();
         self.seen.extend(fresh.iter().copied());
         let assist = |e: &MatchEvent| g.events.iter().find(|x| x.kind == event_kind::ASSIST && x.club == e.club && x.half == e.half && x.minute == e.minute).and_then(|x| x.player);
         let mut chances = 0;
@@ -470,21 +520,8 @@ impl PitchPlay {
                         missed[side] += 1;
                     }
                     let shooter = e.player.filter(|_| !(scored && e.detail == OWN_GOAL));
-                    let outcome = if scored {
-                        Outcome::Goal
-                    } else if e.other_player.is_some() {
-                        Outcome::Saved
-                    } else {
-                        Outcome::Wide
-                    };
                     if e.detail == PENALTY || !scored {
-                        // the spot: the taker runs there, a moment, the kick
-                        self.win_ball(sides, side);
-                        self.caption(t.text("match-view-penalty", None), 1.6, false);
-                        let taker = shooter.filter(|&p| sides.slot(side, p).is_some()).or_else(|| self.receiver(sides, side, pos2(along(side, 0.885), 0.5), None));
-                        if let Some(p) = taker {
-                            self.push(Segment { to: pos2(along(side, 0.885), 0.5), seconds: 0.7, kind: Move::Carry, holder: Some((side, p)), team: side, show_name: true });
-                        }
+                        self.run_to_spot(t, sides, side, shooter);
                         self.hold(0.9);
                     } else if e.detail == FREE_KICK {
                         self.win_ball(sides, side);
@@ -496,15 +533,7 @@ impl PitchPlay {
                     } else {
                         self.build_up(sides, side, shooter, assist(e), &mut dice);
                     }
-                    // the shot is the first segment after the build-up: the ball is in 0.35 later
-                    let shot_at = self.end().0.max(self.clock);
-                    self.shot(sides, side, outcome, &mut dice);
-                    if scored {
-                        self.captions.push(Caption { at: shot_at + 0.35, seconds: 2.2, text: event_text(t, world, e), goal: true });
-                        self.pending.push((i, side, shot_at + 0.35));
-                    } else {
-                        self.captions.push(Caption { at: shot_at + 0.3, seconds: 2.0, text: event_text(t, world, e), goal: false });
-                    }
+                    self.kick(t, world, sides, (i, e), side, &mut dice);
                 }
                 event_kind::ASSIST => {}
                 _ => self.caption(event_text(t, world, e), 2.0, false),
@@ -532,7 +561,8 @@ impl PitchPlay {
             self.shots[side] = total;
             self.on_target[side] = on;
         }
-        if chances > 0 {
+        // a penalty being told keeps the ball on the spot
+        if chances > 0 || !live.held.is_empty() {
             return;
         }
         // a chance, when the play is free for it
@@ -583,6 +613,17 @@ impl PitchPlay {
             let sides = Sides::of(world, self.game_match);
             self.plan(t, world, g, &sides, live);
             self.key = Some(live.minute);
+        }
+        if self.held != live.held {
+            let sides = Sides::of(world, self.game_match);
+            if let Some(e) = live.held.iter().find(|i| !self.held.contains(i)).and_then(|&i| g.events.get(i))
+                && let Some(side) = [g.home, g.away].iter().position(|&c| c.is_some() && c == e.club)
+                && self.pending.is_empty()
+            {
+                self.cut();
+                self.run_to_spot(t, &sides, side, e.player);
+            }
+            self.penalties(t, world, g, &sides, live);
         }
         self.advance();
         if live.running {
@@ -662,6 +703,17 @@ enum Outcome {
     Goal,
     Saved,
     Wide,
+}
+
+/// How the kick of a goal or of a missed penalty ends.
+fn outcome_of(e: &MatchEvent) -> Outcome {
+    if e.kind == event_kind::GOAL {
+        Outcome::Goal
+    } else if e.other_player.is_some() {
+        Outcome::Saved
+    } else {
+        Outcome::Wide
+    }
 }
 
 /// The colors of the two sides on the pitch (one theme: not the clubs' colors).
@@ -957,7 +1009,7 @@ mod tests {
         let mut play = PitchPlay::new(MatchId(0));
         let mut at = |minute: i32, x: f32| {
             play.from = pos2(x, 0.5);
-            play.tell(&Live { running: true, minute: (1, minute), playing: true, live_numbers: true, speed: 1.0, board: 0.0 });
+            play.tell(&Live { running: true, minute: (1, minute), playing: true, live_numbers: true, speed: 1.0, held: Vec::new(), board: 0.0 });
         };
         at(1, 0.2);
         at(1, 0.9);

@@ -17,6 +17,8 @@ use crate::{glyphs, motion, theme};
 
 /// `a.gb`'s timer: a line every two seconds (`gc`, `ge`, `gf`, `gg`).
 const KICK_STEP: f64 = 2.0;
+/// The line that says how it ended, the last one.
+const RESULT_LINE: usize = 3;
 /// `a.bg`'s timers: the taker goes to the ball after a second (`bj`), the kick ends a second
 /// and a half later (`bk`).
 const SHOOTOUT_WAIT: f64 = 1.0;
@@ -53,6 +55,15 @@ impl Penalties {
     /// A window is open or about to be: the round's timer waits.
     pub fn holds(&self, round: &LiveRound) -> bool {
         self.telling.is_some() || round.question().is_some() || self.kicks_told < round.kicks().len() || self.shootouts_told < round.shootouts().len()
+    }
+
+    /// How many of a match's penalties have no result told yet: one asking for its taker, and the
+    /// kicks played whose last line is still to come.
+    pub fn untold(&self, round: &LiveRound, m: MatchId, now: f64) -> (bool, usize) {
+        let asked = matches!(round.question(), Some(RoundQuestion::PenaltyTaker { game_match, .. }) if *game_match == m);
+        let telling = matches!(&self.telling, Some(Telling::Kick { kick, started }) if kick.game_match == m && now - started < KICK_STEP * RESULT_LINE as f64);
+        let waiting = round.kicks().iter().skip(self.kicks_told).filter(|k| k.game_match == m).count();
+        (asked, waiting + usize::from(telling))
     }
 
     /// Whether a shoot-out is still to be told: the day's round can't be closed before.
@@ -303,7 +314,7 @@ fn order_window(ctx: &egui::Context, t: &Translator, files: &GameFiles, world: &
 /// every two seconds; then it closes. False once over.
 fn kick_window(ctx: &egui::Context, t: &Translator, files: &GameFiles, world: &World, kick: &PenaltyKick, elapsed: f64) -> bool {
     let step = (elapsed / KICK_STEP) as usize;
-    if step >= 4 {
+    if step > RESULT_LINE {
         return false;
     }
     ctx.request_repaint_after(std::time::Duration::from_secs_f64((KICK_STEP * (step + 1) as f64 - elapsed).max(0.05)));
@@ -328,12 +339,12 @@ fn kick_window(ctx: &egui::Context, t: &Translator, files: &GameFiles, world: &W
         ui.add_space(6.0);
         club_title(ui, files, world, kick.club, 40.0);
         ui.add_space(14.0);
-        let color = if step == 3 {
+        let color = if step == RESULT_LINE {
             if kick.scored { theme::GOOD } else { theme::BAD }
         } else {
             theme::TEXT
         };
-        let size = if step == 3 { 20.0 } else { 17.0 };
+        let size = if step == RESULT_LINE { 20.0 } else { 17.0 };
         ui.vertical_centered(|ui| {
             ui.add(egui::Label::new(RichText::new(&lines[step]).font(theme::bold(size)).color(color)).wrap());
         });

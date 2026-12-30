@@ -714,37 +714,56 @@ fn scorers(ui: &mut egui::Ui, t: &Translator, world: &World, g: &Match, clubs: [
     if sides.iter().all(|s| s.is_empty()) {
         return;
     }
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
-    let ball = Rect::from_center_size(rect.center(), vec2(14.0, 14.0));
-    paint_event_kind(ui.painter(), ball, event_kind::GOAL);
-    let mut cut = false;
-    let texts = sides.map(|list| {
-        let names = list.into_iter().map(|(p, own, minutes)| {
-            let player = p.map(|p| world.player(p).name.clone()).unwrap_or_default();
-            let minutes = minutes.iter().map(|m| format!("{m}'")).collect::<Vec<_>>().join(", ");
-            t.text(if own { "live-round-scorer-own" } else { "live-round-scorer" }, Some(&args([("player", player), ("minutes", minutes)])))
-        });
-        names.collect::<Vec<_>>().join("  ·  ")
-    });
-    for (side, text) in texts.iter().enumerate() {
-        let shown = widgets::fit_text(ui.painter(), text, theme::regular(12.0), rect.width() / 2.0 - 16.0);
-        cut |= shown != *text;
-        let (at, align) = if side == 0 { (ball.left() - 8.0, egui::Align2::RIGHT_CENTER) } else { (ball.right() + 8.0, egui::Align2::LEFT_CENTER) };
-        ui.painter().text(pos2(at, rect.center().y), align, shown, theme::regular(12.0), theme::TEXT);
-    }
-    if cut {
-        response.on_hover_text(texts.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"));
+    // one player a line, his minutes next to the ball; from the fifth on, in a second column, so
+    // that a rout leaves the ratings their room
+    const LINE: f32 = 19.0;
+    const LINES: usize = 4;
+    ui.add_space(2.0);
+    let lines = sides.iter().map(Vec::len).max().unwrap_or(0).min(LINES);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE * lines as f32), egui::Sense::hover());
+    for (side, list) in sides.into_iter().enumerate() {
+        let out = if side == 0 { -1.0 } else { 1.0 };
+        let all = rect.width() / 2.0 - 8.0;
+        let width = if list.len() > LINES { all / 2.0 } else { all };
+        let texts: Vec<String> = list
+            .into_iter()
+            .map(|(p, own, minutes)| {
+                let player = p.map(|p| world.player(p).name.clone()).unwrap_or_default();
+                t.text(if own { "live-round-scorer-own" } else { "live-round-scorer" }, Some(&args([("player", player), ("minutes", minutes.join(", "))])))
+            })
+            .collect();
+        let mut cut = texts.len() > 2 * LINES;
+        for (i, text) in texts.iter().take(2 * LINES).enumerate() {
+            let y = rect.top() + LINE * ((i % LINES) as f32 + 0.5);
+            let x = rect.center().x + out * (8.0 + width * (i / LINES) as f32);
+            paint_event_kind(ui.painter(), Rect::from_center_size(pos2(x + out * 8.0, y), vec2(13.0, 13.0)), event_kind::GOAL);
+            let shown = widgets::fit_text(ui.painter(), text, theme::regular(12.5), width - 26.0);
+            cut |= shown != *text;
+            let align = if side == 0 { egui::Align2::RIGHT_CENTER } else { egui::Align2::LEFT_CENTER };
+            ui.painter().text(pos2(x + out * 20.0, y), align, shown, theme::regular(12.5), theme::TEXT);
+        }
+        if cut {
+            let half = Rect::from_two_pos(pos2(rect.center().x, rect.top()), pos2(rect.center().x + out * rect.width() / 2.0, rect.bottom()));
+            ui.interact(half, ui.scope_id().with(("scorers", side)), egui::Sense::hover()).on_hover_text(texts.join("\n"));
+        }
     }
 }
 
+/// The minute of an event in the whole match, the added time apart. Not in the original, which
+/// counts each half from zero.
+fn match_minute(e: &MatchEvent) -> String {
+    let before = if e.half == 2 { 45 } else { 0 };
+    if e.minute > 45 { format!("{}+{}'", before + 45, e.minute - 45) } else { format!("{}'", before + e.minute) }
+}
+
 /// The goals of a side by who scored them, in the order of each one's first; his own goals apart.
-fn goals_by_player(g: &Match, club: ClubId) -> Vec<(Option<PlayerId>, bool, Vec<i32>)> {
-    let mut list: Vec<(Option<PlayerId>, bool, Vec<i32>)> = Vec::new();
+fn goals_by_player(g: &Match, club: ClubId) -> Vec<(Option<PlayerId>, bool, Vec<String>)> {
+    let mut list: Vec<(Option<PlayerId>, bool, Vec<String>)> = Vec::new();
     for e in g.events.iter().filter(|e| e.done && e.kind == event_kind::GOAL && e.club == Some(club)) {
         let own = e.detail == match_view::OWN_GOAL;
         match list.iter_mut().find(|(p, o, _)| *p == e.player && *o == own) {
-            Some((_, _, minutes)) => minutes.push(e.minute),
-            None => list.push((e.player, own, vec![e.minute])),
+            Some((_, _, minutes)) => minutes.push(match_minute(e)),
+            None => list.push((e.player, own, vec![match_minute(e)])),
         }
     }
     list
@@ -1615,11 +1634,11 @@ mod tests {
 
     #[test]
     fn who_scored_twice_is_told_once_and_his_own_goal_apart() {
-        let goal = |minute, player, detail, club| MatchEvent { minute, player: Some(PlayerId(player)), ..event(event_kind::GOAL, detail, club) };
-        let events = vec![goal(5, 7, 0, 1), goal(16, 9, 0, 2), goal(30, 7, match_view::OWN_GOAL, 2), goal(71, 9, PENALTY, 2), event(event_kind::YELLOW, 0, 2)];
+        let goal = |half, minute, player, detail, club| MatchEvent { half, minute, player: Some(PlayerId(player)), ..event(event_kind::GOAL, detail, club) };
+        let events = vec![goal(1, 5, 7, 0, 1), goal(1, 16, 9, 0, 2), goal(1, 47, 7, match_view::OWN_GOAL, 2), goal(2, 3, 9, PENALTY, 2), goal(2, 48, 9, 0, 2), event(event_kind::YELLOW, 0, 2)];
         let g = Match { events, ..Default::default() };
-        assert_eq!(goals_by_player(&g, ClubId(1)), [(Some(PlayerId(7)), false, vec![5])]);
-        assert_eq!(goals_by_player(&g, ClubId(2)), [(Some(PlayerId(9)), false, vec![16, 71]), (Some(PlayerId(7)), true, vec![30])]);
+        assert_eq!(goals_by_player(&g, ClubId(1)), [(Some(PlayerId(7)), false, vec!["5'".to_owned()])]);
+        assert_eq!(goals_by_player(&g, ClubId(2)), [(Some(PlayerId(9)), false, ["16'", "48'", "90+3'"].map(str::to_owned).to_vec()), (Some(PlayerId(7)), true, vec!["45+2'".to_owned()])]);
     }
 
     #[test]

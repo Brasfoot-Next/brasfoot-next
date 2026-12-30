@@ -7,16 +7,16 @@
 
 use std::time::{Duration, Instant};
 
-use brasfoot_i18n::{DEFAULT_LOCALE, Translator};
-use brasfoot_next::career::Career;
-use brasfoot_next::game_files::GameFiles;
-use brasfoot_next::online::net::{self, Connection, RoomRequest};
-use brasfoot_next::online::{Happening, Online};
-use brasfoot_next::screens::career::CareerScreen;
-use brasfoot_online::protocol::Phase;
-use brasfoot_online::session::Player;
-use brasfoot_online::sync::Snapshot;
-use brasfoot_simulation::human::lineup::LineupScreen;
+use neofoot_i18n::{DEFAULT_LOCALE, Translator};
+use neofoot::career::Career;
+use neofoot::game_files::GameFiles;
+use neofoot::online::net::{self, Connection, RoomRequest};
+use neofoot::online::{Happening, Online};
+use neofoot::screens::career::CareerScreen;
+use neofoot_online::protocol::Phase;
+use neofoot_online::session::Player;
+use neofoot_online::sync::Snapshot;
+use neofoot_simulation::human::lineup::LineupScreen;
 use eframe::egui;
 
 fn main() {
@@ -30,13 +30,13 @@ fn main() {
 
     // the host's room
     let career = Career::open(std::path::Path::new(&args[1]), &files).expect("open the career");
-    let key = |name: &str| format!("{name}-{}", brasfoot_next::online::identity::random_hex(16));
+    let key = |name: &str| format!("{name}-{}", neofoot::online::identity::random_hex(16));
     let (host_key, player_key) = (key("host"), key("player"));
     let pending = net::create_room(&ctx, &RoomRequest { key: host_key.clone(), title: "Teste".into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() }).expect("relay");
     let code = wait(|| net::take(&pending)).expect("a room");
     println!("room {code}");
     let conn = Connection::open(&ctx, &code, &host_key, "Anfitrião", "", true).expect("host connection");
-    let host_session = brasfoot_next::online::host_session(&career, &host_key, "Anfitrião", "Teste");
+    let host_session = neofoot::online::host_session(&career, &host_key, "Anfitrião", "Teste");
     let mut host_online = Online::hosting(conn, host_session, code.clone(), "Teste".into(), false);
     let mut career = career;
     career.me = career.my_coach();
@@ -45,7 +45,7 @@ fn main() {
         host_online.conn.is_host().then_some(())
     });
     // as the multiplayer screen does: the career knows its room, so saving numbers a copy
-    if let brasfoot_next::online::Side::Host(h) = &host_online.side {
+    if let neofoot::online::Side::Host(h) = &host_online.side {
         career.online = Some(host_online.meta(&h.career_id.clone()));
     }
     let mut host = CareerScreen::online(career, host_online);
@@ -54,7 +54,7 @@ fn main() {
     let conn = Connection::open(&ctx, &code, &player_key, "Convidado", "", false).expect("player connection");
     let mut player_online = Online::joining(conn, Player::new(player_key.clone(), "Convidado".into()), code.clone());
     let player_career = wait(|| {
-        brasfoot_next::online::frame(&mut host, &ctx, &t, &files);
+        neofoot::online::frame(&mut host, &ctx, &t, &files);
         let (happenings, _) = player_online.poll(None, &files, &t, now());
         happenings.into_iter().find_map(|h| if let Happening::Career(c) = h { Some(c) } else { None })
     });
@@ -139,7 +139,7 @@ fn main() {
             println!("  differences: {} entities, {} part edits", changes.entities.len(), changes.parts.len());
             for e in changes.entities.iter().take(3) {
                 println!("  {:?} {}", e.arena, e.index);
-                if e.arena == brasfoot_online::sync::Arena::Players {
+                if e.arena == neofoot_online::sync::Arena::Players {
                     let a = serde_json::to_value(&host.career.world.players[e.index as usize]).unwrap();
                     let b = serde_json::to_value(&player.career.world.players[e.index as usize]).unwrap();
                     for (k, v) in a.as_object().unwrap() {
@@ -161,22 +161,22 @@ fn main() {
 /// The host makes the player co-host and drops; the player takes the room over and plays a
 /// stop on his own.
 fn take_over(mut host: CareerScreen, mut player: CareerScreen, player_key: &str, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
-    host.online.as_mut().unwrap().set_role(player_key, brasfoot_online::protocol::Role::CoHost);
+    host.online.as_mut().unwrap().set_role(player_key, neofoot_online::protocol::Role::CoHost);
     wait(|| {
         step(&mut host, &mut player, ctx, t, files);
-        (player.online.as_ref().unwrap().my_role() == brasfoot_online::protocol::Role::CoHost).then_some(())
+        (player.online.as_ref().unwrap().my_role() == neofoot_online::protocol::Role::CoHost).then_some(())
     });
     drop(host);
     let started = Instant::now();
     wait(|| {
-        brasfoot_next::online::frame(&mut player, ctx, t, files);
+        neofoot::online::frame(&mut player, ctx, t, files);
         std::thread::sleep(Duration::from_millis(5));
         player.online.as_ref().unwrap().host_away.then_some(())
     });
     println!("host away after {:.1}s", started.elapsed().as_secs_f64());
     player.online.as_mut().unwrap().claim();
     wait(|| {
-        brasfoot_next::online::frame(&mut player, ctx, t, files);
+        neofoot::online::frame(&mut player, ctx, t, files);
         std::thread::sleep(Duration::from_millis(5));
         player.online.as_ref().unwrap().is_host().then_some(())
     });
@@ -186,7 +186,7 @@ fn take_over(mut host: CareerScreen, mut player: CareerScreen, player_key: &str,
     online.force = true;
     let mut left_planning = false;
     wait(|| {
-        brasfoot_next::online::frame(&mut player, ctx, t, files);
+        neofoot::online::frame(&mut player, ctx, t, files);
         let phase = player.online.as_ref().unwrap().phase();
         if phase == Phase::Round {
             play_round(&mut player, started.elapsed().as_secs_f64());
@@ -198,8 +198,8 @@ fn take_over(mut host: CareerScreen, mut player: CareerScreen, player_key: &str,
 }
 
 fn step(host: &mut CareerScreen, player: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
-    brasfoot_next::online::frame(host, ctx, t, files);
-    brasfoot_next::online::frame(player, ctx, t, files);
+    neofoot::online::frame(host, ctx, t, files);
+    neofoot::online::frame(player, ctx, t, files);
     std::thread::sleep(Duration::from_millis(5));
 }
 
@@ -208,7 +208,7 @@ fn play_round(host: &mut CareerScreen, now: f64) {
     let Some(mut state) = host.round_state.take() else { return };
     while state.round.on {
         let asked = host.career.step_live_round(&mut state.round);
-        brasfoot_next::online::after_tick(host, &state.round, asked, now);
+        neofoot::online::after_tick(host, &state.round, asked, now);
     }
     host.round_state = None;
     host.round_open = false;

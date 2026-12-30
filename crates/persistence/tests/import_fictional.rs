@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use brasfoot_persistence::{import, kryo};
+use neofoot_persistence::{import, kryo};
 
 fn fixture() -> Vec<u8> {
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fictional.s22")).unwrap()
@@ -40,11 +40,11 @@ fn references_resolve_to_the_same_objects() {
     let dir = std::env::temp_dir().join(format!("bfn-import-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("fictional.bfn");
-    let meta = brasfoot_persistence::native::SaveMeta { club: "Esporte Clube Fictício".into(), ..Default::default() };
-    brasfoot_persistence::native::write_save(&path, &meta, &world).unwrap();
-    let (_, back): (_, brasfoot_model::world::World) = brasfoot_persistence::native::read_save(&path).unwrap();
+    let meta = neofoot_persistence::native::SaveMeta { club: "Esporte Clube Fictício".into(), ..Default::default() };
+    neofoot_persistence::native::write_save(&path, &meta, &world).unwrap();
+    let (_, back): (_, neofoot_model::world::World) = neofoot_persistence::native::read_save(&path).unwrap();
     // NaN != NaN, so compare through the encoding
-    let encode = |w: &brasfoot_model::world::World| {
+    let encode = |w: &neofoot_model::world::World| {
         let mut bytes = Vec::new();
         ciborium::into_writer(w, &mut bytes).unwrap();
         bytes

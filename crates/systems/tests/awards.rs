@@ -10,18 +10,18 @@ mod common;
 use common::java_double;
 use std::path::Path;
 
-use brasfoot_i18n::Translator;
-use brasfoot_i18n::labels;
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::mods::{AwardExtra, AwardKind, AwardsState, RecordKind};
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::advance;
-use brasfoot_systems::ModSystems;
-use brasfoot_systems::config::ModConfig;
+use neofoot_i18n::Translator;
+use neofoot_i18n::labels;
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::mods::{AwardExtra, AwardKind, AwardsState, RecordKind};
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::advance;
+use neofoot_systems::ModSystems;
+use neofoot_systems::config::ModConfig;
 
 /// `SimHarness.AWARDS_ON`: the game alone but the tactics and the awards' effects.
 const AWARDS_ON: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=1\nPROPOSTAS=0\nJANELA_USUARIO=0\n\
@@ -33,7 +33,7 @@ fn fixtures() -> std::path::PathBuf {
 }
 
 fn load(path: &Path) -> World {
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 fn first_difference(actual: &str, expected: &str) -> Option<String> {
@@ -179,7 +179,7 @@ fn compare(days: u32) {
     for _ in 0..days {
         advance(&mut world, &mut runtime, &mut systems);
     }
-    let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+    let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
     let state = &world.mods.awards;
     let files = [
         ("premios", awards_file(&t, state)),

@@ -3,11 +3,11 @@
 //! accent mark, double click to open the player and, when asked, a check box column for picking
 //! several players at once (not in the game: the original tables select one row).
 
-use brasfoot_engine::simulate::event_kind;
-use brasfoot_i18n::Translator;
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::player::attribute;
-use brasfoot_model::world::World;
+use neofoot_engine::simulate::event_kind;
+use neofoot_i18n::Translator;
+use neofoot_model::ids::PlayerId;
+use neofoot_model::player::attribute;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
@@ -467,7 +467,7 @@ impl Standard {
                 vec![(cell, n(x.season_average_rating().unwrap_or(-1.0)))]
             }
             Standard::Rating => {
-                let v = brasfoot_engine::tactics::best_value(world, p);
+                let v = neofoot_engine::tactics::best_value(world, p);
                 vec![(Cell::Text(v.to_string(), theme::rating_color(v), true), n(v as f64))]
             }
         }
@@ -479,7 +479,7 @@ impl Standard {
 pub struct RowContext {
     pub today: i64,
     /// The competition of the club's next match, for the suspensions.
-    pub next_competition: Option<brasfoot_model::ids::CompetitionId>,
+    pub next_competition: Option<neofoot_model::ids::CompetitionId>,
 }
 
 /// The columns of a list of standard columns, in order.

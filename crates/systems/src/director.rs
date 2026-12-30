@@ -3,10 +3,10 @@
 // on the pitch (Motor, Olheiros), with the chance each accepts by the clubs' reputations. The
 // window's report in the newspaper is not ported.
 
-use brasfoot_engine::tactics::{TYPICAL_SLOT, is_starter};
-use brasfoot_engine::value::{mod_value, slot_kind};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_engine::tactics::{TYPICAL_SLOT, is_starter};
+use neofoot_engine::value::{mod_value, slot_kind};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::economy::{is_human, is_national_team};
@@ -87,8 +87,8 @@ impl Mod<'_> {
         let Some(mine) = my_club(self.world) else { return Vec::new() };
         let kind = target_kind(self.world, mine);
         let slot = TYPICAL_SLOT[kind];
-        let position = brasfoot_engine::tables::SLOT_ROLE[slot as usize][0];
-        let minimum = brasfoot_model::rng::java_round(kind_average(self.world, mine, kind) + 3.0) as i32;
+        let position = neofoot_engine::tables::SLOT_ROLE[slot as usize][0];
+        let minimum = neofoot_model::rng::java_round(kind_average(self.world, mine, kind) + 3.0) as i32;
         let cash = self.world.club(mine).cash;
         let mut out = Vec::new();
         for p in self.world.game.players.clone() {

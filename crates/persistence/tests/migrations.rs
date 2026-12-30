@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use brasfoot_model::world::World;
-use brasfoot_persistence::native::MIGRATIONS;
+use neofoot_model::world::World;
+use neofoot_persistence::native::MIGRATIONS;
 use ciborium::Value;
 
 fn encode(w: &impl serde::Serialize) -> Vec<u8> {
@@ -24,7 +24,7 @@ fn remove(map: &mut Value, names: &[&str]) {
 fn version_1_gets_the_save_numbers() {
     // a fictional career after five seasons (see crates/simulation/tests)
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../simulation/tests/fixtures/sim-after-242.s22");
-    let world = brasfoot_persistence::import::import_s22(std::fs::read(fixture).unwrap()).unwrap();
+    let world = neofoot_persistence::import::import_s22(std::fs::read(fixture).unwrap()).unwrap();
     let mut v1: Value = ciborium::from_reader(encode(&world).as_slice()).unwrap();
     let entries = v1.as_map_mut().unwrap();
     for (k, v) in entries.iter_mut() {

@@ -43,5 +43,5 @@ pub const INCIDENT_SLOTS: [[i32; 2]; 7] = [[10, 13], [14, 17], [3, 8], [2, 3], [
 
 /// `aq.A(int, int)`: a share in whole percent, rounded like `Math.round(float)`.
 pub fn percent(part: i32, total: i32) -> i32 {
-    brasfoot_model::rng::java_round_f32(part as f32 / total as f32 * 100.0)
+    neofoot_model::rng::java_round_f32(part as f32 / total as f32 * 100.0)
 }

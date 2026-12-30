@@ -102,7 +102,7 @@ impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SaveError::Io(e) => write!(f, "save: {e}"),
-            SaveError::NotASave => write!(f, "save: not a Brasfoot Next save"),
+            SaveError::NotASave => write!(f, "save: not a NeoFoot save"),
             SaveError::TooNew { version } => write!(f, "save: format {version} is newer than {FORMAT_VERSION}"),
             SaveError::Json(e) => write!(f, "save: {e}"),
             SaveError::Cbor(e) => write!(f, "save: {e}"),

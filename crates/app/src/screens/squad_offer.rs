@@ -3,7 +3,7 @@
 //! (`Mercado.mostrarPropostas`), one after another. Selling or lending rebuilds the main screen,
 //! which runs the mod's clock again (`best.S.aY(2)`).
 
-use brasfoot_i18n::{Translator, args};
+use neofoot_i18n::{Translator, args};
 use eframe::egui;
 
 use crate::game_files::GameFiles;
@@ -15,7 +15,7 @@ use crate::{format, glyphs, motion};
 pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
     // Mercado.mostrar: an offer for a player no longer at a human club is not shown
     while let Some(&offer) = s.career.systems.squad_offers.first() {
-        let shown = s.career.world.player(offer.player).club.is_some_and(|c| brasfoot_systems::economy::is_human(&s.career.world, c));
+        let shown = s.career.world.player(offer.player).club.is_some_and(|c| neofoot_systems::economy::is_human(&s.career.world, c));
         if shown {
             break;
         }

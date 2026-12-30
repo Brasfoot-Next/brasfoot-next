@@ -4,9 +4,9 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::ids::{ClubId, StageId};
-use brasfoot_model::saved::StageKind;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, StageId};
+use neofoot_model::saved::StageKind;
+use neofoot_model::world::World;
 
 use crate::view;
 

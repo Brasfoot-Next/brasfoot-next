@@ -3,7 +3,7 @@
 
 fn main() {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("game folder"));
-    let teams = brasfoot_persistence::game_data::read_teams(&dir.join("teams"));
+    let teams = neofoot_persistence::game_data::read_teams(&dir.join("teams"));
     let mut per_country = std::collections::BTreeMap::new();
     for t in &teams {
         *per_country.entry(t.country).or_insert(0) += 1;
@@ -15,12 +15,12 @@ fn main() {
         }
     }
     println!();
-    let configs = brasfoot_persistence::game_data::read_league_configs(&dir.join("conf_ligas_nacionais"));
+    let configs = neofoot_persistence::game_data::read_league_configs(&dir.join("conf_ligas_nacionais"));
     println!("{} league configurations; first: {:?}", configs.len(), configs.first());
     for c in &configs {
         if [29, 72].contains(&c.country) {
             println!("{c:?}");
         }
     }
-    println!("{:?}", brasfoot_persistence::game_data::read_options(&dir.join("options.bcf")));
+    println!("{:?}", neofoot_persistence::game_data::read_options(&dir.join("options.bcf")));
 }

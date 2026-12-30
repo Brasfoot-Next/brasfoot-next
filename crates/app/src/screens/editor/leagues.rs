@@ -5,11 +5,11 @@
 
 use std::collections::BTreeSet;
 
-use brasfoot_datapack::codes;
-use brasfoot_datapack::format::{
+use neofoot_datapack::codes;
+use neofoot_datapack::format::{
     CLUB, CREST, DivisionFile, KITS, LeagueFile, SQUAD, StateDivisionFile, StateLeagueFile,
 };
-use brasfoot_i18n::{Translator, args};
+use neofoot_i18n::{Translator, args};
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -1068,7 +1068,7 @@ impl EditorScreen {
         let path = format!("leagues/{}.toml", code.to_lowercase());
         if self.league_form.divisions.is_empty() {
             self.remove_patch_file(&path);
-        } else if let Ok(bytes) = brasfoot_datapack::write::league_bytes(&self.league_form) {
+        } else if let Ok(bytes) = neofoot_datapack::write::league_bytes(&self.league_form) {
             self.manifest.remove.leagues.retain(|c| c != &code);
             self.write_patch_file(&path, bytes);
         }
@@ -1090,7 +1090,7 @@ impl EditorScreen {
         let path = format!("state-leagues/{}.toml", st.to_lowercase());
         if self.state_league_form.divisions.is_empty() {
             self.remove_patch_file(&path);
-        } else if let Ok(bytes) = brasfoot_datapack::write::state_league_bytes(&self.state_league_form) {
+        } else if let Ok(bytes) = neofoot_datapack::write::state_league_bytes(&self.state_league_form) {
             self.manifest.remove.state_leagues.retain(|s| s != &st);
             self.write_patch_file(&path, bytes);
         }
@@ -1128,10 +1128,10 @@ impl EditorScreen {
                 Some(&mut self.name_lists),
             );
             existing_ids.insert(generated.id.clone());
-            if let Ok(club_b) = brasfoot_datapack::write::club_bytes(&generated.club) {
+            if let Ok(club_b) = neofoot_datapack::write::club_bytes(&generated.club) {
                 self.write_patch_file(&format!("clubs/{}/{CLUB}", generated.id), club_b);
             }
-            if let Ok(squad_b) = brasfoot_datapack::write::players_bytes(&generated.squad) {
+            if let Ok(squad_b) = neofoot_datapack::write::players_bytes(&generated.squad) {
                 self.write_patch_file(&format!("clubs/{}/{SQUAD}", generated.id), squad_b);
             }
             self.write_patch_file(&format!("clubs/{}/{CREST}", generated.id), generated.crest);

@@ -2,9 +2,9 @@
 //! about, label and value lines, a money field, and the question the original asks in a
 //! `JOptionPane`, shown inside the dialog.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::PlayerId;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, vec2};
 
 use crate::game_files::GameFiles;

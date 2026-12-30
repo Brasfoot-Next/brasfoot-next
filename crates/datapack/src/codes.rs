@@ -2,7 +2,7 @@
 //! the two letters of a Brazilian state, and short names for positions, sides and traits.
 
 /// The FIFA trigram of each country of the game, indexed by the game's country id
-/// (`best.ac`, see `brasfoot_model::countries::COUNTRIES`). Countries outside FIFA use the code
+/// (`best.ac`, see `neofoot_model::countries::COUNTRIES`). Countries outside FIFA use the code
 /// of their confederation (Bonaire `BOE`, Saint Martin `SMN`, Guadeloupe `GLP`...) or, when they
 /// have none, ISO 3166 (Monaco `MCO`, Micronesia `FSM`, Marshall Islands `MHL`, Palau `PLW`).
 pub const COUNTRY_FIFA: [&str; 224] = [
@@ -142,7 +142,7 @@ pub fn trait_id(code: &str) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::countries::COUNTRIES;
+    use neofoot_model::countries::COUNTRIES;
 
     #[test]
     fn country_codes_are_unique_and_cover_every_game_country() {

@@ -1,11 +1,11 @@
 //! Attendance and gate income of a match (`best.v`).
 
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, MatchId};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::saved::{Stadium, StageKind};
-use brasfoot_model::world::World;
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, MatchId};
+use neofoot_model::rng::java_round;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::saved::{Stadium, StageKind};
+use neofoot_model::world::World;
 
 /// `aq.qK`: default ticket prices of the four sectors, by competition kind and then by division,
 /// reputation or confederation (see [`default_prices`]).
@@ -151,8 +151,8 @@ pub fn play_gate(world: &mut World, runtime: &mut Runtime, ground: &Stadium, gam
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::mods::TicketPrices;
-    use brasfoot_model::saved::Club;
+    use neofoot_model::mods::TicketPrices;
+    use neofoot_model::saved::Club;
 
     fn world() -> (World, Stadium, ClubId) {
         let mut world = World::default();

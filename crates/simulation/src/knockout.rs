@@ -1,8 +1,8 @@
 // Port of the knockout stages: f.z.pO(), zs(), zx() and the rounds of f.G (creation, prize,
 // resolution of the ties).
 
-use brasfoot_model::ids::{ClubId, CoachId, MatchId, StageId};
-use brasfoot_model::saved::KnockoutRound;
+use neofoot_model::ids::{ClubId, CoachId, MatchId, StageId};
+use neofoot_model::saved::KnockoutRound;
 
 use crate::Sim;
 use crate::tables::*;
@@ -274,8 +274,8 @@ impl Sim<'_> {
             if let Some(coach) = self.world.club(winner).coach
                 && self.world.coach(coach).human
             {
-                let about = brasfoot_engine::messages::Composed { stage: Some(stage), money: Some(prize as i64), ..Default::default() };
-                brasfoot_engine::messages::send_composed(self.world, coach, 26, 79, about);
+                let about = neofoot_engine::messages::Composed { stage: Some(stage), money: Some(prize as i64), ..Default::default() };
+                neofoot_engine::messages::send_composed(self.world, coach, 26, 79, about);
             }
         }
     }
@@ -405,12 +405,12 @@ impl Sim<'_> {
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_engine::hooks::NoSystems;
-    use brasfoot_model::ids::{ClubId, CompetitionId};
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::saved::{Club, Competition, Day};
-    use brasfoot_model::world::World;
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::ids::{ClubId, CompetitionId};
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Competition, Day};
+    use neofoot_model::world::World;
 
     use crate::Sim;
 

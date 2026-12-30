@@ -1,9 +1,9 @@
 // Port of the record keeping of best.ah: competition records (aj), stage records (ak) and the
 // table position band of ah.p(at).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, StageId};
-use brasfoot_model::saved::{CompetitionKind, CompetitionRecord, StageKind, StageRecord};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, StageId};
+use neofoot_model::saved::{CompetitionKind, CompetitionRecord, StageKind, StageRecord};
+use neofoot_model::world::World;
 
 use crate::Sim;
 

@@ -2,10 +2,10 @@
 //! original, his career by season and club (`F.gr()`, `b.k`, `b.ae`) with the career total,
 //! and this season's matches with his rating (`F.gv()`, `b.T`, `b.aN`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{MatchId, PlayerId};
-use brasfoot_model::player::attribute;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{MatchId, PlayerId};
+use neofoot_model::player::attribute;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
@@ -61,7 +61,7 @@ const CARD_ROW: f32 = 30.0;
 fn who_he_is(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFiles, p: PlayerId) {
     let world = &s.career.world;
     let x = world.player(p);
-    let overall = brasfoot_engine::tactics::best_value(world, p);
+    let overall = neofoot_engine::tactics::best_value(world, p);
     let (card, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CARD_HEIGHT), egui::Sense::hover());
     let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(card));
     ui.painter().rect(card, 10.0, theme::CARD, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
@@ -92,7 +92,7 @@ fn who_he_is(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, files: &GameFi
     let mut title = ui.painter().layout_no_wrap(position.clone(), theme::bold(12.0), Color32::WHITE);
     // the window's title has the position already, so a long one leaves only the role
     if title.size().x + 24.0 + side_and_age.size().x > right - left {
-        title = ui.painter().layout_no_wrap(widgets::role_name(t, brasfoot_engine::tactics::role(world, p)), theme::bold(12.0), Color32::WHITE);
+        title = ui.painter().layout_no_wrap(widgets::role_name(t, neofoot_engine::tactics::role(world, p)), theme::bold(12.0), Color32::WHITE);
     }
     let chip = egui::Rect::from_min_size(at(left, 1) - egui::vec2(0.0, 10.0), egui::vec2(title.size().x + 16.0, 20.0));
     ui.painter().rect_filled(chip, 5.0, theme::position_color(x.position));
@@ -231,7 +231,7 @@ fn career(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, p
 }
 
 /// A club's name; a national team carries none in the data, so its country's.
-fn club_or_country_name(t: &Translator, world: &World, club: brasfoot_model::ids::ClubId) -> String {
+fn club_or_country_name(t: &Translator, world: &World, club: neofoot_model::ids::ClubId) -> String {
     let name = &world.club(club).name;
     if !name.is_empty() {
         return name.clone();
@@ -243,7 +243,7 @@ fn club_or_country_name(t: &Translator, world: &World, club: brasfoot_model::ids
 }
 
 #[allow(clippy::too_many_arguments)]
-fn table_row(ui: &mut egui::Ui, rect: egui::Rect, cells: &[String], shares: &[f32], club: Option<brasfoot_model::ids::ClubId>, files: &GameFiles, world: &World, bold: bool) {
+fn table_row(ui: &mut egui::Ui, rect: egui::Rect, cells: &[String], shares: &[f32], club: Option<neofoot_model::ids::ClubId>, files: &GameFiles, world: &World, bold: bool) {
     let mut x = rect.left();
     for (i, (text, share)) in cells.iter().zip(shares).enumerate() {
         let w = rect.width() * share;

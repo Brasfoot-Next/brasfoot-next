@@ -5,11 +5,11 @@
 
 use std::collections::HashSet;
 
-use brasfoot_model::ids::{ClubId, CoachId, PlayerId};
-use brasfoot_model::java_hash::{JavaHash, JavaHashMap};
-use brasfoot_model::mods::{FanEvent, FanReason};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CoachId, PlayerId};
+use neofoot_model::java_hash::{JavaHash, JavaHashMap};
+use neofoot_model::mods::{FanEvent, FanReason};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::awards::season::player_key;

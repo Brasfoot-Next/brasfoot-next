@@ -3,8 +3,8 @@
 // a.cz.oL() does when the deal is done (F.a(ah, int, ...), then best.l.a(ah, F): the seller fills
 // the positions it was left short of).
 
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
 
 use crate::Sim;
 
@@ -101,7 +101,7 @@ fn willingness(world: &World, p: PlayerId, buyer: ClubId) -> (i32, i32) {
 
 /// `ah.gg()`: the confederation of the club's country.
 fn confederation(world: &World, club: ClubId) -> i32 {
-    brasfoot_model::countries::confederation(world.club(club).country)
+    neofoot_model::countries::confederation(world.club(club).country)
 }
 
 /// `l.a(F, ah, int)`: the seller's price from its depth at the player's position, then the
@@ -245,11 +245,11 @@ impl Sim<'_> {
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_engine::hooks::NoSystems;
-    use brasfoot_model::clock::Clock;
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::saved::{Club, Day, Loan, Player};
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::clock::Clock;
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Day, Loan, Player};
 
     use super::*;
 

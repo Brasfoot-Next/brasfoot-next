@@ -1,8 +1,8 @@
 //! Retire a player (`a.ji`, "Aposentar jogador"): the player leaves now and a youth player may
 //! take his place, with the name and the position the human picks (`ji.qW()`).
 
-use brasfoot_i18n::Translator;
-use brasfoot_model::ids::PlayerId;
+use neofoot_i18n::Translator;
+use neofoot_model::ids::PlayerId;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -22,7 +22,7 @@ pub struct RetireState {
 
 impl RetireState {
     /// `new ji(dialog, club, player)`: the player's own position picked.
-    pub fn new(world: &brasfoot_model::world::World, player: PlayerId) -> Self {
+    pub fn new(world: &neofoot_model::world::World, player: PlayerId) -> Self {
         RetireState { player, name: String::new(), position: world.player(player).position.clamp(0, 4) as usize }
     }
 }

@@ -4,8 +4,8 @@
 fn main() {
     for path in std::env::args().skip(1) {
         let path = std::path::PathBuf::from(path);
-        let meta = brasfoot_persistence::native::read_meta(&path).map(|m| m.format_version);
-        match brasfoot_persistence::native::read_save::<brasfoot_model::world::World>(&path) {
+        let meta = neofoot_persistence::native::read_meta(&path).map(|m| m.format_version);
+        match neofoot_persistence::native::read_save::<neofoot_model::world::World>(&path) {
             Ok((_, world)) => {
                 println!("{}: format {:?}, ok, season {}, {} clubs", path.display(), meta.ok(), world.season(), world.clubs.len());
                 let m = &world.mods;

@@ -1,7 +1,7 @@
 //! Not in the original: the window "Créditos" (menu Opções), with who works on the project and
 //! what it is built on.
 
-use brasfoot_i18n::Translator;
+use neofoot_i18n::Translator;
 use eframe::egui::{self, Align2, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn everyone_and_every_reference_has_its_texts() {
-        let keys = brasfoot_i18n::keys(brasfoot_i18n::DEFAULT_LOCALE);
+        let keys = neofoot_i18n::keys(neofoot_i18n::DEFAULT_LOCALE);
         for (name, role, _) in TEAM {
             assert!(keys.contains_key(role), "{name}");
         }

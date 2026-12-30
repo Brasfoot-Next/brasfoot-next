@@ -4,11 +4,11 @@
 //! team of the year and every competition's champion. "Iniciar nova temporada" goes on as the
 //! main screen's day button does at a season's end (`f.aa()`).
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_systems::awards::coaches::{self, CoachCandidate};
-use brasfoot_systems::awards::season::{Candidate, Season};
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::ids::{ClubId, CompetitionId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_systems::awards::coaches::{self, CoachCandidate};
+use neofoot_systems::awards::season::{Candidate, Season};
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -40,7 +40,7 @@ struct ClubSummary {
     losses: i32,
     goals_for: i32,
     goals_against: i32,
-    titles: Vec<brasfoot_model::mods::SeasonTitle>,
+    titles: Vec<neofoot_model::mods::SeasonTitle>,
     scorer: Option<(PlayerId, i32)>,
     assists: Option<(PlayerId, i32)>,
     best: Option<(PlayerId, f64)>,

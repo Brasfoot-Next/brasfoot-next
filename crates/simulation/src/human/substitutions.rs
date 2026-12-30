@@ -2,9 +2,9 @@
 // moved on the pitch or swapped with the bench (H(int, int), K(int, int)) and the formation shown
 // (V(ArrayList)).
 
-use brasfoot_engine::simulate::{Play, event_kind};
-use brasfoot_model::ids::{MatchId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_engine::simulate::{Play, event_kind};
+use neofoot_model::ids::{MatchId, PlayerId};
+use neofoot_model::world::World;
 
 use crate::Sim;
 

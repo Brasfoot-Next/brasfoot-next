@@ -199,7 +199,7 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
     // the round can't be left halfway: Esc and the backdrop do nothing until it ends
     let mut still_open = true;
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
-    motion::dialog(ctx, "live-round", &mut still_open, vec2(1220.0, 700.0), frame, |ui, _| {
+    motion::dialog(ctx, "live-round", &mut still_open, motion::DialogSize::Large, frame, |ui, _| {
         body(s, state, ui, t, files, open);
     });
     if let Some(mut window) = state.substitutions.take() {
@@ -300,7 +300,7 @@ fn body(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: &Tra
     let mut open_window = None;
     // the two panels take the height the controls leave
     let corner = layout::match_score() == MatchScore::Corner;
-    let list_height = (ui.available_height() - if corner { 0.0 } else { 72.0 }).max(240.0);
+    let list_height = (ui.available_height() - if corner { 0.0 } else { 50.0 }).max(240.0);
     // with the score on the corner the controls are under the pitch, and the list goes down to the
     // window's edge
     let panel_height = if corner { (list_height - CONTROLS).max(240.0) } else { list_height };
@@ -1153,9 +1153,7 @@ fn paint_match_average(painter: &egui::Painter, rect: Rect, grid: &MatchGrid, wo
 fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ctx: &egui::Context, t: &Translator, files: &GameFiles, keep: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut open = true;
-    let screen = ctx.content_rect().size();
-    let dialog_size = vec2(1180.0, 760.0).min(screen - vec2(64.0, 64.0));
-    motion::dialog(ctx, "match-substitutions", &mut open, dialog_size, frame, |ui, _| {
+    motion::dialog(ctx, "match-substitutions", &mut open, motion::DialogSize::Large, frame, |ui, _| {
         let m = w.game_match;
         let (h, a) = {
             let g = s.career.world.game_match(m);

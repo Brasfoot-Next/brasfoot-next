@@ -413,10 +413,10 @@ impl Notes {
 /// "v0.3.0: new screens" and "feat: new screens (v0.3.0)" without the version, already on screen.
 fn without_version(title: &str) -> &str {
     let mut title = title;
-    if let Some((before, after)) = title.split_once(": ") {
-        if Version::parse(before).is_some() || ["feat", "fix", "chore"].contains(&before) {
-            title = after;
-        }
+    if let Some((before, after)) = title.split_once(": ")
+        && (Version::parse(before).is_some() || ["feat", "fix", "chore"].contains(&before))
+    {
+        title = after;
     }
     match title.rsplit_once(" (") {
         Some((before, version)) if version.strip_suffix(')').and_then(Version::parse).is_some() => before,

@@ -939,6 +939,36 @@ pub struct SlotContract {
     pub valid_until: i32,
 }
 
+/// Not in the mod: what the commercial department tells the coach in a message.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SponsorNews {
+    /// A search ended with offers waiting for an answer.
+    Offers { slot: SponsorSlot, count: i32 },
+    /// A search ended and nobody came.
+    Nobody { slot: SponsorSlot },
+    /// The offers waiting went past their date.
+    Expired { slot: SponsorSlot },
+    /// The deal ran its seasons.
+    Ended { slot: SponsorSlot, brand: (u16, u16) },
+    /// The automatic sponsors signed an offer.
+    Signed { contract: SlotContract },
+    /// The automatic sponsors signed a master deal.
+    MasterSigned { contract: MasterContract },
+    /// The master deal ran its seasons.
+    MasterEnded { brand: u16 },
+}
+
+impl SponsorNews {
+    /// `None` for the master sponsor.
+    pub fn slot(&self) -> Option<SponsorSlot> {
+        match self {
+            SponsorNews::Offers { slot, .. } | SponsorNews::Nobody { slot } | SponsorNews::Expired { slot } | SponsorNews::Ended { slot, .. } => Some(*slot),
+            SponsorNews::Signed { contract } => Some(contract.slot),
+            SponsorNews::MasterSigned { .. } | SponsorNews::MasterEnded { .. } => None,
+        }
+    }
+}
+
 /// `Cotas.historico`: the original keeps the Portuguese sentences.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SlotNote {

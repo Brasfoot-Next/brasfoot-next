@@ -2,8 +2,9 @@
 //! (`b.u`, the mod's `b.ar` renderer), the one picked on the right with the board's question
 //! when it may fine the player.
 
-use brasfoot_i18n::{Translator, args};
+use brasfoot_i18n::{Translator, args, labels};
 use brasfoot_model::ids::CoachId;
+use brasfoot_model::mods::SponsorNews;
 use brasfoot_model::saved::Message;
 use brasfoot_model::world::World;
 use eframe::egui::{self, Stroke};
@@ -11,6 +12,7 @@ use eframe::egui::{self, Stroke};
 use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::screens::career::CareerScreen;
+use crate::screens::finances::{FinancesState, SPONSORS_TAB};
 use crate::screens::{menu, widgets};
 use crate::{format, motion, theme};
 use crate::screens::controls;
@@ -39,7 +41,12 @@ fn subject(t: &Translator, world: &World, m: &Message) -> String {
 /// `vp()`, composed by the screens for the messages the port keeps as data (the stage or the
 /// competition of a prize).
 fn text1(t: &Translator, world: &World, m: &Message) -> String {
-    if let Some(stage) = m.stage {
+    if let Some(news) = &m.sponsor {
+        match news.slot() {
+            Some(slot) => labels::sponsor_slot(t, slot, true),
+            None => t.text("message-sponsor-master", None),
+        }
+    } else if let Some(stage) = m.stage {
         widgets::stage_name(t, world, stage)
     } else if let Some(c) = m.competition {
         widgets::competition_name(t, world, c)
@@ -58,9 +65,38 @@ fn text2(t: &Translator, m: &Message) -> String {
     }
 }
 
+/// Not in the original: what the commercial department tells about a sponsorship slot.
+fn sponsor_body(t: &Translator, news: &SponsorNews) -> String {
+    let slot = news.slot().map(|slot| labels::sponsor_slot(t, slot, false)).unwrap_or_default();
+    let brand = brasfoot_model::brands::slot_brand;
+    let master = |b: u16| brasfoot_model::brands::MASTER_BRANDS[b as usize].to_owned();
+    match news {
+        SponsorNews::Offers { count, .. } => {
+            let mut values = args([("count", *count)]);
+            values.set("slot", slot);
+            t.text("message-sponsor-offers", Some(&values))
+        }
+        SponsorNews::Nobody { .. } => t.text("message-sponsor-nobody", Some(&args([("slot", slot)]))),
+        SponsorNews::Expired { .. } => t.text("message-sponsor-expired", Some(&args([("slot", slot)]))),
+        SponsorNews::Ended { brand: b, .. } => t.text("message-sponsor-ended", Some(&args([("slot", slot), ("brand", brand(*b))]))),
+        SponsorNews::Signed { contract } => {
+            let deal = labels::slot_description(t, contract, &|v| format::money_short(t, v));
+            t.text("message-sponsor-signed", Some(&args([("slot", slot), ("brand", brand(contract.brand)), ("deal", deal)])))
+        }
+        SponsorNews::MasterSigned { contract } => {
+            let deal = labels::master_description(t, contract, &|v| format::money_short(t, v));
+            t.text("message-sponsor-master-signed", Some(&args([("brand", master(contract.brand)), ("deal", deal)])))
+        }
+        SponsorNews::MasterEnded { brand } => t.text("message-sponsor-master-ended", Some(&args([("brand", master(*brand))]))),
+    }
+}
+
 /// `bn.a(as)`: the text, `$1` and `$2` filled in for the kinds that have them, else followed by
 /// `vq()`.
 fn body(t: &Translator, world: &World, m: &Message) -> String {
+    if let Some(news) = &m.sponsor {
+        return sponsor_body(t, news);
+    }
     let (p1, p2) = (text2(t, m), text1(t, world, m));
     let key = format!("message-body-{}", m.message_id);
     match m.sender {
@@ -114,8 +150,11 @@ pub fn window(s: &mut CareerScreen, state: &mut MessagesState, ctx: &egui::Conte
             ui.add_space(14.0);
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
-                if let Some(i) = state.selected {
-                    shown(s, state, ui, t, coach, i, height);
+                if let Some(i) = state.selected
+                    && shown(s, state, ui, t, coach, i, height)
+                {
+                    s.finances = Some(FinancesState::new(SPONSORS_TAB));
+                    *open = false;
                 }
             });
         });
@@ -164,11 +203,13 @@ fn list(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: &
 }
 
 /// `bn.vd`: the message, and the question with "Multar" and "Não Multar" (`bn.Aa`, `zZ`).
-fn shown(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: &Translator, coach: CoachId, i: usize, height: f32) {
-    let (title, when, text, question) = {
+/// True when the button of the sponsors was clicked.
+fn shown(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: &Translator, coach: CoachId, i: usize, height: f32) -> bool {
+    let mut sponsors = false;
+    let (title, when, text, question, about_sponsor) = {
         let world = &s.career.world;
         let m = &world.coach(coach).messages[i];
-        (subject(t, world, m), date(s, t, m), body(t, world, m), m.flag_rz)
+        (subject(t, world, m), date(s, t, m), body(t, world, m), m.flag_rz, m.sponsor.is_some())
     };
     menu::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -198,6 +239,40 @@ fn shown(s: &mut CareerScreen, state: &mut MessagesState, ui: &mut egui::Ui, t: 
             });
         } else if state.fined == Some(i) {
             ui.label(egui::RichText::new(t.text("message-center-fined", None)).font(theme::bold(13.0)).color(theme::GOOD));
+        } else if about_sponsor {
+            sponsors = controls::button(ui, &t.text("message-center-button-sponsors", None), controls::Kind::Primary, true).clicked();
         }
     });
+    sponsors
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brasfoot_model::mods::{MasterContract, MasterKind, SlotContract, SlotKind, SponsorSlot};
+
+    #[test]
+    fn the_commercial_department_tells_each_news() {
+        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let slot = SponsorSlot::Sleeve;
+        let contract = SlotContract { slot, brand: (0, 0), kind: SlotKind::Fixed, yearly: 2_000_000, bonus: 0, years: 3, valid_until: 0 };
+        let brand = brasfoot_model::brands::slot_brand((0, 0));
+        for (news, says) in [
+            (SponsorNews::Offers { slot, count: 1 }, "uma proposta. Ela vale"),
+            (SponsorNews::Offers { slot, count: 3 }, "3 propostas. Elas valem"),
+            (SponsorNews::Nobody { slot }, "nenhuma empresa"),
+            (SponsorNews::Expired { slot }, "venceram"),
+            (SponsorNews::Ended { slot, brand: (0, 0) }, brand.as_str()),
+            (SponsorNews::Signed { contract }, "3 temporadas"),
+        ] {
+            let text = sponsor_body(&t, &news).replace(['\u{2068}', '\u{2069}'], "");
+            assert!(text.contains(says) && text.contains("Manga"), "{text}");
+        }
+        let master = brasfoot_model::brands::MASTER_BRANDS[0];
+        let contract = MasterContract { brand: 0, kind: MasterKind::Fixed, yearly: 2_000_000, bonus_top4: 0, bonus_league: 0, bonus_continental: 0, years: 3 };
+        for (news, says) in [(SponsorNews::MasterSigned { contract }, "3 temporadas"), (SponsorNews::MasterEnded { brand: 0 }, "terminou")] {
+            let text = sponsor_body(&t, &news).replace(['\u{2068}', '\u{2069}'], "");
+            assert!(text.contains(says) && text.contains(master), "{text}");
+        }
+    }
 }

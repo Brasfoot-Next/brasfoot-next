@@ -484,7 +484,7 @@ impl CareerScreen {
             if state.open_sponsors {
                 // CaixaDialog.mostrarPatrocinios
                 state.open_sponsors = false;
-                self.finances = Some(finances::FinancesState::new(3));
+                self.finances = Some(finances::FinancesState::new(finances::SPONSORS_TAB));
             }
             if open {
                 self.management = Some(state);

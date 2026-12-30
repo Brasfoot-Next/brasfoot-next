@@ -873,6 +873,7 @@ message-center-fine-question = Deseja multar esse jogador em 10% do salário?
 message-center-button-fine = Multar
 message-center-button-dont-fine = Não Multar
 message-center-fined = Multado!
+message-center-button-sponsors = Abrir patrocínios
 
 # a.o, a.y: top scorers and assists
 top-scorers-title = Artilheiros

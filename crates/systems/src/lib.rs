@@ -105,6 +105,9 @@ pub struct ModSystems {
     assets_loaded: bool,
     /// Structured newspaper events queued for the app to localize and append to `world.mods.articles`.
     pub pending_news: Vec<news::NewsEvent>,
+    /// Not in the mod: what the commercial department has to tell and the coach it works for at
+    /// the time, for the app to send to him (the world the systems leave stays as the mod's).
+    pub sponsor_news: Vec<(brasfoot_model::ids::CoachId, brasfoot_model::mods::SponsorNews)>,
     /// `Patrimonio.ultimoMesIA`
     assets_last_month: i32,
     /// `Patrimonio.lesoesTratadas`: the injury end each player's treatment set, by key.

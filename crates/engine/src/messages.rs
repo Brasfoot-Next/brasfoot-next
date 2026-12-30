@@ -43,6 +43,15 @@ pub fn send_about_player(
     world.coach_mut(coach).messages.push(message);
 }
 
+/// The kind of the commercial department's messages. Not in the original.
+pub const SPONSOR_SENDER: i32 = 36;
+
+/// Not in the original: a message of the commercial department.
+pub fn send_sponsor(world: &mut World, coach: CoachId, news: brasfoot_model::mods::SponsorNews) {
+    let day = Some(world.today_millis());
+    world.coach_mut(coach).messages.push(Message { sender: SPONSOR_SENDER, day, sponsor: Some(news), ..Default::default() });
+}
+
 /// What a message with composed texts names.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Composed {

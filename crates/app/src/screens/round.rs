@@ -110,16 +110,7 @@ impl RoundState {
 
     /// Keeps the rows on screen in the day's history, with their goals.
     fn remember_rows(&mut self) {
-        for row in self.round.rows() {
-            let known = self.history.iter_mut().find(|r| match row.game_match {
-                Some(m) => r.game_match == Some(m),
-                None => r.game_match.is_none() && r.competition == row.competition,
-            });
-            match known {
-                Some(r) => r.goals = row.goals,
-                None => self.history.push(row.clone()),
-            }
-        }
+        remember_rows(&mut self.history, self.round.rows());
     }
 
     /// After the round moved: a new group puts its human match on top (else its first); the
@@ -171,6 +162,19 @@ impl RoundState {
     /// The rows the list shows: the group on screen, or the whole day once it is over.
     fn shown_rows(&self) -> Vec<LiveRow> {
         if self.round.on { self.round.rows().to_vec() } else { self.history.clone() }
+    }
+}
+
+fn remember_rows(history: &mut Vec<LiveRow>, rows: &[LiveRow]) {
+    for row in rows {
+        let known = history.iter_mut().find(|r| match row.game_match {
+            Some(m) => r.game_match == Some(m),
+            None => r.game_match.is_none() && r.competition == row.competition,
+        });
+        match known {
+            Some(r) => r.goals = row.goals,
+            None => history.push(row.clone()),
+        }
     }
 }
 
@@ -1096,7 +1100,9 @@ fn controls(s: &mut CareerScreen, state: &mut RoundState, ui: &mut egui::Ui, t: 
                     *open = false;
                 }
             } else if !remote && controls::button(ui, &t.text("live-round-speed-instant", None), controls::Kind::Secondary, true).clicked() {
-                s.career.finish_live_round(&mut state.round);
+                // every group skipped is remembered, with its last goals
+                let history = &mut state.history;
+                s.career.finish_live_round(&mut state.round, |round| remember_rows(history, round.rows()));
                 state.penalties.skip_kicks(&state.round);
                 state.after_step(true);
                 if s.online.is_some() {
@@ -1451,6 +1457,16 @@ mod tests {
 
     fn event(kind: i32, detail: i32, club: u32) -> MatchEvent {
         MatchEvent { kind, detail, club: Some(ClubId(club)), done: true, ..Default::default() }
+    }
+
+    #[test]
+    fn a_match_keeps_its_last_goals_when_another_group_takes_its_place() {
+        let row = |m: u32, goals| LiveRow { game_match: Some(MatchId(m)), competition: None, human: m == 0, goals };
+        let mut history = Vec::new();
+        for rows in [[row(0, [1, 0])], [row(0, [4, 3])], [row(1, [0, 0])], [row(1, [0, 2])]] {
+            remember_rows(&mut history, &rows);
+        }
+        assert_eq!(history.iter().map(|r| (r.game_match, r.goals)).collect::<Vec<_>>(), [(Some(MatchId(0)), [4, 3]), (Some(MatchId(1)), [0, 2])]);
     }
 
     #[test]

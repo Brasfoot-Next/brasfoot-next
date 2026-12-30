@@ -292,8 +292,6 @@ squad-column-career-goals = GC
 squad-column-assists = A
 squad-column-average = NM
 squad-column-rating = Overall
-squad-column-for-sale = V
-squad-column-for-loan = E
 
 # Player (components.m, a.dk)
 player-card-side-age = { $side } - { $age } anos
@@ -496,10 +494,6 @@ lineup-button-back = Voltar ao time
 lineup-button-play = Jogar
 lineup-opponent-label = Adversário:
 lineup-pitch-condition = Condição do gramado:
-lineup-pitch-excellent = Excelente
-lineup-pitch-very-good = Muito Boa
-lineup-pitch-bad = Ruim
-lineup-pitch-poor = Precária
 lineup-error-eleven = Selecione 11 jogadores
 lineup-warn-short-squad = Apenas { $available } jogadores disponíveis ({ $expired } com contrato vencido, { $injured } lesionados, { $suspended } suspensos). Volte ao time para renovar contratos ou promover juniores.
 lineup-unavailable-list = Indisponíveis: { $names }

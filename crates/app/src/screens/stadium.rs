@@ -62,7 +62,7 @@ pub fn window(s: &mut CareerScreen, state: &mut StadiumState, club: ClubId, ctx:
         let st = world.stadium(stadium);
         let capacity: i32 = st.capacity.iter().sum();
         let title = t.text("stadium-title", Some(&args([("name", st.name.clone()), ("seats", format::thousands(t, capacity as i64))])));
-        if widgets::dialog_title(ui, files, Some(glyphs::STADIUM), &title) {
+        if widgets::stadium_title(ui, files, world, club, &title) {
             *open = false;
         }
         let work = world.game.stadium_works.iter().find(|w| w.stadium == Some(stadium)).map(|w| w.until);
@@ -138,7 +138,7 @@ fn expansion_window(s: &mut CareerScreen, e: &mut ExpansionState, club: ClubId, 
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut start = false;
     motion::dialog(ctx, "stadium-expansion", open, vec2(520.0, 380.0), frame, |ui, open| {
-        if widgets::dialog_title(ui, files, Some(glyphs::STADIUM), &t.text("stadium-expansion-title", None)) {
+        if widgets::stadium_title(ui, files, &s.career.world, club, &t.text("stadium-expansion-title", None)) {
             *open = false;
         }
         let world = &s.career.world;

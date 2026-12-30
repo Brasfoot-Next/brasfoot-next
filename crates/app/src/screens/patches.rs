@@ -77,7 +77,7 @@ fn megabytes(t: &Translator, bytes: u64) -> String {
     t.text("patches-megabytes", Some(&args([("value", format::decimal(t, bytes as f64 / 1_000_000.0, 1))])))
 }
 
-fn phase_text(t: &Translator, phase: &Phase) -> (String, Option<f32>) {
+pub fn phase_text(t: &Translator, phase: &Phase) -> (String, Option<f32>) {
     match phase {
         Phase::Starting => (t.text("patches-phase-starting", None), None),
         Phase::Chunks { done, total } => {

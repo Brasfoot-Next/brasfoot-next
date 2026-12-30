@@ -4,6 +4,7 @@
 
 pub mod download;
 pub mod store;
+mod watch;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -494,6 +495,7 @@ impl Library {
             let outcome = match result {
                 Ok(installed) => {
                     let chunks = installed.chunks.clone();
+                    let version = installed.version.clone();
                     let mut list = this.list().unwrap_or_default();
                     if let Some(s) = list.sources.iter_mut().find(|s| s.location == location) {
                         s.installed = Some(installed);
@@ -502,6 +504,7 @@ impl Library {
                     match write_list(&this.store, &list).await {
                         Ok(()) => {
                             this.replace_list(list, false);
+                            watch::installed(&location, version.as_deref());
                             download::prune(&this.store, &key, &chunks).await;
                             Ok(())
                         }

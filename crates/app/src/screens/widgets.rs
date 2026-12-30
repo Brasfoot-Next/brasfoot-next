@@ -594,15 +594,48 @@ pub fn dialog_title(ui: &mut egui::Ui, files: &GameFiles, icon: Option<&str>, ti
     dialog_title_with(ui, files, icon, title, |_| {})
 }
 
+/// `dialog_title` of the windows of a club's stadium: in the modern layout its icon is the club's
+/// own stadium, when the data packs have its drawing.
+pub fn stadium_title(ui: &mut egui::Ui, files: &GameFiles, world: &World, club: ClubId, title: &str) -> bool {
+    let modern = layout::current() == Layout::Modern;
+    let own = modern.then(|| files.own_stadium(ui.ctx(), &world.club(club).file_ref)).flatten();
+    let Some(uri) = own else { return dialog_title(ui, files, Some(glyphs::STADIUM), title) };
+    title_row(
+        ui,
+        |ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 24.0), egui::Sense::hover());
+            if let Some(image) = crate::screens::crest_volume::scaled_down(ui.ctx(), &uri, rect.width()) {
+                image.paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width(), rect.width())));
+            }
+            ui.add_space(6.0);
+        },
+        title,
+        |_| {},
+    )
+}
+
 /// `dialog_title` with more after the title (a counter, a status).
 pub fn dialog_title_with(ui: &mut egui::Ui, files: &GameFiles, icon: Option<&str>, title: &str, after: impl FnOnce(&mut egui::Ui)) -> bool {
+    let _ = files;
+    title_row(
+        ui,
+        |ui| {
+            if let Some(glyph) = icon {
+                icon_glyph(ui, glyph, 24.0, theme::ACCENT);
+                ui.add_space(6.0);
+            }
+        },
+        title,
+        after,
+    )
+}
+
+/// A window's title between what comes before and after it, and the close button at the end; true
+/// when it was clicked.
+fn title_row(ui: &mut egui::Ui, before: impl FnOnce(&mut egui::Ui), title: &str, after: impl FnOnce(&mut egui::Ui)) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
-        let _ = files;
-        if let Some(glyph) = icon {
-            icon_glyph(ui, glyph, 24.0, theme::ACCENT);
-            ui.add_space(6.0);
-        }
+        before(ui);
         ui.label(egui::RichText::new(title).font(theme::bold(18.0)).color(theme::TEXT));
         after(ui);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -846,18 +879,30 @@ fn icon_picture(glyph: &str, color: egui::Color32) -> Option<menu::Picture> {
     }
 }
 
-/// The mark of a player for sale or for loan in the lists.
-pub fn paint_check(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
-    if !menu::modern_picture(ui.painter(), rect, picture!("checked"), true) {
-        paint_jar_image(ui, files, "aicons/iconchecked.png", rect);
-    }
-}
-
 /// The golden ball of the year's best player, in the team of the year.
 pub fn paint_best_player(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect) {
     if !menu::modern_picture(ui.painter(), rect, picture!("best-player"), true) {
         paint_jar_image(ui, files, "aicons/bolaouro_s2.png", rect);
     }
+}
+
+/// A pitch's condition by name (`I.dX()`, 0 the best), the same in every screen. The original has
+/// other words for it in the line-up (`aq.pb`).
+pub fn pitch_condition(t: &Translator, condition: i32) -> String {
+    let keys = ["assets-pitch-0", "assets-pitch-1", "assets-pitch-2", "assets-pitch-3"];
+    t.text(keys[condition.clamp(0, 3) as usize], None)
+}
+
+/// Paints the picture of a pitch's condition in `rect` (a square), in the modern layout; false
+/// when there is none to show.
+pub fn paint_pitch_condition(painter: &egui::Painter, rect: egui::Rect, condition: i32) -> bool {
+    let picture = match condition {
+        ..=0 => picture!("pitch-0"),
+        1 => picture!("pitch-1"),
+        2 => picture!("pitch-2"),
+        _ => picture!("pitch-3"),
+    };
+    menu::modern_picture(painter, rect, picture, true)
 }
 
 /// The cup of a competition without a picture of its own.
@@ -866,6 +911,46 @@ pub fn paint_generic_cup(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect)
     if !menu::modern_picture(ui.painter(), square, picture!("cup"), true) {
         paint_jar_image(ui, files, "aicons/trgen.png", rect);
     }
+}
+
+/// The seats of a stadium's sector (0 to 3, as its capacity); false in the classic layout, where
+/// a sector is only its name.
+pub fn paint_sector(painter: &egui::Painter, rect: egui::Rect, sector: usize) -> bool {
+    let picture = match sector {
+        0 => picture!("sector-general"),
+        1 => picture!("sector-stand"),
+        2 => picture!("sector-chairs"),
+        _ => picture!("sector-box"),
+    };
+    menu::modern_picture(painter, rect, picture, true)
+}
+
+/// The stadium as the arena's level (1 to 5) makes it; false in the classic layout.
+pub fn paint_arena_level(painter: &egui::Painter, rect: egui::Rect, level: i32) -> bool {
+    let picture = match level {
+        ..=1 => picture!("arena-1"),
+        2 => picture!("arena-2"),
+        3 => picture!("arena-3"),
+        4 => picture!("arena-4"),
+        _ => picture!("arena-5"),
+    };
+    menu::modern_picture(painter, rect, picture, true)
+}
+
+/// The club's shop as the marketing level the naming rights ask for makes it; false in the classic
+/// layout.
+pub fn paint_naming_marketing(painter: &egui::Painter, rect: egui::Rect) -> bool {
+    menu::modern_picture(painter, rect, picture!("marketing-2"), true)
+}
+
+/// The stadium's upkeep, a lawn mower; false in the classic layout.
+pub fn paint_upkeep(painter: &egui::Painter, rect: egui::Rect) -> bool {
+    menu::modern_picture(painter, rect, picture!("stadium-upkeep"), true)
+}
+
+/// The gate income, a ticket office; false in the classic layout.
+pub fn paint_gate(painter: &egui::Painter, rect: egui::Rect) -> bool {
+    menu::modern_picture(painter, rect, picture!("stadium-gate"), true)
 }
 
 /// Paints a player's star or world-class star in `rect` (using the jar icon or a glyph fallback).

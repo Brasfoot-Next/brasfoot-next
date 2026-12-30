@@ -32,7 +32,7 @@ fn main() {
             break;
         }
         match career.start_live_round() {
-            Ok(mut round) => career.finish_live_round(&mut round),
+            Ok(mut round) => career.finish_live_round(&mut round, |_| {}),
             Err(e) => {
                 eprintln!("day {day}: {e:?}");
                 break;

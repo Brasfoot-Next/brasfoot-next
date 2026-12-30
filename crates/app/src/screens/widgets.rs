@@ -309,6 +309,38 @@ pub fn paint_traits(painter: &egui::Painter, t: &Translator, right: egui::Pos2, 
     }
 }
 
+/// The width of a table's column of traits: with the pictures of the modern layout, or the
+/// abbreviations alone.
+pub fn traits_column() -> f32 {
+    if layout::current() == Layout::Modern { TRAITS_WITH_PICTURES } else { TRAITS_AS_TEXT }
+}
+
+const TRAITS_WITH_PICTURES: f32 = 102.0;
+const TRAITS_AS_TEXT: f32 = 58.0;
+
+/// Whether a table narrower than its columns leaves the traits' pictures out: what they take.
+pub fn traits_pictures_room() -> f32 {
+    traits_column() - TRAITS_AS_TEXT
+}
+
+/// A player's traits in the cell of a table: one under the other's in every row, each after its
+/// picture; the abbreviations alone in the classic layout and in a cell without the room.
+pub fn paint_traits_cell(painter: &egui::Painter, t: &Translator, cell: egui::Rect, traits: [i32; 2], font: egui::FontId, color: egui::Color32) {
+    const PICTURE: f32 = 16.0;
+    const STEP: f32 = 47.0;
+    if layout::current() != Layout::Modern || cell.width() < TRAITS_WITH_PICTURES - 1.0 {
+        let text = format!("{}/{}", trait_short(t, traits[0]), trait_short(t, traits[1]));
+        painter.text(cell.center(), egui::Align2::CENTER_CENTER, text, font, color);
+        return;
+    }
+    let left = cell.center().x - STEP + 1.0;
+    for (i, id) in traits.into_iter().enumerate() {
+        let x = left + STEP * i as f32;
+        menu::modern_picture(painter, egui::Rect::from_center_size(egui::pos2(x + PICTURE / 2.0, cell.center().y), egui::Vec2::splat(PICTURE)), trait_picture(id), true);
+        painter.text(egui::pos2(x + PICTURE + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, trait_short(t, id), font.clone(), color);
+    }
+}
+
 /// A value from 0 to 100 as a bar over `rect` with `text` on it.
 pub fn bar_at(ui: &mut egui::Ui, rect: egui::Rect, value: i32, text: &str, color: egui::Color32) {
     if modern_bars() {

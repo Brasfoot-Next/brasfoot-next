@@ -21,6 +21,8 @@ pub const ROW_HEIGHT: f32 = 20.0;
 pub const STATUS_WIDTH: f32 = 54.0;
 /// The room of each mark.
 const MARK_STEP: f32 = 17.0;
+/// The key of the column of the traits.
+const TRAITS: &str = "squad-column-traits";
 /// The check box column's width.
 const CHECK_WIDTH: f32 = 24.0;
 
@@ -58,8 +60,10 @@ pub enum Cell {
     Injured,
     /// The red card of a suspended player.
     Suspended,
-    /// The marks of the player's situation, the first ones that fit; the mouse over them tells all.
+    /// The marks of the player's situation, next to the name after them, the first ones that fit; the mouse over them tells all.
     Status(Vec<(StatusMark, String)>),
+    /// The two traits.
+    Traits([i32; 2]),
 }
 
 impl Cell {
@@ -142,6 +146,11 @@ fn paint_check(ui: &egui::Ui, rect: egui::Rect, checked: bool, partly: bool) {
 }
 
 impl Table<'_> {
+    /// What the traits' pictures take of the table.
+    fn traits_room(&self) -> f32 {
+        if self.columns.iter().any(|c| c.key == TRAITS) { widgets::traits_pictures_room() } else { 0.0 }
+    }
+
     /// Paints the header and the rows, sorted by the chosen column.
     pub fn show(mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, mut rows: Vec<Row>) -> Output {
         let ctx = ui.ctx().clone();
@@ -150,7 +159,11 @@ impl Table<'_> {
         let fixed: f32 = self.columns.iter().map(|c| c.width).sum::<f32>() + check;
         let flex = self.columns.iter().filter(|c| c.width == 0.0).count().max(1) as f32;
         let flex_width = ((ui.available_width() - fixed - 2.0) / flex).max(140.0);
-        let widths: Vec<f32> = self.columns.iter().map(|c| if c.width == 0.0 { flex_width } else { c.width }).collect();
+        // the name goes before the traits' pictures
+        let no_room = ui.available_width() - fixed - 2.0 < 140.0 * flex;
+        let traits = |c: &Column| if no_room { c.width - widgets::traits_pictures_room() } else { c.width };
+        let flex_width = if no_room { ((ui.available_width() - fixed - 2.0 + self.traits_room()) / flex).max(140.0) } else { flex_width };
+        let widths: Vec<f32> = self.columns.iter().map(|c| if c.width == 0.0 { flex_width } else if c.key == TRAITS { traits(c) } else { c.width }).collect();
         let total: f32 = widths.iter().sum::<f32>() + check;
         let small = theme::regular(11.0);
 
@@ -306,7 +319,7 @@ impl Table<'_> {
                         let tips: Vec<&str> = marks.iter().map(|(_, tip)| tip.as_str()).collect();
                         response.clone().on_hover_text_at_pointer(tips.join("\n"));
                     }
-                    paint_cell(ui, files, &ctx, cell, cell_kind, &small);
+                    paint_cell(ui, t, files, &ctx, cell, cell_kind, &small);
                 }
             }
         });
@@ -314,7 +327,7 @@ impl Table<'_> {
     }
 }
 
-fn paint_cell(ui: &egui::Ui, files: &GameFiles, ctx: &egui::Context, cell: egui::Rect, kind: Cell, small: &egui::FontId) {
+fn paint_cell(ui: &egui::Ui, t: &Translator, files: &GameFiles, ctx: &egui::Context, cell: egui::Rect, kind: Cell, small: &egui::FontId) {
     match kind {
         Cell::Empty => {}
         Cell::Text(text, color, bold) => {
@@ -334,11 +347,13 @@ fn paint_cell(ui: &egui::Ui, files: &GameFiles, ctx: &egui::Context, cell: egui:
         }
         Cell::Status(marks) => {
             let fit = ((cell.width() / MARK_STEP) as usize).max(1);
+            let left = cell.right() - 2.0 - MARK_STEP * marks.len().min(fit) as f32;
             for (i, (mark, _)) in marks.into_iter().take(fit).enumerate() {
-                let center = egui::pos2(cell.left() + 2.0 + MARK_STEP * (i as f32 + 0.5), cell.center().y);
+                let center = egui::pos2(left + MARK_STEP * (i as f32 + 0.5), cell.center().y);
                 paint_mark(ui.painter(), egui::Rect::from_center_size(center, egui::vec2(14.0, 14.0)), mark);
             }
         }
+        Cell::Traits(traits) => widgets::paint_traits_cell(&ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())), t, cell, traits, small.clone(), theme::TEXT),
         Cell::Energy(fitness) => widgets::paint_energy_bar(ui.painter(), cell, fitness),
         Cell::Injured => {
             let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0));
@@ -412,7 +427,7 @@ impl Standard {
             Standard::Salary => vec![Column::new("squad-column-salary", 64.0)],
             Standard::Value => vec![Column::new(if skills { "squad-column-value" } else { "squad-column-transfer" }, 64.0)],
             Standard::Goals => vec![Column::new("squad-column-goals", 34.0)],
-            Standard::Traits => vec![Column::new("squad-column-traits", 58.0).ascending()],
+            Standard::Traits => vec![Column::new(TRAITS, widgets::traits_column()).ascending()],
             Standard::Age | Standard::YouthAge => vec![Column::new("squad-column-age", 34.0).ascending()],
             Standard::CareerGoals => vec![Column::new("squad-column-career-goals", 34.0)],
             Standard::Assists => vec![Column::new("squad-column-assists", 34.0)],
@@ -453,7 +468,7 @@ impl Standard {
                 vec![(Cell::Text(format::compact_money(t, x.market_value as i64), color, false), n(x.market_value as f64))]
             }
             Standard::Goals => vec![(Cell::text(goals.to_string()), n(goals as f64))],
-            Standard::Traits => vec![(Cell::text(format!("{}/{}", widgets::trait_short(t, x.trait1), widgets::trait_short(t, x.trait2))), n((x.trait1 * 100 + x.trait2) as f64))],
+            Standard::Traits => vec![(Cell::Traits([x.trait1, x.trait2]), n((x.trait1 * 100 + x.trait2) as f64))],
             Standard::Age => vec![(Cell::Text(x.age.to_string(), if x.age > 32 { theme::TEXT_RED } else { theme::TEXT_BLUE }, false), n(x.age as f64))],
             Standard::YouthAge => vec![(Cell::Text(x.age.to_string(), if x.age >= 20 { theme::TEXT_RED } else { theme::TEXT_BLUE }, x.age >= 20), n(x.age as f64))],
             Standard::CareerGoals => vec![(Cell::text(x.career_goals.to_string()), n(x.career_goals as f64))],

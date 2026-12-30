@@ -16,9 +16,13 @@ use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, GOLD, GOLD_DARK, GREEN, SOFT};
+use crate::layout::{self, Layout};
 use crate::{format, motion, theme};
 use crate::screens::{controls, widgets};
 
+mod infra_tab;
+mod marketing_tab;
+mod pillar_card;
 mod prices;
 mod ranking;
 mod stadium_tab;
@@ -164,9 +168,12 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
             }
             // the other tabs change what it lists
             state.ranking.forget();
+            let modern = layout::current() == Layout::Modern;
             egui::ScrollArea::vertical().id_salt(("assets-body", state.tab)).auto_shrink([false, false]).show(ui, |ui| match state.tab {
                 0 => stadium_tab::show(ui, s, state, club, &data, upkeep_total, t, files),
+                1 if modern => infra_tab::show(ui, s, state, club, &data, t),
                 1 => infra_tab(ui, s, state, club, t),
+                _ if modern => marketing_tab::show(ui, s, state, club, &data, t),
                 _ => marketing_tab(ui, s, state, club, &data, t),
             });
         });
@@ -265,7 +272,7 @@ fn pillar_detail_card(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Asset
     }
 }
 
-// Tab 2: the training centre and the academy
+// Tab 2: the training centre and the academy, in the classic layout
 
 fn infra_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, t: &Translator) {
     ui.columns(2, |cols| {
@@ -294,7 +301,7 @@ fn infra_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, c
     });
 }
 
-// Tab 3: marketing, the commercial income and the season's campaign
+// Tab 3: marketing, the commercial income and the season's campaign, in the classic layout
 
 fn marketing_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
     let mut campaign = None;

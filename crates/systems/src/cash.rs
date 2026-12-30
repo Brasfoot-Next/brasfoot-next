@@ -3,10 +3,10 @@
 // screen), so each tick stores the latest totals of the month and the cash of the day; monthly
 // flows come from the difference between consecutive months.
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::CashMonth;
-use brasfoot_model::world::World;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::CashMonth;
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::staff::my_club;
@@ -133,7 +133,7 @@ pub fn months_elapsed(world: &World, clock: &Clock) -> f64 {
 /// `Caixa.folhaMensal(ah)`: the game can be set to weekly wages.
 pub fn monthly_wages(world: &World, club: ClubId) -> i64 {
     let wages = world.club_wages(club);
-    if world.game.monthly_salary { wages } else { brasfoot_model::rng::java_round(wages as f64 * 52.0 / 12.0) }
+    if world.game.monthly_salary { wages } else { neofoot_model::rng::java_round(wages as f64 * 52.0 / 12.0) }
 }
 
 impl Mod<'_> {

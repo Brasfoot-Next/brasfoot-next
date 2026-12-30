@@ -11,10 +11,10 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::ids::CompetitionId;
-use brasfoot_model::labels::CompetitionLabel;
-use brasfoot_model::saved::CompetitionKind;
-use brasfoot_model::world::World;
+use neofoot_model::ids::CompetitionId;
+use neofoot_model::labels::CompetitionLabel;
+use neofoot_model::saved::CompetitionKind;
+use neofoot_model::world::World;
 
 /// Recent form: the last seasons summed in [`ClubCoefficient::recent`].
 pub const RECENT_SEASONS: i32 = 5;
@@ -160,7 +160,7 @@ pub fn league_factors(world: &World) -> HashMap<i32, f64> {
             }
         }
     }
-    let confederation_of = |country: i32| brasfoot_model::countries::country(country).map_or(-1, |c| c.confederation);
+    let confederation_of = |country: i32| neofoot_model::countries::country(country).map_or(-1, |c| c.confederation);
     let mut top: HashMap<i32, f64> = HashMap::new();
     for (&country, &points) in &honours {
         let best = top.entry(confederation_of(country)).or_default();
@@ -170,7 +170,7 @@ pub fn league_factors(world: &World) -> HashMap<i32, f64> {
     let mut out = HashMap::new();
     for &country in &world.game.league_countries {
         let k = world.country(country).country;
-        let info = brasfoot_model::countries::country(k);
+        let info = neofoot_model::countries::country(k);
         let level = info.map_or(0, |c| c.level);
         let confederation = info.map_or(-1, |c| c.confederation);
         let weight = usize::try_from(confederation).ok().and_then(|i| CONFEDERATION_WEIGHT.get(i)).copied().unwrap_or(MIN_LEAGUE_FACTOR);

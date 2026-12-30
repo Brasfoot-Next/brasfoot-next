@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_persistence::native::SaveMeta;
+use neofoot_i18n::{Translator, args};
+use neofoot_persistence::native::SaveMeta;
 use eframe::egui;
 
 use crate::Navigation;
@@ -131,7 +131,7 @@ impl StartScreen {
         use crate::screens::editor::io;
         let uploaded = self.upload.lock().ok().and_then(|mut slot| slot.take());
         if let Some((name, bytes)) = uploaded {
-            match brasfoot_persistence::native::decode_meta(&mut &bytes[..]) {
+            match neofoot_persistence::native::decode_meta(&mut &bytes[..]) {
                 Ok(meta) => {
                     let base = std::path::Path::new(&name).file_stem().and_then(|s| s.to_str()).unwrap_or("carreira").to_owned();
                     let mut stem = base.clone();

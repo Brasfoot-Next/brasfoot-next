@@ -1,7 +1,7 @@
 // Port of the national teams' competitions of the game: the end of their league stages and the
 // knockouts that follow (f.N, f.M, f.q, f.x, f.J and the continental cups of national teams).
 
-use brasfoot_model::ids::{ClubId, CompetitionId};
+use neofoot_model::ids::{ClubId, CompetitionId};
 
 use crate::Sim;
 

@@ -3,12 +3,12 @@
 //! (`best.S.a`), with the player picked. Not in the original: the boxes over the table, which
 //! search at once, the value as a slider, and the buttons under the table.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::player::{Role, attribute};
-use brasfoot_model::world::World;
-use brasfoot_simulation::player_search::PlayerFilter;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::player::{Role, attribute};
+use neofoot_model::world::World;
+use neofoot_simulation::player_search::PlayerFilter;
 use eframe::egui::{self, Stroke};
 use serde::{Deserialize, Serialize};
 
@@ -728,7 +728,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             painter.with_clip_rect(cell.shrink2(egui::vec2(2.0, 0.0))).text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, club, theme::regular(11.0), theme::MUTED);
             center(next(), widgets::side_short(t, pl.side));
             center(next(), pl.age.to_string());
-            let overall = brasfoot_engine::tactics::best_value(world, p);
+            let overall = neofoot_engine::tactics::best_value(world, p);
             let cell = next();
             painter.text(cell.center(), egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(11.0), theme::rating_color(overall));
             if skills {
@@ -754,7 +754,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             // the role has no column of its own, and the marks have no title
             if let Some(pos) = response.hover_pos() {
                 if position_cell.contains(pos) {
-                    response.clone().on_hover_text(widgets::role_name(t, brasfoot_engine::tactics::role_of(world, pl)));
+                    response.clone().on_hover_text(widgets::role_name(t, neofoot_engine::tactics::role_of(world, pl)));
                 } else if cell.contains(pos) && !marks.is_empty() {
                     response.clone().on_hover_text(marks.iter().map(|(_, key)| t.text(key, None)).collect::<Vec<_>>().join("\n"));
                 }
@@ -813,7 +813,7 @@ fn takes_offers(club: Option<ClubId>, mine: Option<ClubId>) -> bool {
 fn sort(world: &World, list: &mut [PlayerId], column: Column, down: bool) {
     if column == Column::Overall {
         // worked out once for each player
-        list.sort_by_cached_key(|&p| brasfoot_engine::tactics::best_value(world, p) * if down { -1 } else { 1 });
+        list.sort_by_cached_key(|&p| neofoot_engine::tactics::best_value(world, p) * if down { -1 } else { 1 });
         return;
     }
     list.sort_by(|&a, &b| {
@@ -822,7 +822,7 @@ fn sort(world: &World, list: &mut [PlayerId], column: Column, down: bool) {
             Column::Position => x.position.cmp(&y.position),
             Column::Name => collate(&x.name).cmp(&collate(&y.name)),
             Column::Club => {
-                let name = |c: Option<brasfoot_model::ids::ClubId>| c.map(|c| collate(&world.club(c).name)).unwrap_or_default();
+                let name = |c: Option<neofoot_model::ids::ClubId>| c.map(|c| collate(&world.club(c).name)).unwrap_or_default();
                 name(x.club).cmp(&name(y.club))
             }
             Column::Side => x.side.cmp(&y.side),

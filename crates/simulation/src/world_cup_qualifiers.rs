@@ -2,8 +2,8 @@
 // f.j Asia and the intercontinental playoff, f.k Concacaf, f.m Oceania) and of the World Cup of
 // 48 that follows them (f.q.Bu()).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, CountryId, StageId};
-use brasfoot_model::saved::CompetitionKind;
+use neofoot_model::ids::{ClubId, CompetitionId, CountryId, StageId};
+use neofoot_model::saved::CompetitionKind;
 
 use crate::Sim;
 use crate::sorting::{by_level, by_level_and_reputation, standings};
@@ -25,7 +25,7 @@ impl Sim<'_> {
         let id = self.world.club(team).country;
         let country = self.any_country(id).expect("a country of the game");
         let cup = self.world.game.world_cup.unwrap_or_else(|| {
-            let c = self.national_competition(brasfoot_model::saved::CompetitionKind::WorldCup, 7, 0);
+            let c = self.national_competition(neofoot_model::saved::CompetitionKind::WorldCup, 7, 0);
             self.world.game.world_cup = Some(c);
             c
         });
@@ -49,7 +49,7 @@ impl Sim<'_> {
         let mut countries: Vec<CountryId> = Vec::new();
         for c in self.world.game.countries.clone() {
             self.national_team(c);
-            if brasfoot_model::countries::confederation(self.world.country(c).country) == confederation {
+            if neofoot_model::countries::confederation(self.world.country(c).country) == confederation {
                 countries.push(c);
             }
         }
@@ -283,7 +283,7 @@ impl Sim<'_> {
     /// finalist and Oceania's.
     pub(crate) fn intercontinental_playoff(&mut self, q: CompetitionId, winners: &[ClubId]) {
         let g = &self.world.game;
-        let club = |c: Option<CompetitionId>, f: fn(&brasfoot_model::saved::Competition) -> Option<ClubId>| c.and_then(|c| f(self.world.competition(c)));
+        let club = |c: Option<CompetitionId>, f: fn(&neofoot_model::saved::Competition) -> Option<ClubId>| c.and_then(|c| f(self.world.competition(c)));
         let teams: Vec<Option<ClubId>> = vec![
             club(g.south_american_qualifiers, |c| c.club_agf),
             Some(winners[0]),
@@ -330,7 +330,7 @@ impl Sim<'_> {
         } else {
             let mut quotas = [13usize, 4, 5, 4, 3, 0];
             if let Some(h) = host {
-                if brasfoot_model::countries::confederation(self.world.country(h).country) == 3 {
+                if neofoot_model::countries::confederation(self.world.country(h).country) == 3 {
                     qualified.push(h);
                 } else {
                     quotas[3] += 1;
@@ -361,7 +361,7 @@ impl Sim<'_> {
                     .copied()
                     .filter(|&c| {
                         let co = self.world.country(c);
-                        brasfoot_model::countries::confederation(co.country) == conf as i32 && !qualified.contains(&c)
+                        neofoot_model::countries::confederation(co.country) == conf as i32 && !qualified.contains(&c)
                     })
                     .collect();
                 pool.sort_by(|&a, &b| self.world.country(b).level.cmp(&self.world.country(a).level));

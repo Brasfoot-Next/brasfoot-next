@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use brasfoot_datapack::database::{self, Layer};
-use brasfoot_datapack::format::Manifest;
-use brasfoot_datapack::issues::{IssueKind, Severity, has_errors};
-use brasfoot_datapack::pack;
-use brasfoot_datapack::read::{self, read_content};
-use brasfoot_datapack::tree::{DirTree, FileTree, MemTree};
+use neofoot_datapack::database::{self, Layer};
+use neofoot_datapack::format::Manifest;
+use neofoot_datapack::issues::{IssueKind, Severity, has_errors};
+use neofoot_datapack::pack;
+use neofoot_datapack::read::{self, read_content};
+use neofoot_datapack::tree::{DirTree, FileTree, MemTree};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake";
 
@@ -235,24 +235,24 @@ fn write_helpers_round_trip_through_read_and_zip() {
     assert!(issues.is_empty(), "{issues:?}");
 
     let mut mem = MemTree::default();
-    mem.insert("manifest.toml", brasfoot_datapack::write::manifest_bytes(&manifest).unwrap());
+    mem.insert("manifest.toml", neofoot_datapack::write::manifest_bytes(&manifest).unwrap());
     let vila = &content.clubs["bra/vila-exemplo"];
-    mem.insert("clubs/bra/vila-exemplo/club.toml", brasfoot_datapack::write::club_bytes(vila.data.as_ref().unwrap()).unwrap());
-    mem.insert("clubs/bra/vila-exemplo/squad.csv", brasfoot_datapack::write::players_bytes(vila.squad.as_ref().unwrap()).unwrap());
+    mem.insert("clubs/bra/vila-exemplo/club.toml", neofoot_datapack::write::club_bytes(vila.data.as_ref().unwrap()).unwrap());
+    mem.insert("clubs/bra/vila-exemplo/squad.csv", neofoot_datapack::write::players_bytes(vila.squad.as_ref().unwrap()).unwrap());
     mem.insert("clubs/bra/vila-exemplo/crest.png", PNG.to_vec());
     let uniao = &content.clubs["bra/uniao-ficticia"];
-    mem.insert("clubs/bra/uniao-ficticia/club.toml", brasfoot_datapack::write::club_bytes(uniao.data.as_ref().unwrap()).unwrap());
-    mem.insert("clubs/bra/uniao-ficticia/squad.csv", brasfoot_datapack::write::players_bytes(uniao.squad.as_ref().unwrap()).unwrap());
+    mem.insert("clubs/bra/uniao-ficticia/club.toml", neofoot_datapack::write::club_bytes(uniao.data.as_ref().unwrap()).unwrap());
+    mem.insert("clubs/bra/uniao-ficticia/squad.csv", neofoot_datapack::write::players_bytes(uniao.squad.as_ref().unwrap()).unwrap());
     mem.insert("clubs/bra/uniao-ficticia/crest.png", PNG.to_vec());
-    mem.insert("leagues/eng.toml", brasfoot_datapack::write::league_bytes(&content.leagues["ENG"]).unwrap());
-    mem.insert("state-leagues/sp.toml", brasfoot_datapack::write::state_league_bytes(&content.state_leagues["SP"]).unwrap());
+    mem.insert("leagues/eng.toml", neofoot_datapack::write::league_bytes(&content.leagues["ENG"]).unwrap());
+    mem.insert("state-leagues/sp.toml", neofoot_datapack::write::state_league_bytes(&content.state_leagues["SP"]).unwrap());
 
-    let zip_bytes = brasfoot_datapack::write::to_zip(&mem, &manifest).unwrap();
+    let zip_bytes = neofoot_datapack::write::to_zip(&mem, &manifest).unwrap();
     let from_zip = MemTree::from_zip(&zip_bytes).unwrap();
     assert_eq!(from_zip.files(), mem.files());
 
     let out_dir = tempfile::tempdir().unwrap();
-    brasfoot_datapack::write::write_dir(&from_zip, &manifest, out_dir.path()).unwrap();
+    neofoot_datapack::write::write_dir(&from_zip, &manifest, out_dir.path()).unwrap();
     let (m2, dir2) = open(out_dir.path());
     let (db, issues2) = database::compose(&[Layer { manifest: &m2, tree: &dir2 }]);
     assert!(issues2.is_empty(), "{issues2:?}");

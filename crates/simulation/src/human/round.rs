@@ -6,12 +6,12 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use brasfoot_engine::clubs;
-use brasfoot_engine::engine::MatchEngine;
-use brasfoot_engine::simulate::{Play, event_kind};
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
-use brasfoot_model::saved::CompetitionKind;
-use brasfoot_model::world::World;
+use neofoot_engine::clubs;
+use neofoot_engine::engine::MatchEngine;
+use neofoot_engine::simulate::{Play, event_kind};
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
+use neofoot_model::saved::CompetitionKind;
+use neofoot_model::world::World;
 
 use crate::Sim;
 
@@ -193,7 +193,7 @@ impl Sim<'_> {
     }
 
     /// `at.iq()`: the country of a national league (other competitions have none here).
-    fn competition_country(&self, c: CompetitionId) -> Option<brasfoot_model::ids::CountryId> {
+    fn competition_country(&self, c: CompetitionId) -> Option<neofoot_model::ids::CountryId> {
         let competition = self.world.competition(c);
         if competition.class == CompetitionKind::NationalLeague { competition.country_ref } else { None }
     }
@@ -204,14 +204,14 @@ impl Sim<'_> {
     }
 
     /// `Z.ei()`: a human club is in one of the country's leagues.
-    fn country_has_human_club(&self, country: brasfoot_model::ids::CountryId) -> bool {
+    fn country_has_human_club(&self, country: neofoot_model::ids::CountryId) -> bool {
         self.world.country(country).divisions.iter().any(|&d| {
             self.world.competition(d).league.is_some_and(|s| self.world.stage(s).clubs.iter().any(|&c| self.world.club(c).human))
         })
     }
 
     /// `Z.ej()`: one of the country's leagues plays today.
-    fn country_plays_today(&self, country: brasfoot_model::ids::CountryId) -> bool {
+    fn country_plays_today(&self, country: neofoot_model::ids::CountryId) -> bool {
         let divisions = &self.world.country(country).divisions;
         self.today_matches().iter().any(|&m| self.world.game_match(m).competition.is_some_and(|c| divisions.contains(&c)))
     }
@@ -288,7 +288,7 @@ impl Sim<'_> {
                     && empty
                     && self.world.club(club).human
                 {
-                    brasfoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, true);
+                    neofoot_engine::lineup::pick_ai_lineup(&mut self.world, &mut self.runtime, club, Some(m), side, -1, true);
                 }
             }
         }
@@ -562,7 +562,7 @@ impl Sim<'_> {
         if list.is_empty() {
             return;
         }
-        brasfoot_engine::lineup::sort_by_strength(self.world, &mut list);
+        neofoot_engine::lineup::sort_by_strength(self.world, &mut list);
         let taker = list
             .iter()
             .copied()
@@ -891,7 +891,7 @@ impl Sim<'_> {
                 lists[i] = self.ask(|d, w| d.shootout_order(w, m, club, listed));
             } else {
                 let world = &*self.world;
-                brasfoot_model::java_sort::sort_by(&mut lists[i], |&x, &y| shootout_rule(world, x, y));
+                neofoot_model::java_sort::sort_by(&mut lists[i], |&x, &y| shootout_rule(world, x, y));
             }
         }
         let mut next = [0usize; 2];
@@ -965,10 +965,10 @@ fn shootout_winner(side: usize, scored: bool, score: [i32; 2], kicks: [i32; 3]) 
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_engine::hooks::NoSystems;
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::saved::{Club, Match, MatchEvent, Player};
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Match, MatchEvent, Player};
 
     use super::*;
     use crate::human::HumanDecisions;

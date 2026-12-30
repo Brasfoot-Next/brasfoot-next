@@ -4,9 +4,9 @@
 // or punishes them, and automatic moves of players with the parent; a partner gets only the
 // automatic moves that need no ownership.
 
-use brasfoot_model::ids::{ClubId, CoachId, PlayerId, StageId};
-use brasfoot_model::mods::{CrestDesign, LoanRole, SatelliteEvent, SatelliteGoal, SatelliteManagement, SatellitePolicy, SatelliteReview, SatelliteRules, SatelliteTracking};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CoachId, PlayerId, StageId};
+use neofoot_model::mods::{CrestDesign, LoanRole, SatelliteEvent, SatelliteGoal, SatelliteManagement, SatellitePolicy, SatelliteReview, SatelliteRules, SatelliteTracking};
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::awards::season::player_key;
@@ -139,7 +139,7 @@ fn valid_colour(c: &str) -> bool {
 
 impl Mod<'_> {
     /// The human club's link to this satellite, owned or not.
-    fn human_link(&mut self, satellite: ClubId) -> Option<brasfoot_model::mods::SatelliteLink> {
+    fn human_link(&mut self, satellite: ClubId) -> Option<neofoot_model::mods::SatelliteLink> {
         let link = self.satellite_link(satellite)?;
         let parent = clubs_by_id(self.world).get(&link.parent).copied()?;
         is_human(self.world, parent).then_some(link)
@@ -278,9 +278,9 @@ impl Mod<'_> {
     }
 
     /// The coach's moves restart a club's books in the game (`al.E`): a satellite keeps them.
-    fn keeping_books<R>(&mut self, club: ClubId, f: impl FnOnce(&mut brasfoot_simulation::Sim) -> R) -> R {
+    fn keeping_books<R>(&mut self, club: ClubId, f: impl FnOnce(&mut neofoot_simulation::Sim) -> R) -> R {
         let (cash, finances) = (self.world.club(club).cash, self.world.club(club).finances.clone());
-        let out = f(&mut brasfoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None });
+        let out = f(&mut neofoot_simulation::Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None });
         let c = self.world.club_mut(club);
         c.cash = cash;
         c.finances = finances;
@@ -590,7 +590,7 @@ impl Mod<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::mods::SatelliteBoard;
+    use neofoot_model::mods::SatelliteBoard;
 
     #[test]
     fn colours_are_hex_with_a_hash() {

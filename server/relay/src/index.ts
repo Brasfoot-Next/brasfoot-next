@@ -1,4 +1,4 @@
-// The relay of Brasfoot Next's online mode (docs/online.md).
+// The relay of NeoFoot's online mode (docs/online.md).
 //
 // A room is a Durable Object named after its code. The host's game is the truth: the relay
 // only passes binary frames between the host and the players, tells the host who came and

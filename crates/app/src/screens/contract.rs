@@ -1,12 +1,12 @@
 //! The new contract (`a.fy`, "Novo contrato"): the salary of the spinner (from the current one,
 //! 1 to 100,000,000 in steps of 1,000) and the duration of the combo, offered to the player
-//! (`fy.rE()`, `brasfoot_simulation::human::contract`). A refusal asks "Salário recusado" with the
+//! (`fy.rE()`, `neofoot_simulation::human::contract`). A refusal asks "Salário recusado" with the
 //! salary he wants; a salary at the limit says so ("Salário").
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::contract::{self, Answer};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::PlayerId;
+use neofoot_model::world::World;
+use neofoot_simulation::human::contract::{self, Answer};
 use eframe::egui;
 
 use crate::game_files::GameFiles;

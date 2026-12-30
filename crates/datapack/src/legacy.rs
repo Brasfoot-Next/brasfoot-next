@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
-use brasfoot_persistence::game_data;
+use neofoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
+use neofoot_persistence::game_data;
 
 use crate::codes;
 use crate::format::*;
@@ -118,9 +118,9 @@ fn potentials_are_places(players: &[PlayerTemplate]) -> bool {
 /// always converts the same way.
 fn draw_potentials(players: &mut [PlayerTemplate], club: &str, level: i32, reputation: i32) {
     for (i, p) in players.iter_mut().enumerate() {
-        let mut rng = brasfoot_model::rng::JavaRandom::new(i64::from(java_string_hash(&format!("{club}#{i}"))));
+        let mut rng = neofoot_model::rng::JavaRandom::new(i64::from(java_string_hash(&format!("{club}#{i}"))));
         let draw = rng.next_int_bounded(100) + 1;
-        p.hash = brasfoot_simulation::player_gen::youth_potential(level, reputation, draw);
+        p.hash = neofoot_simulation::player_gen::youth_potential(level, reputation, draw);
     }
 }
 
@@ -206,7 +206,7 @@ pub fn convert(game: &Path, out: &Path, manifest: &Manifest) -> io::Result<Repor
 
     // classic derbies: the original's fixed table, by file reference, on the first club of a pair
     let mut rivals: HashMap<String, Vec<String>> = HashMap::new();
-    for pair in brasfoot_simulation::tables::CLASSIC_DERBIES {
+    for pair in neofoot_simulation::tables::CLASSIC_DERBIES {
         match (by_ref.get(pair[0]), by_ref.get(pair[1])) {
             (Some(a), Some(b)) => {
                 rivals.entry(a.clone()).or_default().push(b.clone());
@@ -321,7 +321,7 @@ pub fn convert(game: &Path, out: &Path, manifest: &Manifest) -> io::Result<Repor
     for (folder, name) in [("escudos", "crest.png"), ("camisas", "kit.png"), ("camisas2", "kit2.png")] {
         for (file, path) in index(&game.join("selecoes").join(folder)) {
             let Some(stem) = file.strip_suffix(".png") else { continue };
-            let Some(country) = brasfoot_model::countries::COUNTRIES.iter().find(|c| c.code.eq_ignore_ascii_case(stem)) else { continue };
+            let Some(country) = neofoot_model::countries::COUNTRIES.iter().find(|c| c.code.eq_ignore_ascii_case(stem)) else { continue };
             let fifa = code(country.id).to_lowercase();
             write(&out.join("national-teams").join(fifa).join(name), &std::fs::read(path)?)?;
             report.national_team_pictures += 1;

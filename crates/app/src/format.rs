@@ -1,8 +1,8 @@
 //! Numbers, money and dates as the game shows them, in one place. The words come from the
 //! catalog.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::clock::Clock;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::clock::Clock;
 
 /// Port of `best.C.c(long)`: "1 milhão 500 mil", "35 mil", "800".
 pub fn money(t: &Translator, value: i64) -> String {
@@ -213,7 +213,7 @@ mod tests {
     /// Values worked out by hand from `best.C.c(long)` and `best.C.a(double, int)`.
     #[test]
     fn money_reads_like_the_game() {
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         assert_eq!(money(&t, 0), "0 mil");
         assert_eq!(money(&t, 850), "850");
         assert_eq!(money(&t, 35_400), "35 mil");
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_percentage_has_a_decimal_only_when_it_needs_one() {
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         let text = |share| percent(&t, share).replace(['\u{2068}', '\u{2069}'], "");
         assert_eq!([text(0.0), text(0.04), text(0.125)], ["+0%", "+4%", "+12,5%"]);
     }

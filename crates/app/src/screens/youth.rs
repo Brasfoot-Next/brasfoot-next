@@ -1,10 +1,10 @@
 //! The Youth Academy & U-20 League screen (`bfmod.BaseDialog`, "Base e Campeonato Sub-20"):
 //! manage junior prospects, follow the national youth league standings, and scout gems.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_systems::awards::season::player_key;
-use brasfoot_systems::youth_league::{self, TableRow};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_systems::awards::season::player_key;
+use neofoot_systems::youth_league::{self, TableRow};
 use eframe::egui::{self, Color32, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -14,8 +14,8 @@ use crate::screens::controls;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, GOLD, GOLD_DARK};
 use crate::screens::{findings, player_table};
-use brasfoot_systems::academy;
-use brasfoot_systems::scouts::{self, ScoutError};
+use neofoot_systems::academy;
+use neofoot_systems::scouts::{self, ScoutError};
 use crate::format;
 use crate::screens::widgets;
 use crate::{motion, theme};
@@ -155,7 +155,7 @@ fn body(
 
     ui.add_space(8.0);
 
-    let realistic = is_own_club && s.career.systems.config.on(brasfoot_systems::config::Switch::RealisticYouth);
+    let realistic = is_own_club && s.career.systems.config.on(neofoot_systems::config::Switch::RealisticYouth);
     let mut names: Vec<String> = TABS.iter().map(|key| t.text(key, None)).collect();
     if realistic {
         names.extend(PLAN_TABS.iter().map(|key| t.text(key, None)));
@@ -198,7 +198,7 @@ pub enum Pending {
     Promote(Vec<PlayerId>),
     /// The realistic academy's staff: a candidate hired, a professional fired.
     HireStaff(usize),
-    FireStaff(brasfoot_model::mods::YouthRole),
+    FireStaff(neofoot_model::mods::YouthRole),
 }
 
 /// The academy table's columns after the standard ones: status, best slot and scout report go
@@ -214,7 +214,7 @@ const AVERAGE: player_table::Column = player_table::Column::new("youth-column-av
 /// Port of `BaseDialog.abaAcademia`'s table (Status, Pos, Jogador, Idade, Pé, Caract., Força,
 /// Em campo, Potencial (olheiro), J, G, A, Média, Passe, Salário), laid out as the main screen's
 /// table, with its skills, energy and Rating.
-fn academy_columns(world: &brasfoot_model::world::World) -> Vec<player_table::Column> {
+fn academy_columns(world: &neofoot_model::world::World) -> Vec<player_table::Column> {
     use player_table::Standard as S;
     let mut c = vec![STATUS];
     c.extend(player_table::standard_columns(world, &[S::Position, S::Marker, S::Name, S::Side, S::Skills]));
@@ -241,8 +241,8 @@ fn academy_row(s: &CareerScreen, t: &Translator, p: PlayerId, xi: &[PlayerId], c
     let mut cells = vec![(status, n(rank))];
     cells.extend(player_table::standard_cells(world, t, p, context, &[S::Position, S::Marker, S::Name, S::Side, S::Skills]));
     // Motor.melhorValor (Motor.NOMES[melhorTipo])
-    let value = brasfoot_engine::tactics::best_value(world, p);
-    let kind = brasfoot_engine::tactics::best_kind(world, p);
+    let value = neofoot_engine::tactics::best_value(world, p);
+    let kind = neofoot_engine::tactics::best_kind(world, p);
     cells.push((Cell::text(t.text("youth-on-pitch", Some(&args([("value", value.to_string()), ("slot", findings::slot_name(t, kind))])))), n(value as f64)));
     // Base.relatorio: the scout's range and label
     match academy::youth_report(world, &s.career.systems.config, p) {
@@ -289,7 +289,7 @@ fn report_color(label: academy::YouthLabel) -> Color32 {
 }
 
 /// The names of the players, one per line, for a confirmation.
-fn name_list(world: &brasfoot_model::world::World, players: &[PlayerId]) -> String {
+fn name_list(world: &neofoot_model::world::World, players: &[PlayerId]) -> String {
     players.iter().map(|&p| format!("• {}", world.player(p).name)).collect::<Vec<_>>().join("\n")
 }
 
@@ -622,7 +622,7 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
             });
             state.round = Some(round);
             ui.add_space(6.0);
-            let matches: Vec<&brasfoot_model::mods::YouthLeagueMatch> = league.matches.iter().filter(|m| m.round == round).collect();
+            let matches: Vec<&neofoot_model::mods::YouthLeagueMatch> = league.matches.iter().filter(|m| m.round == round).collect();
             // the player's match is picked first
             let own = matches.iter().position(|m| mine.is_some_and(|c| m.home == c || m.away == c)).unwrap_or(0);
             let mut picked = Some(state.match_index.unwrap_or(own));
@@ -681,8 +681,8 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
                 let stats = &league.stats;
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let width = (ui.available_width() - 16.0) / 3.0;
-                let mut by = |title: &str, value: &dyn Fn(&brasfoot_model::mods::YouthLeagueStats) -> Option<(f64, String)>| {
-                    let mut list: Vec<(f64, &brasfoot_model::mods::YouthLeagueStats, String)> = stats.iter().filter_map(|e| value(e).map(|(v, text)| (v, e, text))).collect();
+                let mut by = |title: &str, value: &dyn Fn(&neofoot_model::mods::YouthLeagueStats) -> Option<(f64, String)>| {
+                    let mut list: Vec<(f64, &neofoot_model::mods::YouthLeagueStats, String)> = stats.iter().filter_map(|e| value(e).map(|(v, text)| (v, e, text))).collect();
                     list.sort_by(|a, b| b.0.total_cmp(&a.0));
                     let columns = vec![(title.to_owned(), 150.0), (String::new(), 46.0)];
                     let cells: Vec<Vec<modkit::Cell>> = list
@@ -710,7 +710,7 @@ fn tab_championship(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui:
 }
 
 /// A goal of the report: "14' Dardo Salas (Ass: Patricio Marini) [Paris FC]".
-fn goal_line(t: &Translator, g: &brasfoot_model::mods::YouthLeagueGoal) -> String {
+fn goal_line(t: &Translator, g: &neofoot_model::mods::YouthLeagueGoal) -> String {
     let scorer = g.scorer.clone().unwrap_or_else(|| t.text("youth-league-stand-in", None));
     let detail = match g.kind {
         2 => t.text("youth-league-goal-own", None),
@@ -823,7 +823,7 @@ fn tab_scouting(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui,
             cells.extend(player_table::standard_cells(world, t, p, &context, &[S::Strength]));
             // Olheiros.campo(p, vaga) (Motor.NOMES[Motor.tipo(vaga)])
             let estimate = scouts::estimate_in(world, p, scouts::report_slot(world, p));
-            let kind = brasfoot_engine::tactics::best_kind(world, p);
+            let kind = neofoot_engine::tactics::best_kind(world, p);
             cells.push((Cell::text(t.text("youth-on-pitch", Some(&args([("value", estimate.to_string()), ("slot", findings::slot_name(t, kind))])))), n(estimate as f64)));
             match academy::youth_report(world, &s.career.systems.config, p) {
                 Some(r) => {
@@ -940,7 +940,7 @@ fn tab_titles(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
                 .map(|&(k, w)| (t.text(k, None), w))
                 .collect();
             // newest first (the season just finished is added at the end)
-            let mut years: Vec<&brasfoot_model::mods::YouthLeagueChampion> = history.iter().collect();
+            let mut years: Vec<&neofoot_model::mods::YouthLeagueChampion> = history.iter().collect();
             years.sort_by_key(|h| std::cmp::Reverse(h.year));
             let cells: Vec<Vec<modkit::Cell>> = years
                 .iter()
@@ -998,11 +998,11 @@ fn tab_titles(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameF
 /// Tab 3: the juniors who left the player's academy (not in the mod): promoted, sold or
 /// released, with where they are now.
 fn tab_graduates(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
-    use brasfoot_model::mods::GraduateExit;
+    use neofoot_model::mods::GraduateExit;
     use player_table::{Cell, Column, Sort, Standard as S};
     let world = &s.career.world;
     let club_id = world.club(state.club).id;
-    let graduates: Vec<&brasfoot_model::mods::Graduate> = world.mods.academy_graduates.iter().rev().filter(|g| g.club == club_id).collect();
+    let graduates: Vec<&neofoot_model::mods::Graduate> = world.mods.academy_graduates.iter().rev().filter(|g| g.club == club_id).collect();
     let count = |exit: GraduateExit| graduates.iter().filter(|g| g.exit == exit).count();
     let stars = graduates.iter().filter(|g| world.player(g.player).star || world.player(g.player).world_class).count();
     ui.horizontal(|ui| {
@@ -1071,7 +1071,7 @@ fn tab_graduates(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
 fn evolution(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, p: PlayerId, height: f32) {
     let world = &s.career.world;
     let key = player_key(world, p);
-    let points: Vec<brasfoot_model::mods::ProgressPoint> = world.mods.academy.as_ref().and_then(|kids| kids.iter().find(|k| k.key == key)).map(|k| k.progress.clone()).unwrap_or_default();
+    let points: Vec<neofoot_model::mods::ProgressPoint> = world.mods.academy.as_ref().and_then(|kids| kids.iter().find(|k| k.key == key)).map(|k| k.progress.clone()).unwrap_or_default();
     let report = academy::youth_report(world, &s.career.systems.config, p);
     let x = world.player(p);
     egui::Frame::new().fill(theme::CARD).corner_radius(6).inner_margin(8).show(ui, |ui| {
@@ -1081,7 +1081,7 @@ fn evolution(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, p: PlayerId, h
             ui.vertical(|ui| {
                 ui.set_width(220.0);
                 ui.label(egui::RichText::new(&x.name).font(theme::bold(13.0)).color(Color32::WHITE));
-                ui.label(egui::RichText::new(t.text("youth-evolution-now", Some(&args([("strength", x.strength.to_string()), ("rating", brasfoot_engine::tactics::best_value(world, p).to_string())])))).font(theme::regular(11.5)));
+                ui.label(egui::RichText::new(t.text("youth-evolution-now", Some(&args([("strength", x.strength.to_string()), ("rating", neofoot_engine::tactics::best_value(world, p).to_string())])))).font(theme::regular(11.5)));
                 if let Some(r) = report {
                     let label = t.text(report_short_key(r.label), None);
                     ui.label(egui::RichText::new(t.text("youth-evolution-potential", Some(&args([("low", r.low.to_string()), ("high", r.high.to_string()), ("label", label)])))).font(theme::regular(11.5)).color(report_color(r.label)));
@@ -1128,7 +1128,7 @@ fn evolution(s: &CareerScreen, ui: &mut egui::Ui, t: &Translator, p: PlayerId, h
                 painter.line_segment([egui::pos2(inner.left(), y), egui::pos2(inner.right(), y)], Stroke::new(0.5, theme::GRID));
                 painter.text(egui::pos2(rect.left() + 4.0, y), egui::Align2::LEFT_CENTER, v.to_string(), theme::regular(10.0), theme::MUTED);
             }
-            for (color, value) in [(theme::GOOD, (|q: &brasfoot_model::mods::ProgressPoint| q.rating) as fn(&brasfoot_model::mods::ProgressPoint) -> i32), (theme::ACCENT, |q: &brasfoot_model::mods::ProgressPoint| q.strength)] {
+            for (color, value) in [(theme::GOOD, (|q: &neofoot_model::mods::ProgressPoint| q.rating) as fn(&neofoot_model::mods::ProgressPoint) -> i32), (theme::ACCENT, |q: &neofoot_model::mods::ProgressPoint| q.strength)] {
                 let line: Vec<egui::Pos2> = points.iter().map(|q| at(q.day, value(q))).collect();
                 painter.add(egui::Shape::line(line, Stroke::new(2.0, color)));
             }

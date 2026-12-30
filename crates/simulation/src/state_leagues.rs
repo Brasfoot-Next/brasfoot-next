@@ -2,8 +2,8 @@
 // made from the state leagues on the first league day), best.w.Q(int) and best.w.eh() (the
 // clubs they pick from the state rankings, f.bx), and the rankings' entries of f.s.za().
 
-use brasfoot_model::ids::{ClubId, StageId};
-use brasfoot_model::stage::StateRanking;
+use neofoot_model::ids::{ClubId, StageId};
+use neofoot_model::stage::StateRanking;
 
 use crate::Sim;
 
@@ -171,12 +171,12 @@ impl Sim<'_> {
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_engine::hooks::NoSystems;
-    use brasfoot_model::options::GameOptions;
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, TeamTemplate};
-    use brasfoot_model::world::World;
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::options::GameOptions;
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::templates::{LeagueConfig, PlayerTemplate, TeamTemplate};
+    use neofoot_model::world::World;
 
     use crate::new_game::NewGame;
     use crate::Sim;

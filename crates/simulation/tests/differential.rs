@@ -2,22 +2,22 @@
 //! creates a fictional career with the game's own new-game code (`fixtures/sim-start.s22`), plays
 //! `<days>` calls of `c.a.SR.V()` headless with every `new Random()` seeded from a counter and saves
 //! the result (`fixtures/sim-after-<days>.s22`). This test plays the same days from the first save
-//! and compares its world with the second through the canonical text of `brasfoot_model::canonical`.
+//! and compares its world with the second through the canonical text of `neofoot_model::canonical`.
 
 use std::path::Path;
 
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_simulation::advance;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_simulation::advance;
 
 const FIRST_SEED: i64 = 1000;
 
-fn load(name: &str) -> brasfoot_model::world::World {
+fn load(name: &str) -> neofoot_model::world::World {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 /// The first differing line with the field path that leads to it.
@@ -42,7 +42,7 @@ fn compare_from(prefix: &str, days: u32) {
     runtime.original_contract_expiry = true;
     runtime.trace_seeds = std::env::var("BF_TRACE_RNG").is_ok();
     // the game's name lists, for the players the seasons create
-    runtime.names = brasfoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    runtime.names = neofoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
     // the harness's GregorianCalendar.bfSetNow
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     let mut hooks = NoSystems::default();
@@ -98,12 +98,12 @@ fn state_leagues_match_the_game() {
 /// season market before it (`ag.jO()`) does not yet draw like the game's.
 #[test]
 fn state_leagues_of_the_next_season_match_the_game() {
-    fn names(world: &brasfoot_model::world::World, clubs: &[brasfoot_model::ids::ClubId]) -> Vec<String> {
+    fn names(world: &neofoot_model::world::World, clubs: &[neofoot_model::ids::ClubId]) -> Vec<String> {
         let mut v: Vec<String> = clubs.iter().map(|&c| world.club(c).name.clone()).collect();
         v.sort();
         v
     }
-    fn shape(world: &brasfoot_model::world::World) -> Vec<String> {
+    fn shape(world: &neofoot_model::world::World) -> Vec<String> {
         let mut out = Vec::new();
         for &sl in &world.game.state_leagues {
             let l = world.state_league(sl);
@@ -121,7 +121,7 @@ fn state_leagues_of_the_next_season_match_the_game() {
     let mut world = load("states-sim-start.s22");
     let mut runtime = Runtime::new(RandomSource::deterministic(FIRST_SEED));
     runtime.original_contract_expiry = true;
-    runtime.names = brasfoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    runtime.names = neofoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     let mut hooks = NoSystems::default();
     world.game.interactive = false;

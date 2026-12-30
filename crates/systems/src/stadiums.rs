@@ -5,10 +5,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_model::brands;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{AwardKind, FanEvent, Idol, StadiumRename};
-use brasfoot_model::world::World;
+use neofoot_model::brands;
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{AwardKind, FanEvent, Idol, StadiumRename};
+use neofoot_model::world::World;
 
 use crate::awards::season::player_key;
 use crate::config::Switch;

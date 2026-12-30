@@ -1,8 +1,8 @@
 // Port of the message center a.bn: a message read (a(as)), and the answer to the board's
 // question about fining a player (cQ(int), nQ()).
 
-use brasfoot_engine::messages;
-use brasfoot_model::ids::{ClubId, CoachId};
+use neofoot_engine::messages;
+use neofoot_model::ids::{ClubId, CoachId};
 
 use crate::Sim;
 

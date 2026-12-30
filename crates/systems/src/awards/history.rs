@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use brasfoot_model::java_hash::JavaHashMap;
-use brasfoot_model::mods::{Award, AwardExtra, AwardKind, AwardsState};
-use brasfoot_model::world::World;
+use neofoot_model::java_hash::JavaHashMap;
+use neofoot_model::mods::{Award, AwardExtra, AwardKind, AwardsState};
+use neofoot_model::world::World;
 
 use super::coaches::CoachCandidate;
 use super::season::{Candidate, Season};

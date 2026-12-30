@@ -5,11 +5,11 @@
 
 use std::collections::HashSet;
 
-use brasfoot_model::brands;
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{MasterBonusReason, MasterContract, MasterKind, MasterNote, SlotContract, SlotKind, SlotNote, SponsorNews, SponsorSlot};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
+use neofoot_model::brands;
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{MasterBonusReason, MasterContract, MasterKind, MasterNote, SlotContract, SlotKind, SlotNote, SponsorNews, SponsorSlot};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
 
 use crate::awards::coaches::campaigns;
 use crate::awards::season::Season;
@@ -435,9 +435,9 @@ impl Mod<'_> {
 mod tests {
     use super::*;
     use crate::ModSystems;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::ids::CoachId;
-    use brasfoot_model::saved::{Club, Coach};
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::ids::CoachId;
+    use neofoot_model::saved::{Club, Coach};
 
     fn world() -> World {
         let mut world = World::default();

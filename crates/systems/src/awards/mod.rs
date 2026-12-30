@@ -9,7 +9,7 @@ pub mod hall_of_fame;
 pub mod history;
 pub mod season;
 
-use brasfoot_model::world::World;
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::config::{ModConfig, Switch};

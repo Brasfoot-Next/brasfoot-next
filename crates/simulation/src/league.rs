@@ -2,10 +2,10 @@
 // season's ratings table (f.B.D, E), the round's ratings (f.B.F, transient), positions (f.s.P)
 // and relegation places (f.s.getnRebaixados).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId, StageId};
-use brasfoot_model::runtime::RoundRating;
-use brasfoot_model::saved::{CompetitionKind, RatingRecord, SeasonSelection, Stage};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CompetitionId, PlayerId, StageId};
+use neofoot_model::runtime::RoundRating;
+use neofoot_model::saved::{CompetitionKind, RatingRecord, SeasonSelection, Stage};
+use neofoot_model::world::World;
 
 use crate::Sim;
 

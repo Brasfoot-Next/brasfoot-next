@@ -1,11 +1,11 @@
 //! The Teams screen (`a.iA`, "Ver time"): browse any club in the world, its squad, coach,
 //! confidence, trophies and players with their career history.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use brasfoot_model::player::attribute;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, CompetitionId, PlayerId};
+use neofoot_model::player::attribute;
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
@@ -309,7 +309,7 @@ fn player_card(
     t: &Translator,
     files: &GameFiles,
     world: &World,
-    clock: &brasfoot_model::clock::Clock,
+    clock: &neofoot_model::clock::Clock,
     tab: &mut usize,
     player_id: PlayerId,
 ) {
@@ -818,7 +818,7 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             // Overall
             let w_rating = widths[col_idx];
             let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_rating, rect.height()));
-            let overall = brasfoot_engine::tactics::best_value(world, p);
+            let overall = neofoot_engine::tactics::best_value(world, p);
             painter.text(cell.center(), egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(11.0), theme::rating_color(overall));
             cur_x += w_rating;
             col_idx += 1;

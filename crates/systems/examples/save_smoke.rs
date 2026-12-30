@@ -3,8 +3,8 @@
 //! Usage: save_smoke <save.s22> <days> [bfmod.config]   (without a config every system is off
 //! but the tactics, as in the differential tests)
 
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
 
 const SYSTEMS_OFF: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=0\nPROPOSTAS=0\nJANELA_USUARIO=0\n\
 EMPRESTIMOS_IA=0\nPEDIDOS_EMPRESTIMO=0\nBASE=0\nPATROCINIO=0\nINVESTIDOR=0\nTORCIDA=0\nCOMISSAO=0\nCAMPEONATO_BASE=0\n\
@@ -19,7 +19,7 @@ fn main() {
         None => SYSTEMS_OFF.to_owned(),
     };
     let started = std::time::Instant::now();
-    let mut world = brasfoot_persistence::import::import_s22(std::fs::read(&path).unwrap()).unwrap();
+    let mut world = neofoot_persistence::import::import_s22(std::fs::read(&path).unwrap()).unwrap();
     println!("loaded in {:?}: season {} day {}, {} clubs, {} players", started.elapsed(), world.season(), world.game.day, world.clubs.len(), world.players.len());
     if std::env::var("BF_LIST_LEAGUES").is_ok() {
         // the national leagues with playoffs: relegation not all direct, or a promotion knockout
@@ -37,15 +37,15 @@ fn main() {
         }
     }
     let mut runtime = Runtime::new(RandomSource::from_clock());
-    runtime.names = brasfoot_model::names::NameLists::new(format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap()));
-    let mut systems = brasfoot_systems::ModSystems::new(brasfoot_systems::config::ModConfig::parse(&config));
+    runtime.names = neofoot_model::names::NameLists::new(format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap()));
+    let mut systems = neofoot_systems::ModSystems::new(neofoot_systems::config::ModConfig::parse(&config));
     world.game.interactive = false;
     let started = std::time::Instant::now();
     // the mod's clock, as the main screen runs it after every day but a season's last
     systems.main_screen_tick(&mut world, &mut runtime);
     for d in 0..days {
         let over = world.game.season_over;
-        brasfoot_simulation::advance(&mut world, &mut runtime, &mut systems);
+        neofoot_simulation::advance(&mut world, &mut runtime, &mut systems);
         if over || !world.game.season_over {
             systems.main_screen_tick(&mut world, &mut runtime);
         }

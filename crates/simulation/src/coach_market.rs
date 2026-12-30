@@ -3,8 +3,8 @@
 // swap coaches), al.i(al) (a coach leaves), al.E(ah) (a coach arrives) and ah.lg() (the club's
 // finances restart).
 
-use brasfoot_model::ids::{ClubId, CoachId, CountryId, StageId};
-use brasfoot_model::saved::{ClubFinances, CoachChange};
+use neofoot_model::ids::{ClubId, CoachId, CountryId, StageId};
+use neofoot_model::saved::{ClubFinances, CoachChange};
 
 use crate::Sim;
 use crate::tables::{BASE_CASH, BASE_INCOME};
@@ -302,7 +302,7 @@ impl Sim<'_> {
                 player.listed_for_loan = false;
             }
             let name = self.world.club(club).name.clone();
-            brasfoot_engine::messages::send(self.world, coach, 0, 74, name, String::new());
+            neofoot_engine::messages::send(self.world, coach, 0, 74, name, String::new());
             if let Some(stadium) = self.world.club(club).stadium {
                 let draw = self.runtime.rng.fresh_int(100);
                 self.world.stadium_mut(stadium).condition = if draw >= 70 { 1 } else { 0 };

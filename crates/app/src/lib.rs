@@ -124,6 +124,14 @@ impl App {
                     Ok("lineup") => screen.lineup_open = true,
                     Ok("club-history") => screen.club_history = Some(screen.club),
                     Ok("loans") => screen.loans = Some(screen.club),
+                    Ok("squad-offer") => {
+                        let world = &screen.career.world;
+                        let buyer = (0..world.clubs.len() as u32).map(brasfoot_model::ids::ClubId).find(|&c| c != screen.club);
+                        if let (Some(&player), Some(buyer)) = (world.club(screen.club).squad.get(5), buyer) {
+                            let value = world.player(player).market_value as i64 * 114 / 100;
+                            screen.career.systems.squad_offers.push(brasfoot_systems::windows::SquadOffer { player, buyer, value, loan: false });
+                        }
+                    }
                     Ok("player") => screen.open_player = screen.career.world.club(screen.club).squad.get(5).copied(),
                     Ok("retire") => {
                         if let Some(&p) = screen.career.world.club(screen.club).squad.first() {

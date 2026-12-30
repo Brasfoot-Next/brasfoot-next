@@ -1327,9 +1327,27 @@ contract-renewal-limit-message = Salário maior que o limite para esse jogador. 
 # a.jm: the offer screen for the mod's offers and loan requests
 squad-offer-title-sale = Oferta de compra
 squad-offer-title-loan = Proposta de empréstimo
-squad-offer-sale = { $club } oferece: { $amount }
-squad-offer-loan-fee = { $club } quer emprestado (taxa de { $amount }):
-squad-offer-loan = { $club } quer emprestado:
+squad-offer-sale = { $club } oferece
+squad-offer-loan = { $club } quer emprestado
+squad-offer-loan-fee = Taxa de { $amount }
+squad-offer-loan-free = Sem taxa
+squad-offer-over-value = sobre o valor
+squad-offer-games = Jogos
+squad-offer-goals = Gols
+squad-offer-assists = Assist.
+squad-offer-cards = Cartões
+squad-offer-average = Nota média
+squad-offer-cash-after = { $loan ->
+    [true] Seu caixa depois do empréstimo
+   *[false] Seu caixa depois da venda
+}
+squad-offer-same-position = { $position ->
+    [0] Goleiros no elenco
+    [1] Laterais no elenco
+    [2] Zagueiros no elenco
+    [3] Meias no elenco
+   *[4] Atacantes no elenco
+}
 squad-offer-button-sell = Vender
 squad-offer-button-accept = Aceitar
 squad-offer-button-refuse = Recusar proposta

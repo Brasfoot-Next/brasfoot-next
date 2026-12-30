@@ -198,7 +198,12 @@ pub fn competition_picker(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, 
 
 /// Port of `f.s.getNome()`: the league's name without "Campeonato ...", and the division.
 pub fn stage_name(t: &Translator, world: &World, stage: brasfoot_model::ids::StageId) -> String {
-    brasfoot_i18n::labels::stage(t, &world.stage_label(stage))
+    let name = brasfoot_i18n::labels::stage(t, &world.stage_label(stage));
+    // not in the original: a cup's stage has no name of its own, so its competition's
+    match world.stage(stage).competition {
+        Some(c) if name.is_empty() => competition_name(t, world, c),
+        _ => name,
+    }
 }
 
 /// `aq.rI`: G, L, Z, M, A.
@@ -806,6 +811,21 @@ pub fn icon_button(ui: &mut egui::Ui, glyph: &str, size: f32, color: egui::Color
 mod tests {
     use super::*;
     use brasfoot_model::saved::{Competition, CompetitionKind};
+
+    #[test]
+    fn a_stage_without_a_name_takes_its_competitions() {
+        use brasfoot_model::ids::StageId;
+        use brasfoot_model::saved::Stage;
+        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let mut world = World::default();
+        world.competitions.push(Competition { class: CompetitionKind::SuperCupE, ..Default::default() });
+        world.stages.push(Stage { competition: Some(CompetitionId(0)), ..Default::default() });
+        world.stages.push(Stage { name: "Copa Exemplo".into(), competition: Some(CompetitionId(0)), ..Default::default() });
+        world.stages.push(Stage::default());
+        assert_eq!(stage_name(&t, &world, StageId(0)), "Recopa Sul-Americana");
+        assert_eq!(stage_name(&t, &world, StageId(1)), "Copa Exemplo");
+        assert_eq!(stage_name(&t, &world, StageId(2)), "");
+    }
 
     #[test]
     fn continental_super_cups_match_their_real_names() {

@@ -100,6 +100,19 @@ pub fn fit_text(painter: &egui::Painter, text: &str, font: egui::FontId, max_wid
     String::new()
 }
 
+/// A soft light behind a stadium's drawing.
+pub fn glow(ui: &egui::Ui, center: egui::Pos2, radius: egui::Vec2) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, theme::ACCENT.gamma_multiply(0.30));
+    const N: u32 = 48;
+    for i in 0..N {
+        let a = i as f32 / N as f32 * std::f32::consts::TAU;
+        mesh.colored_vertex(center + egui::vec2(a.cos() * radius.x, a.sin() * radius.y), egui::Color32::TRANSPARENT);
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % N);
+    }
+    ui.painter().add(mesh);
+}
+
 /// A country's flag from the game jar (`/aflags/{id}.png`).
 pub fn flag(ui: &mut egui::Ui, files: &GameFiles, id: i32, size: f32) {
     if let Some(uri) = files.jar_image(ui.ctx(), &format!("aflags/{id}.png")) {

@@ -141,19 +141,6 @@ pub(super) fn number(ui: &mut egui::Ui, rect: Rect, value: &mut i64, range: std:
     *value != before
 }
 
-/// A soft light behind the drawing.
-fn glow(ui: &egui::Ui, center: egui::Pos2, radius: egui::Vec2) {
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(center, theme::ACCENT.gamma_multiply(0.30));
-    const N: u32 = 48;
-    for i in 0..N {
-        let a = i as f32 / N as f32 * std::f32::consts::TAU;
-        mesh.colored_vertex(center + vec2(a.cos() * radius.x, a.sin() * radius.y), Color32::TRANSPARENT);
-        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % N);
-    }
-    ui.painter().add(mesh);
-}
-
 /// The stadium: its drawing, its size and what it costs and brings.
 #[allow(clippy::too_many_arguments)] // one card, drawn from the window's state
 fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data: &ClubAssets, upkeep_total: i64, t: &Translator, files: &GameFiles) {
@@ -163,7 +150,7 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     let st = world.stadium(stadium);
     card(ui, rect);
     let frame = Rect::from_min_size(rect.min + vec2(14.0, 9.0), vec2(372.0, rect.height() - 18.0));
-    glow(ui, frame.center() + vec2(0.0, 10.0), vec2(200.0, rect.height() * 0.48));
+    widgets::glow(ui, frame.center() + vec2(0.0, 10.0), vec2(200.0, rect.height() * 0.48));
     let image = egui::Image::new(files.stadium(ui.ctx(), &c.file_ref)).show_loading_spinner(false);
     if let Some(size) = image.load_and_calc_size(ui, frame.size()) {
         image.paint_at(ui, Rect::from_center_size(frame.center(), size));

@@ -3,7 +3,7 @@
 use brasfoot_i18n::{Translator, args};
 use brasfoot_model::ids::{ClubId, CompetitionId, MatchId};
 use brasfoot_model::world::World;
-use eframe::egui;
+use eframe::egui::{self, IntoAtoms as _};
 
 use crate::game_files::GameFiles;
 use crate::layout::{self, Layout};
@@ -239,6 +239,74 @@ pub fn side_short(t: &Translator, side: i32) -> String {
 /// `aq.qN`: the traits' abbreviations.
 pub fn trait_short(t: &Translator, id: i32) -> String {
     t.text(&format!("trait-short-{id}"), None)
+}
+
+/// The picture of a trait (`assets/traits`), for the modern layout.
+fn trait_picture(id: i32) -> Option<menu::Picture> {
+    macro_rules! picture {
+        ($name:literal) => {
+            Some((concat!("bytes://traits/", $name, ".png"), &include_bytes!(concat!("../../assets/traits/", $name, ".png"))[..]))
+        };
+    }
+    match id {
+        0 => picture!("positioning"),
+        1 => picture!("penalty-saving"),
+        2 => picture!("reflexes"),
+        3 => picture!("coming-out"),
+        4 => picture!("playmaking"),
+        5 => picture!("heading"),
+        6 => picture!("crossing"),
+        7 => picture!("tackling"),
+        8 => picture!("dribbling"),
+        9 => picture!("finishing"),
+        10 => picture!("marking"),
+        11 => picture!("passing"),
+        12 => picture!("stamina"),
+        13 => picture!("speed"),
+        _ => None,
+    }
+}
+
+/// A combo of the traits by name, with their pictures in the modern layout.
+pub fn trait_combo(ui: &mut egui::Ui, id: &str, t: &Translator, any: &str, value: &mut Option<i32>, items: &[(i32, String)]) {
+    let entry = |id: i32, name: &str, side: f32| -> egui::Atoms<'static> {
+        let name = name.to_owned();
+        match trait_picture(id).filter(|_| layout::current() == Layout::Modern) {
+            Some((uri, bytes)) => (egui::Image::from_bytes(uri, bytes).fit_to_exact_size(egui::Vec2::splat(side)), name).into_atoms(),
+            None => name.into_atoms(),
+        }
+    };
+    let any = t.text(any, None);
+    // no taller than the text, or the combo would grow with a trait chosen
+    let shown = value.and_then(|v| items.iter().find(|(x, _)| *x == v)).map_or_else(|| any.clone().into_atoms(), |(v, name)| entry(*v, name, 15.0));
+    egui::ComboBox::from_id_salt(id).width(ui.available_width() - 8.0).height(400.0).selected_text(shown).show_ui(ui, |ui| {
+        // the rows close together, for all the traits to show without scrolling, and of a height of
+        // their own: the list is measured before its pictures load
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.spacing_mut().button_padding.y = 2.0;
+        ui.spacing_mut().interact_size.y = 24.0;
+        ui.selectable_value(value, None, any);
+        for (v, name) in items {
+            ui.selectable_value(value, Some(*v), entry(*v, name, 18.0));
+        }
+    });
+}
+
+/// A player's traits by their abbreviations, ending at `right`: each after its picture in the
+/// modern layout.
+pub fn paint_traits(painter: &egui::Painter, t: &Translator, right: egui::Pos2, traits: [i32; 2], font: egui::FontId) {
+    if layout::current() != Layout::Modern {
+        let text = format!("{} / {}", trait_short(t, traits[0]), trait_short(t, traits[1]));
+        painter.text(right, egui::Align2::RIGHT_CENTER, text, font, theme::TEXT);
+        return;
+    }
+    let mut x = right.x;
+    for id in traits.into_iter().rev() {
+        let name = painter.text(egui::pos2(x, right.y), egui::Align2::RIGHT_CENTER, trait_short(t, id), font.clone(), theme::TEXT);
+        let picture = egui::Rect::from_center_size(egui::pos2(name.left() - 12.0, right.y), egui::Vec2::splat(18.0));
+        menu::modern_picture(painter, picture, trait_picture(id), true);
+        x = picture.left() - 7.0;
+    }
 }
 
 /// A value from 0 to 100 as a bar over `rect` with `text` on it.

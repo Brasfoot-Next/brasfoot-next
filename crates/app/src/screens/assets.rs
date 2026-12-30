@@ -47,6 +47,8 @@ pub struct AssetsState {
     prices: [i64; 4],
     auto: bool,
     ranking: ranking::State,
+    /// The level looked at in each pillar's card (by `Pillar`), when it is not the club's.
+    viewed: [Option<i32>; Pillar::ALL.len()],
     /// The naming-rights offer picked, not signed yet.
     offer: Option<usize>,
     /// The window of the prices by competition while it is open.
@@ -64,7 +66,7 @@ impl AssetsState {
     pub fn new(s: &mut CareerScreen, club: ClubId) -> Self {
         let career = &mut s.career;
         career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_tick());
-        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, ranking: ranking::State::default(), offer: None, competition_prices: None, question: None, pending: None, open_youth: false, open_classic: false };
+        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, ranking: ranking::State::default(), viewed: Default::default(), offer: None, competition_prices: None, question: None, pending: None, open_youth: false, open_classic: false };
         state.reset_prices(&career.world, club);
         state
     }

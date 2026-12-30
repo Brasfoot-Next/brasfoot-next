@@ -29,6 +29,11 @@ pub(super) struct Gain {
     pub better: bool,
 }
 
+/// The level beside the club's in the table: the one looked at, or the next one to build.
+fn compared(level: i32, viewed: Option<i32>) -> Option<i32> {
+    viewed.or_else(|| (level < MAX_LEVEL).then_some(level + 1))
+}
+
 /// `gains` tells what changes between two levels; the upkeep is added here.
 #[allow(clippy::too_many_arguments)] // the window's state, drawn by its tabs
 pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, (pillar, level): (Pillar, i32), gains: impl FnOnce(&Translator, i32, i32) -> Vec<Gain>, t: &Translator) {
@@ -40,7 +45,10 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
     };
     let inner = card(ui, rect);
     title(ui, inner, &t.text(&format!("{key}-title"), None));
-    let next = (level + 1).min(MAX_LEVEL);
+    let viewed = state.viewed[pillar as usize].filter(|&v| v != level);
+    let shown = viewed.unwrap_or(level);
+    let other = compared(level, viewed);
+    let next = other.unwrap_or(level);
     let mut rows = gains(t, level, next);
     let monthly = |level: i32| format::mi(t, upkeep(pillar, level));
     rows.push(Gain { caption: t.text("assets-pillar-upkeep", None), now: monthly(level), next: monthly(next), better: false });
@@ -52,21 +60,20 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
     let hero = Rect::from_min_max(inner.min + vec2(0.0, 22.0), pos2(inner.right(), table.top()));
     let side = hero.height().min(150.0);
     let picture = Rect::from_center_size(pos2(inner.left() + 75.0, hero.center().y), vec2(side, side));
-    widgets::paint_pillar_level(ui, picture, pillar, level, true);
+    widgets::paint_pillar_level(ui, picture, pillar, shown, true);
     // the drawing stands on the lower part of its square
     let (left, middle) = (inner.left() + 166.0, hero.center().y + 14.0);
-    let of = t.text("assets-pillar-level", Some(&args([("level", level)])));
+    let of = t.text("assets-pillar-level", Some(&args([("level", shown)])));
     line(ui, pos2(left, middle - 26.0), Align2::LEFT_CENTER, inner.right() - left, &of, theme::regular(12.0), theme::MUTED);
-    line(ui, pos2(left, middle - 4.0), Align2::LEFT_CENTER, inner.right() - left, &name(level), theme::bold(16.0), theme::TEXT);
+    line(ui, pos2(left, middle - 4.0), Align2::LEFT_CENTER, inner.right() - left, &name(shown), theme::bold(16.0), theme::TEXT);
     steps(ui, Rect::from_min_size(pos2(left, middle + 18.0), vec2(150.0, 6.0)), level, MAX_LEVEL);
-    ui.interact(hero, ui.scope_id().with(("pillar", key)), egui::Sense::hover()).on_hover_text(about(level));
+    ui.interact(hero, ui.scope_id().with(("pillar", key)), egui::Sense::hover()).on_hover_text(about(shown));
 
     // the last level has nothing to compare with
-    let last = level >= MAX_LEVEL;
-    let columns = [table.right() - if last { 10.0 } else { 150.0 }, table.right() - 10.0];
+    let columns = [table.right() - if other.is_none() { 10.0 } else { 150.0 }, table.right() - 10.0];
     line(ui, pos2(columns[0], table.top() + ROW / 2.0), Align2::RIGHT_CENTER, 120.0, &t.text("assets-pillar-today", None), theme::regular(11.0), theme::MUTED);
-    if !last {
-        let title = t.text("assets-pillar-next", Some(&args([("level", level + 1)])));
+    if let Some(other) = other {
+        let title = t.text("assets-pillar-next", Some(&args([("level", other)])));
         line(ui, pos2(columns[1], table.top() + ROW / 2.0), Align2::RIGHT_CENTER, 120.0, &title, theme::regular(11.0), theme::MUTED);
     }
     for (i, gain) in rows.iter().enumerate() {
@@ -77,21 +84,38 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
         let middle = row.center().y;
         line(ui, pos2(row.left() + 10.0, middle), Align2::LEFT_CENTER, 180.0, &gain.caption, theme::regular(13.0), theme::MUTED);
         line(ui, pos2(columns[0], middle), Align2::RIGHT_CENTER, 140.0, &gain.now, theme::bold(13.0), theme::TEXT);
-        if !last {
-            line(ui, pos2(columns[1], middle), Align2::RIGHT_CENTER, 130.0, &gain.next, theme::bold(13.0), if gain.better { GREEN } else { theme::TEXT });
+        if other.is_some() {
+            line(ui, pos2(columns[1], middle), Align2::RIGHT_CENTER, 130.0, &gain.next, theme::bold(13.0), if gain.better && next > level { GREEN } else { theme::TEXT });
         }
     }
 
     let mut upgrade = false;
-    if last {
-        line(ui, next_row.left_center(), Align2::LEFT_CENTER, next_row.width(), &t.text("assets-pillar-max", None), theme::bold(13.0), GREEN);
+    if let Some(other) = other {
+        // one level at a time
+        let ready = other == level + 1;
+        let cost = args([("cost", format::mi(t, LEVEL_COST[other as usize]))]);
+        let (caption, color) = if other < level {
+            (t.text("assets-pillar-done", None), GREEN)
+        } else if ready {
+            (t.text("assets-pillar-next-title", None), theme::MUTED)
+        } else {
+            (t.text("assets-pillar-cost", Some(&cost)), theme::MUTED)
+        };
+        let mut width = next_row.width();
+        if other > level {
+            let (label, kind, side) = if ready {
+                (t.text("assets-arena-button", Some(&cost)), controls::Kind::Primary, 150.0)
+            } else {
+                (t.text("assets-pillar-needs", Some(&args([("level", other - 1)]))), controls::Kind::Secondary, 190.0)
+            };
+            let button = Rect::from_min_size(pos2(next_row.right() - side, next_row.center().y - 16.0), vec2(side, 32.0));
+            upgrade = place(ui, button, true, |ui| controls::wide_button(ui, &label, kind, ready).clicked()) && ready;
+            width -= side + 10.0;
+        }
+        line(ui, next_row.left_center() - vec2(0.0, 10.0), Align2::LEFT_CENTER, width, &caption, theme::regular(11.0), color);
+        line(ui, next_row.left_center() + vec2(0.0, 8.0), Align2::LEFT_CENTER, width, &name(other), theme::bold(13.0), theme::TEXT);
     } else {
-        let label = t.text("assets-arena-button", Some(&args([("cost", format::mi(t, LEVEL_COST[level as usize + 1]))])));
-        let button = Rect::from_min_size(pos2(next_row.right() - 150.0, next_row.center().y - 16.0), vec2(150.0, 32.0));
-        upgrade = place(ui, button, true, |ui| controls::wide_button(ui, &label, controls::Kind::Primary, true).clicked());
-        let width = next_row.width() - 160.0;
-        line(ui, next_row.left_center() - vec2(0.0, 10.0), Align2::LEFT_CENTER, width, &t.text("assets-pillar-next-title", None), theme::regular(11.0), theme::MUTED);
-        line(ui, next_row.left_center() + vec2(0.0, 8.0), Align2::LEFT_CENTER, width, &name(level + 1), theme::bold(13.0), theme::TEXT);
+        line(ui, next_row.left_center(), Align2::LEFT_CENTER, next_row.width(), &t.text("assets-pillar-max", None), theme::bold(13.0), GREEN);
     }
 
     let edge = strip.top() - 9.0;
@@ -101,8 +125,14 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
         if i == level {
             ui.painter().rect_filled(cell, 8.0, theme::SELECTION);
         }
+        let at = ui.interact(cell, ui.scope_id().with(("pillar", key, i)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        if viewed == Some(i) {
+            ui.painter().rect_stroke(cell, 8.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
+        } else if at.hovered() && i != level {
+            ui.painter().rect_filled(cell, 8.0, theme::HOVER);
+        }
         let picture = Rect::from_center_size(cell.center_top() + vec2(0.0, 35.0), vec2(64.0, 64.0));
-        widgets::paint_pillar_level(ui, picture, pillar, i, i <= level);
+        widgets::paint_pillar_level(ui, picture, pillar, i, i <= level || viewed == Some(i));
         let (text, color) = if i < level {
             (t.text("assets-pillar-done", None), GREEN)
         } else if i == level {
@@ -112,9 +142,26 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
         };
         line(ui, cell.center_bottom() - vec2(0.0, 11.0), Align2::CENTER_CENTER, cell.width(), &text, theme::bold(11.0), color);
         let title = t.text("assets-level-item", Some(&args([("level", i.to_string()), ("name", name(i))])));
-        ui.interact(cell, ui.scope_id().with(("pillar", key, i)), egui::Sense::hover()).on_hover_text(format!("{title}\n{}", about(i)));
+        // a second click goes back to the club's level
+        if at.on_hover_text(format!("{title}\n{}", about(i))).clicked() {
+            state.viewed[pillar as usize] = (viewed != Some(i) && i != level).then_some(i);
+        }
     }
     if upgrade {
+        state.viewed[pillar as usize] = None;
         act(s, state, club, t, t.text(key, None), Action::Upgrade(pillar), |m| m.upgrade_pillar(club, pillar));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_level_looked_at_takes_the_place_of_the_next_one() {
+        assert_eq!(compared(1, None), Some(2));
+        assert_eq!(compared(1, Some(4)), Some(4));
+        assert_eq!(compared(MAX_LEVEL, None), None);
+        assert_eq!(compared(MAX_LEVEL, Some(2)), Some(2));
     }
 }

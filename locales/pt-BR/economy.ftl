@@ -1,4 +1,4 @@
-# The economy (bfmod.Economia); the brands' and owners' words are data (brasfoot_model::brands)
+# The economy (bfmod.Economia); the brands' and owners' words are data (neofoot_model::brands)
 
 # Economia.Clube.tipoPatrocinio
 economy-sponsorship-fixed = Fixo

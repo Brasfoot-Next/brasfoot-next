@@ -9,24 +9,24 @@ mod common;
 
 use std::path::Path;
 
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::messages::{blank_composed_texts, fill_date_texts};
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::contract::{self, Answer};
-use brasfoot_simulation::human::lineup::LineupScreen;
-use brasfoot_model::ids::CoachId;
-use brasfoot_simulation::human::HumanDecisions;
-use brasfoot_engine::hooks::MatchHooks;
-use brasfoot_simulation::{Sim, SimulationHooks, advance_with};
-use brasfoot_systems::ModSystems;
-use brasfoot_systems::config::{ModConfig, Switch};
-use brasfoot_i18n::Translator;
-use brasfoot_model::mods::{LoanRole, Pillar, SponsorSlot, StaffRole};
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::messages::{blank_composed_texts, fill_date_texts};
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::human::contract::{self, Answer};
+use neofoot_simulation::human::lineup::LineupScreen;
+use neofoot_model::ids::CoachId;
+use neofoot_simulation::human::HumanDecisions;
+use neofoot_engine::hooks::MatchHooks;
+use neofoot_simulation::{Sim, SimulationHooks, advance_with};
+use neofoot_systems::ModSystems;
+use neofoot_systems::config::{ModConfig, Switch};
+use neofoot_i18n::Translator;
+use neofoot_model::mods::{LoanRole, Pillar, SponsorSlot, StaffRole};
 
 /// The `bfmod.config` of the harness (`SimHarness.SYSTEMS_OFF`).
 const SYSTEMS_OFF: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=0\nPROPOSTAS=0\nJANELA_USUARIO=0\n\
@@ -42,7 +42,7 @@ const ONE_YEAR: usize = 1;
 
 fn load(name: &str) -> World {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../simulation/tests/fixtures").join(name);
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 fn first_difference(actual: &str, expected: &str) -> Option<String> {
@@ -153,7 +153,7 @@ fn answer_dialogs(world: &mut World, runtime: &mut Runtime, systems: &mut ModSys
 /// with no work going on and over 60 mi, a stadium expansion; the first naming-rights offer when
 /// there is none; the national campaign when allowed and at most a third of the cash.
 fn invest_in_assets(world: &mut World, runtime: &mut Runtime, systems: &mut ModSystems, club: ClubId) {
-    use brasfoot_systems::assets::LEVEL_COST;
+    use neofoot_systems::assets::LEVEL_COST;
     for pillar in Pillar::ALL {
         let n = systems.with(world, runtime, |m| m.pillar_level(club, pillar));
         if n < 5 && LEVEL_COST[n as usize + 1] * 2 <= world.club(club).cash {
@@ -195,15 +195,15 @@ fn satellites(world: &mut World, runtime: &mut Runtime, systems: &mut ModSystems
     systems.with(world, runtime, |m| {
         let mine = m.satellites_of(club);
         let Some(&satellite) = mine.first() else {
-            for t in brasfoot_systems::economy::ai_clubs(m.world) {
-                if m.block_reason(club, t, false).is_none() && !brasfoot_systems::satellites::same_division(m.world, club, t) {
+            for t in neofoot_systems::economy::ai_clubs(m.world) {
+                if m.block_reason(club, t, false).is_none() && !neofoot_systems::satellites::same_division(m.world, club, t) {
                     let _ = m.sign_partnership(club, t);
                     return;
                 }
             }
             return;
         };
-        if m.world.club(satellite).squad.iter().any(|&p| brasfoot_systems::loans::loan_of(m.world, p).is_some()) {
+        if m.world.club(satellite).squad.iter().any(|&p| neofoot_systems::loans::loan_of(m.world, p).is_some()) {
             return;
         }
         let mut youngest: Option<PlayerId> = None;
@@ -453,21 +453,21 @@ fn run_with(days: u32, market: Option<&str>, policy: Policy, switches_on: &[&str
     );
     let mut java = match market {
         None => load(&format!("human-after-{days}.s22")),
-        Some(_) => brasfoot_persistence::import::import_s22(std::fs::read(fixture(&format!("{prefix}.s22"))).unwrap()).unwrap(),
+        Some(_) => neofoot_persistence::import::import_s22(std::fs::read(fixture(&format!("{prefix}.s22"))).unwrap()).unwrap(),
     };
     blank_composed_texts(&mut java);
     let expected = canonical(&java);
     if let Ok(dir) = std::env::var("BF_DUMP") {
         std::fs::write(Path::new(&dir).join(format!("rust-{days}.txt")), canonical(&world)).unwrap();
         std::fs::write(Path::new(&dir).join(format!("java-{days}.txt")), &expected).unwrap();
-        let meta = brasfoot_persistence::native::SaveMeta::default();
-        brasfoot_persistence::native::write_save(&Path::new(&dir).join(format!("rust-{days}.bfn")), &meta, &world).unwrap();
+        let meta = neofoot_persistence::native::SaveMeta::default();
+        neofoot_persistence::native::write_save(&Path::new(&dir).join(format!("rust-{days}.bfn")), &meta, &world).unwrap();
     }
     if let Some(difference) = first_difference(&canonical(&world), &expected) {
         panic!("after {days} days: {difference}");
     }
     if market.is_some() {
-        let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+        let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
         let java = std::fs::read_to_string(fixture(&format!("{prefix}.economia"))).unwrap();
         let expected: String = java.lines().filter(|l| !l.starts_with("TRANSF\t") && !l.starts_with("JANELA\t")).map(|l| format!("{l}\n")).collect();
         // the .economia of Economia.tick's end: the later systems of the tick (the bank's

@@ -4,9 +4,9 @@
 // season well below what the squad promises cuts the next injection, two in a row and he gives
 // up. Ownership itself lives in Economia (it stays with the club if the player leaves).
 
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{InvestorOffer, InvestorState};
-use brasfoot_model::rng::java_round;
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{InvestorOffer, InvestorState};
+use neofoot_model::rng::java_round;
 
 use crate::awards::coaches::campaigns;
 use crate::awards::season::Season;
@@ -141,7 +141,7 @@ impl Mod<'_> {
         state.complaints = 0;
         state.club = id;
         // Jornal.noticia: the news of the purchase is not ported
-        self.fans_event(4, brasfoot_model::mods::FanEvent::NewOwner { investor: offer.investor });
+        self.fans_event(4, neofoot_model::mods::FanEvent::NewOwner { investor: offer.investor });
     }
 
     /// The player turns the offer down (the screen's "Recusar"): only news.
@@ -161,7 +161,7 @@ impl Mod<'_> {
         if self.judge_owner(club, t) {
             self.owner_leaves(club);
             // Jornal.noticia: the news is not ported
-            self.fans_event(-6, brasfoot_model::mods::FanEvent::OwnerGaveUp);
+            self.fans_event(-6, neofoot_model::mods::FanEvent::OwnerGaveUp);
         }
     }
 

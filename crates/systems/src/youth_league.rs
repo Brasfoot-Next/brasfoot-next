@@ -7,14 +7,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_engine::engine::MatchEngine;
-use brasfoot_engine::tables::FORMATIONS;
-use brasfoot_engine::tactics::best_value;
-use brasfoot_engine::value::mod_value;
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::mods::{FanEvent, YouthLeagueChampion, YouthLeagueGoal, YouthLeagueMatch, YouthLeagueStats, YouthLeagueState};
-use brasfoot_model::saved::{CompetitionKind, Match, Player};
-use brasfoot_model::world::World;
+use neofoot_engine::engine::MatchEngine;
+use neofoot_engine::tables::FORMATIONS;
+use neofoot_engine::tactics::best_value;
+use neofoot_engine::value::mod_value;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::mods::{FanEvent, YouthLeagueChampion, YouthLeagueGoal, YouthLeagueMatch, YouthLeagueStats, YouthLeagueState};
+use neofoot_model::saved::{CompetitionKind, Match, Player};
+use neofoot_model::world::World;
 
 use crate::awards::season::player_key;
 use crate::config::Switch;
@@ -459,7 +459,7 @@ impl Mod<'_> {
         let g = self.world.game_match(id);
         let shots = [g.shots[0], g.shots[1]];
         let (p0, p1) = (g.tackles[0] + g.values_gc[0], g.tackles[1] + g.values_gc[1]);
-        let possession = if p0 + p1 > 0 { brasfoot_model::rng::java_round(p0 as f64 * 100.0 / (p0 + p1) as f64) as i32 } else { 50 };
+        let possession = if p0 + p1 > 0 { neofoot_model::rng::java_round(p0 as f64 * 100.0 / (p0 + p1) as f64) as i32 } else { 50 };
         {
             let m = &mut self.youth_league().matches[index];
             m.goals = goals;
@@ -492,7 +492,7 @@ impl Mod<'_> {
 
     /// `encontrarCompeticaoLiga()`: the first national league of the calendar, or else the
     /// first competition.
-    fn first_league_competition(&self) -> Option<brasfoot_model::ids::CompetitionId> {
+    fn first_league_competition(&self) -> Option<neofoot_model::ids::CompetitionId> {
         let days = &self.world.game.days;
         let league = days.iter().flat_map(|d| &d.matches).find_map(|&m| {
             self.world.game_match(m).competition.filter(|&c| self.world.competition(c).class == CompetitionKind::NationalLeague)

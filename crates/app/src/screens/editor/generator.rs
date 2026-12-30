@@ -2,13 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use brasfoot_datapack::codes;
-use brasfoot_datapack::format::{ClubFile, CoachFile, PlayerRow, StadiumFile};
-use brasfoot_datapack::legacy::slug;
-use brasfoot_model::countries;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::JavaRandom;
-use brasfoot_simulation::player_gen::youth_potential;
+use neofoot_datapack::codes;
+use neofoot_datapack::format::{ClubFile, CoachFile, PlayerRow, StadiumFile};
+use neofoot_datapack::legacy::slug;
+use neofoot_model::countries;
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::JavaRandom;
+use neofoot_simulation::player_gen::youth_potential;
 
 use super::graphics::{crest_png, kit_png};
 

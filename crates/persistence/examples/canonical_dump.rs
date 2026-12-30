@@ -1,9 +1,9 @@
 //! Writes the canonical dump of a `.s22`, to compare with `tools/exporter/export.sh canon`.
-//! Usage: cargo run --release -p brasfoot-persistence --example canonical_dump <file.s22> <out.txt>
+//! Usage: cargo run --release -p neofoot-persistence --example canonical_dump <file.s22> <out.txt>
 
 use std::io::BufWriter;
 
-use brasfoot_persistence::kryo;
+use neofoot_persistence::kryo;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();

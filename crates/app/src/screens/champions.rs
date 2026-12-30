@@ -2,9 +2,9 @@
 //! season (`R.s(at)`), with the champion, the runner-up, the top scorer and the champion's
 //! coach (`b.j`, `b.ad`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CompetitionId};
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

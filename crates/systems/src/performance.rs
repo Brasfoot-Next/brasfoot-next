@@ -6,11 +6,11 @@
 
 use std::collections::HashSet;
 
-use brasfoot_engine::tactics::{Advice, advise, best_kind, best_value, is_starter, likely_eleven, measure};
-use brasfoot_engine::value::{mod_value, slot_kind};
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId, StageId};
-use brasfoot_model::mods::StaffRole;
-use brasfoot_model::world::World;
+use neofoot_engine::tactics::{Advice, advise, best_kind, best_value, is_starter, likely_eleven, measure};
+use neofoot_engine::value::{mod_value, slot_kind};
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId, StageId};
+use neofoot_model::mods::StaffRole;
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::config::Switch;
@@ -323,7 +323,7 @@ fn expected_points(world: &World, g: &Game) -> f64 {
 }
 
 /// `Desempenho.minuto(A)`: extra time after 90.
-fn minute(e: &brasfoot_model::saved::MatchEvent) -> i32 {
+fn minute(e: &neofoot_model::saved::MatchEvent) -> i32 {
     match e.half {
         ..=1 => e.minute,
         2 => 45 + e.minute,
@@ -805,7 +805,7 @@ impl Mod<'_> {
         let world = &*self.world;
         let seed = 31 * world.club(next.rival).id as i64 + next.date / DAY_MILLIS;
         let (mine, theirs) = (likely_eleven(world, club), likely_eleven(world, next.rival));
-        let fit = brasfoot_engine::tactics::fit_of(world, &mine);
+        let fit = neofoot_engine::tactics::fit_of(world, &mine);
         let p = if next.home { measure(world, Some(club), Some(next.rival), mine, theirs) } else { measure(world, Some(next.rival), Some(club), theirs, mine) };
         let advice: Advice = advise(world, &p, if next.home { 0 } else { 1 }, analyst, seed);
         let beats = advice.predicted_rival.and_then(|r| {
@@ -817,7 +817,7 @@ impl Mod<'_> {
                 None
             }
         });
-        use brasfoot_engine::tactics::{ALL_OUT_ATTACK, COUNTER_ATTACK};
+        use neofoot_engine::tactics::{ALL_OUT_ATTACK, COUNTER_ATTACK};
         let t = TacticAdvice {
             best: advice.best,
             predicted: advice.predicted_rival,
@@ -919,6 +919,6 @@ impl Mod<'_> {
 
 /// `Taticas.vence(int, int)`: the cycle of styles.
 fn beats(a: i32, b: i32) -> bool {
-    use brasfoot_engine::tactics::{ALL_OUT_ATTACK, BALANCED, COUNTER_ATTACK};
+    use neofoot_engine::tactics::{ALL_OUT_ATTACK, BALANCED, COUNTER_ATTACK};
     (a == ALL_OUT_ATTACK && b == BALANCED) || (a == BALANCED && b == COUNTER_ATTACK) || (a == COUNTER_ATTACK && b == ALL_OUT_ATTACK)
 }

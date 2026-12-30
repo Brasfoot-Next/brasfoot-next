@@ -4,13 +4,13 @@
 //! marketing) and their levels, the arena's naming rights, the season's campaign and the ranking
 //! of stadiums and structures. Every action is `Patrimonio`'s (`systems::assets`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::{ClubAssets, Pillar};
-use brasfoot_model::world::World;
-use brasfoot_systems::assets::{self as sys, AssetsError, CAMPAIGN_COST, CAMPAIGN_MARKETING, LEVEL_COST, MAX_LEVEL};
-use brasfoot_systems::config::ModConfig;
-use brasfoot_systems::economy::is_national_team;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::{ClubAssets, Pillar};
+use neofoot_model::world::World;
+use neofoot_systems::assets::{self as sys, AssetsError, CAMPAIGN_COST, CAMPAIGN_MARKETING, LEVEL_COST, MAX_LEVEL};
+use neofoot_systems::config::ModConfig;
+use neofoot_systems::economy::is_national_team;
 use eframe::egui::{self, Color32, vec2};
 
 use crate::game_files::GameFiles;
@@ -75,7 +75,7 @@ impl AssetsState {
     fn reset_prices(&mut self, world: &World, club: ClubId) {
         let Some(stadium) = world.club(club).stadium else { return };
         let st = world.stadium(stadium);
-        let suggested = brasfoot_engine::stadium::default_prices(world, 1, club);
+        let suggested = neofoot_engine::stadium::default_prices(world, 1, club);
         self.auto = st.automatic_prices && !prices::any_custom(world, club);
         for s in 0..4 {
             let shown = if st.automatic_prices { suggested[s] } else { st.ticket_prices.get(s).copied().unwrap_or(suggested[s]) };
@@ -200,7 +200,7 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
 }
 
 /// Runs an action of `Patrimonio`; a refusal shows its warning under `title`.
-fn act(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, t: &Translator, title: String, kind: Action, action: impl FnOnce(&mut brasfoot_systems::Mod) -> Result<(), AssetsError>) {
+fn act(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, t: &Translator, title: String, kind: Action, action: impl FnOnce(&mut neofoot_systems::Mod) -> Result<(), AssetsError>) {
     let career = &mut s.career;
     if let Err(e) = career.systems.with(&mut career.world, &mut career.runtime, action) {
         state.question = Some(modkit::message(title, error_text(t, &career.world, club, kind, e)));
@@ -309,9 +309,9 @@ fn marketing_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsStat
                 Some(k) => t.text(
                     "assets-revenue-contract",
                     Some(&args([
-                        ("brand", brasfoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned()),
+                        ("brand", neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned()),
                         ("amount", format::mi(t, k.yearly)),
-                        ("kind", brasfoot_i18n::labels::master_kind(t, k.kind)),
+                        ("kind", neofoot_i18n::labels::master_kind(t, k.kind)),
                     ])),
                 ),
                 None => t.text("assets-revenue-no-contract", None),
@@ -319,7 +319,7 @@ fn marketing_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsStat
             let bonus = |f: f64| ((f - 1.0) * 100.0).round() as i64;
             let sponsor_bonus = bonus(sys::sponsorship_factor_now(world, config, club));
             modkit::text(ui, &t.text("assets-revenue-master", Some(&args([("contract", contract), ("bonus", sponsor_bonus.to_string())]))), 12.0, theme::TEXT);
-            let monthly = brasfoot_systems::fans::monthly_members(world, config);
+            let monthly = neofoot_systems::fans::monthly_members(world, config);
             let members_bonus = bonus(sys::members_factor_now(world, config, club));
             modkit::text(
                 ui,
@@ -327,7 +327,7 @@ fn marketing_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsStat
                 12.0,
                 theme::TEXT,
             );
-            modkit::text(ui, &t.text("assets-revenue-fans", Some(&args([("value", brasfoot_systems::fans::confidence(world))]))), 12.0, theme::TEXT);
+            modkit::text(ui, &t.text("assets-revenue-fans", Some(&args([("value", neofoot_systems::fans::confidence(world))]))), 12.0, theme::TEXT);
         });
         cols[1].add_space(10.0);
         let done = data.campaign_season == world.season();

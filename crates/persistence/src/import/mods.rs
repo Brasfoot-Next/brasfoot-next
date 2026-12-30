@@ -4,12 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use brasfoot_model::brands;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::host_cities::SUPER_MUNDIAL_NAME;
-use brasfoot_model::labels::CompetitionLabel;
-use brasfoot_model::mods::*;
-use brasfoot_model::world::World;
+use neofoot_model::brands;
+use neofoot_model::clock::Clock;
+use neofoot_model::host_cities::SUPER_MUNDIAL_NAME;
+use neofoot_model::labels::CompetitionLabel;
+use neofoot_model::mods::*;
+use neofoot_model::world::World;
 
 /// Reads all available mod sidecar files next to `s22` (`<dir>/<stem>.<ext>`) into `world.mods`.
 pub fn import_mods(s22: &Path, world: &mut World) {

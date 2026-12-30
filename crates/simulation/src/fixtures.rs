@@ -1,8 +1,8 @@
 // Port of the creation of a match, best.I(L, int, ah, ah, int, at, v) with I.hb(), and of the
 // calendar's free dates, best.a.a(int, boolean).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, StadiumId, StageId};
-use brasfoot_model::saved::Match;
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, StadiumId, StageId};
+use neofoot_model::saved::Match;
 
 use crate::Sim;
 
@@ -203,7 +203,7 @@ impl Sim<'_> {
 impl Sim<'_> {
     /// `Z.C(boolean)`: one of the country's six biggest grounds (`f.bw` in its order), at random,
     /// or with `first_two` one of the first two (none when the draw falls past a single one).
-    pub(crate) fn national_ground(&mut self, country: brasfoot_model::ids::CountryId, first_two: bool) -> Option<StadiumId> {
+    pub(crate) fn national_ground(&mut self, country: neofoot_model::ids::CountryId, first_two: bool) -> Option<StadiumId> {
         if !self.runtime.national_grounds.contains_key(&country) {
             let id = self.world.country(country).country;
             let all = self.stadiums_by_size();
@@ -237,7 +237,7 @@ impl Sim<'_> {
     /// `at.cz(int)`: the round is the final of a cup that plays it on neutral ground (f.v, f.r and
     /// f.H by their main stage's knockout, f.x and f.J by their playoff round).
     fn final_on_neutral_ground(&self, competition: CompetitionId, round: i32) -> bool {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         let c = self.world.competition(competition);
         let knockout = match c.class {
             ChampionsLeague | Libertadores | CopaSudamericana => c.main_stage.and_then(|s| self.world.stage(s).knockout),
@@ -248,8 +248,8 @@ impl Sim<'_> {
     }
 
     /// `at.mF()`: the country of the year's final, by the season.
-    fn final_host(&self, competition: CompetitionId) -> Option<brasfoot_model::ids::CountryId> {
-        use brasfoot_model::saved::CompetitionKind::*;
+    fn final_host(&self, competition: CompetitionId) -> Option<neofoot_model::ids::CountryId> {
+        use neofoot_model::saved::CompetitionKind::*;
         let i = ((self.world.season() - 1) % 10) as usize;
         let hosts: [i32; 10] = match self.world.competition(competition).class {
             CopaSudamericana => [11, 29, 150, 42, 46, 151, 195, 26, 198, 60],

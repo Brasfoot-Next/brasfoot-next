@@ -7,17 +7,17 @@ pub mod net;
 
 use std::collections::BTreeMap;
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_online::protocol::{Phase, PlayerKey, Refusal, Role, RoomState, RoundFrame, RoundMove, ToHost, ToPeer};
-use brasfoot_online::session::{Host, HostEvent, Out, PeerEvent, Player, Target};
-use brasfoot_online::sync::Arena;
-use brasfoot_online::wire::Assembler;
-use brasfoot_persistence::native::{OnlineMeta, OnlineMember};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_online::protocol::{Phase, PlayerKey, Refusal, Role, RoomState, RoundFrame, RoundMove, ToHost, ToPeer};
+use neofoot_online::session::{Host, HostEvent, Out, PeerEvent, Player, Target};
+use neofoot_online::sync::Arena;
+use neofoot_online::wire::Assembler;
+use neofoot_persistence::native::{OnlineMeta, OnlineMember};
 use eframe::egui;
 
-use brasfoot_simulation::human::round::LiveRound;
+use neofoot_simulation::human::round::LiveRound;
 
 use crate::career::Career;
 use crate::game_files::GameFiles;
@@ -100,7 +100,7 @@ pub struct Online {
     /// Host: go on without waiting for everyone, once.
     pub force: bool,
     /// Offers of other humans for his players, waiting for his answer.
-    pub offers: Vec<brasfoot_online::protocol::Offer>,
+    pub offers: Vec<neofoot_online::protocol::Offer>,
     next_offer: u32,
     /// What the connection was opened with, to open it again.
     pub password: String,
@@ -190,7 +190,7 @@ impl Online {
         }
     }
 
-    pub fn me(&self) -> Option<&brasfoot_online::protocol::Member> {
+    pub fn me(&self) -> Option<&neofoot_online::protocol::Member> {
         let key = self.my_key().to_owned();
         self.room()?.member(&key)
     }
@@ -240,7 +240,7 @@ impl Online {
     /// on his own screen.
     pub fn send_offer(&mut self, world: &World, player: PlayerId, buyer: ClubId, fee: i32) {
         self.next_offer += 1;
-        let offer = brasfoot_online::protocol::Offer { id: self.next_offer, from: String::new(), from_name: String::new(), player, buyer, fee };
+        let offer = neofoot_online::protocol::Offer { id: self.next_offer, from: String::new(), from_name: String::new(), player, buyer, fee };
         match &mut self.side {
             Side::Host(h) => {
                 let (outs, event) = h.offer(world, offer);
@@ -266,7 +266,7 @@ impl Online {
         let fits = world.players.get(offer.player.index()).is_some_and(|p| p.club.is_some() && p.club == mine) && world.clubs.get(offer.buyer.index()).is_some_and(|c| c.cash >= offer.fee as i64);
         let accepted = accepted && fits;
         if accepted {
-            let mut sim = brasfoot_simulation::Sim { world: &mut career.world, runtime: &mut career.runtime, hooks: &mut career.systems, human: None };
+            let mut sim = neofoot_simulation::Sim { world: &mut career.world, runtime: &mut career.runtime, hooks: &mut career.systems, human: None };
             sim.complete_sale_between_humans(offer.player, offer.buyer, offer.fee);
             // the sale goes with the next changes, now
             self.touched = Some(f64::MIN);
@@ -437,7 +437,7 @@ impl Online {
                         let name = if let ToHost::Hello { name, .. } = &message { name.clone() } else { String::new() };
                         let config = c.systems.config.to_text();
                         let (outs, event) = h.receive(&mut c.world, from, message, |w| {
-                            let bytes = brasfoot_persistence::native::encode_save(&Default::default(), w).unwrap_or_default();
+                            let bytes = neofoot_persistence::native::encode_save(&Default::default(), w).unwrap_or_default();
                             (bytes, config)
                         });
                         let refused = outs.iter().any(|(_, m)| matches!(m, ToPeer::Refused(_)));
@@ -528,7 +528,7 @@ impl Online {
         let Side::Player(p) = &mut self.side else { return };
         let copy = career.and_then(|c| {
             let id = c.online.as_ref()?.career_id.clone();
-            Some((id, brasfoot_online::sync::Snapshot::of(&c.world).digest()))
+            Some((id, neofoot_online::sync::Snapshot::of(&c.world).digest()))
         });
         let hello = p.hello(env!("CARGO_PKG_VERSION"), copy);
         self.conn.to_host(&hello);
@@ -592,7 +592,7 @@ impl Online {
                 if m.key == key {
                     continue;
                 }
-                host.room.members.push(brasfoot_online::protocol::Member { online: false, ready: false, role: if m.role == Role::Host { Role::CoHost } else { m.role }, ..m });
+                host.room.members.push(neofoot_online::protocol::Member { online: false, ready: false, role: if m.role == Role::Host { Role::CoHost } else { m.role }, ..m });
             }
         }
         self.side = Side::Host(Box::new(host));
@@ -624,7 +624,7 @@ pub fn host_session(career: &Career, key: &str, name: &str, title: &str) -> Host
                 continue;
             }
             let role = if meta.cohosts.contains(&m.key) { Role::CoHost } else { Role::Player };
-            host.room.members.push(brasfoot_online::protocol::Member { key: m.key.clone(), name: m.name.clone(), role, coach: m.coach.map(CoachId), online: false, ready: false });
+            host.room.members.push(neofoot_online::protocol::Member { key: m.key.clone(), name: m.name.clone(), role, coach: m.coach.map(CoachId), online: false, ready: false });
         }
     }
     host
@@ -860,7 +860,7 @@ fn round_scope(career: &Career) -> Vec<(Arena, u32)> {
 /// The host after each minute of the round (and when a window opens or closes).
 fn send_round_frame(career: &Career, online: &mut Online, live: &LiveRound) {
     let Side::Host(h) = &mut online.side else { return };
-    let round = brasfoot_online::sync::to_cbor(live);
+    let round = neofoot_online::sync::to_cbor(live);
     let hold = online.hold.as_ref().map(|hold| (hold.key.clone(), hold.game_match, hold.half_time, 0u32));
     let out = h.round_frame(&career.world, &online.round_scope, round, hold, !live.on);
     online.send_outs(vec![out]);
@@ -973,7 +973,7 @@ fn round_move(s: &mut CareerScreen, online: &mut Online, key: &str, action: Roun
                 return;
             }
             let half_time = online.hold.as_ref().is_some_and(|h| h.half_time);
-            let mut grid = brasfoot_simulation::human::substitutions::match_grid(&s.career.world, game_match, side);
+            let mut grid = neofoot_simulation::human::substitutions::match_grid(&s.career.world, game_match, side);
             s.career.move_in_match(&mut grid, from, to, half, minute, half_time);
             if let Some(h) = online.hold.as_mut() {
                 h.moved = true;
@@ -1010,7 +1010,7 @@ fn round_move(s: &mut CareerScreen, online: &mut Online, key: &str, action: Roun
 /// A player: the host's round on his screen, and his window when it is held for him.
 fn player_round(s: &mut CareerScreen, online: &mut Online) {
     let Some(frame) = online.frame.take() else { return };
-    let Ok(round) = brasfoot_online::sync::from_cbor::<LiveRound>(&frame.round) else { return };
+    let Ok(round) = neofoot_online::sync::from_cbor::<LiveRound>(&frame.round) else { return };
     match s.round_state.as_mut() {
         Some(state) => state.show_remote(round),
         None => {
@@ -1054,7 +1054,7 @@ pub fn lineup_confirmed(s: &mut CareerScreen) {
 }
 
 /// The buyer hears how his offer went.
-fn offer_answered(world: &World, offer: &brasfoot_online::protocol::Offer, accepted: bool) {
+fn offer_answered(world: &World, offer: &neofoot_online::protocol::Offer, accepted: bool) {
     let name = world.players.get(offer.player.index()).map(|p| p.name.clone()).unwrap_or_default();
     let (kind, key) = if accepted { (crate::notices::Kind::Info, "online-offer-accepted") } else { (crate::notices::Kind::Warning, "online-offer-declined") };
     crate::notices::push(crate::notices::Notice::new(kind, crate::notices::Text::key_with(key, &[("player", name)])));

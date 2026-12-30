@@ -6,7 +6,7 @@ use std::path::Path;
 fn main() {
     let name = std::env::args().nth(1).unwrap_or_else(|| "sim-start.s22".into());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-    let world = brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap();
+    let world = neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap();
     for (i, c) in world.competitions.iter().enumerate() {
         println!(
             "competition {i} {:?} kind {} subkind {} division {} relegated {}/{} promotion knockout places {} league {:?} knockout {:?} titles {}",

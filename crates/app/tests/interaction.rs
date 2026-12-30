@@ -1,10 +1,10 @@
 //! The app answers at once: a click on a squad row selects it in the next frame, wherever on the
 //! row it lands (also on its text), and dialogs close with Esc and fade out. Fictional career.
 
-use brasfoot_i18n::{DEFAULT_LOCALE, Translator};
-use brasfoot_next::career::Career;
-use brasfoot_next::game_files::GameFiles;
-use brasfoot_next::{App, theme};
+use neofoot_i18n::{DEFAULT_LOCALE, Translator};
+use neofoot::career::Career;
+use neofoot::game_files::GameFiles;
+use neofoot::{App, theme};
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -12,8 +12,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 fn harness() -> Harness<'static, App> {
     let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../simulation/tests/fixtures/human-start.s22");
     let files = GameFiles::locate();
-    let scratch = std::env::temp_dir().join(format!("brasfoot-next-interaction-{}", std::process::id()));
-    std::fs::create_dir_all(scratch.join("brasfoot-next/saves")).expect("scratch dir");
+    let scratch = std::env::temp_dir().join(format!("neofoot-interaction-{}", std::process::id()));
+    std::fs::create_dir_all(scratch.join("neofoot/saves")).expect("scratch dir");
     // SAFETY: set before anything reads it, in this test binary only
     unsafe { std::env::set_var("XDG_DATA_HOME", &scratch) };
     // both tests import into the same .bfn: one at a time
@@ -22,9 +22,9 @@ fn harness() -> Harness<'static, App> {
         let _guard = IMPORT.lock().unwrap_or_else(|e| e.into_inner());
         Career::import(std::path::Path::new(fixture), &files).expect("the fixture imports")
     };
-    career.world.mods.master_sponsor.contract = Some(brasfoot_model::mods::MasterContract {
+    career.world.mods.master_sponsor.contract = Some(neofoot_model::mods::MasterContract {
         brand: 0,
-        kind: brasfoot_model::mods::MasterKind::Fixed,
+        kind: neofoot_model::mods::MasterKind::Fixed,
         yearly: 10_000_000,
         bonus_top4: 0,
         bonus_league: 0,
@@ -34,8 +34,8 @@ fn harness() -> Harness<'static, App> {
     career.world.mods.master_sponsor.offers.clear();
     // the window's offers and loan requests for the squad are drawn from a clock-seeded random:
     // a dialog on some runs would cover the rows
-    career.systems.config.set(brasfoot_systems::config::Switch::Offers, false);
-    career.systems.config.set(brasfoot_systems::config::Switch::LoanRequests, false);
+    career.systems.config.set(neofoot_systems::config::Switch::Offers, false);
+    career.systems.config.set(neofoot_systems::config::Switch::LoanRequests, false);
     let app = App::with_career(Translator::new(DEFAULT_LOCALE), files, career);
     let mut ready = false;
     let mut harness = Harness::builder().with_size(egui::vec2(1360.0, 768.0)).build_ui_state(
@@ -87,7 +87,7 @@ fn the_rival_opens_the_teams_and_the_competition_the_tables() {
     let mut harness = harness();
     let screen = harness.state_mut().career_screen().expect("in a career");
     let world = &screen.career.world;
-    let next = world.game_match(brasfoot_next::view::next_match(world, screen.club).expect("a next match"));
+    let next = world.game_match(neofoot::view::next_match(world, screen.club).expect("a next match"));
     let rival = if next.home == Some(screen.club) { next.away } else { next.home }.expect("a rival");
     let competition = next.competition.expect("a competition");
     let tip = format!("Abrir Times: {}", world.club(rival).name);
@@ -188,7 +188,7 @@ fn contract_dialog_opens_and_closes_with_esc() {
     };
     {
         let screen = harness.state_mut().career_screen().expect("in a career");
-        screen.contract_state = Some(brasfoot_next::screens::contract::ContractState::new(&screen.career.world, player));
+        screen.contract_state = Some(neofoot::screens::contract::ContractState::new(&screen.career.world, player));
         screen.contract_open = true;
     }
     harness.run_steps(20);
@@ -209,7 +209,7 @@ fn offer_dialog_opens_and_closes_with_esc() {
     };
     {
         let screen = harness.state_mut().career_screen().expect("in a career");
-        screen.offer_state = Some(brasfoot_next::screens::offer::OfferState::new(&screen.career.world, player));
+        screen.offer_state = Some(neofoot::screens::offer::OfferState::new(&screen.career.world, player));
         screen.offer_open = true;
     }
     harness.run_steps(20);
@@ -225,7 +225,7 @@ fn the_round_stays_open_until_it_ends() {
     {
         let screen = harness.state_mut().career_screen().expect("in a career");
         if let Ok(lr) = screen.career.start_live_round() {
-            screen.round_state = Some(brasfoot_next::screens::round::RoundState::new(lr));
+            screen.round_state = Some(neofoot::screens::round::RoundState::new(lr));
             screen.round_open = true;
         }
     }
@@ -244,7 +244,7 @@ fn youth_dialog_opens_and_closes_with_esc() {
     let club = harness.state_mut().career_screen().expect("in a career").club;
     {
         let screen = harness.state_mut().career_screen().expect("in a career");
-        screen.youth_state = Some(brasfoot_next::screens::youth::YouthState::new(club));
+        screen.youth_state = Some(neofoot::screens::youth::YouthState::new(club));
         screen.youth_open = true;
     }
     harness.run_steps(20);
@@ -281,16 +281,16 @@ fn trophies_dialog_opens_and_closes_with_esc() {
     assert!(!harness.state_mut().career_screen().expect("in a career").trophies_open);
 }
 
-fn synthetic_harness(listed_for_sale: bool, listed_for_loan: bool) -> (Harness<'static, App>, brasfoot_model::ids::ClubId, brasfoot_model::ids::ClubId, brasfoot_model::ids::PlayerId, i32, i64) {
-    use brasfoot_model::clock::Clock;
-    use brasfoot_model::ids::{ClubId, CoachId, PlayerId};
-    use brasfoot_model::saved::{Club, Coach, Day, Player};
+fn synthetic_harness(listed_for_sale: bool, listed_for_loan: bool) -> (Harness<'static, App>, neofoot_model::ids::ClubId, neofoot_model::ids::ClubId, neofoot_model::ids::PlayerId, i32, i64) {
+    use neofoot_model::clock::Clock;
+    use neofoot_model::ids::{ClubId, CoachId, PlayerId};
+    use neofoot_model::saved::{Club, Coach, Day, Player};
 
     let mut career = Career::empty();
     career.runtime.clock = Clock::fixed(1_798_761_600_000, "America/Sao_Paulo");
-    career.systems.config.set(brasfoot_systems::config::Switch::UserWindow, false);
-    career.systems.config.set(brasfoot_systems::config::Switch::Offers, false);
-    career.systems.config.set(brasfoot_systems::config::Switch::LoanRequests, false);
+    career.systems.config.set(neofoot_systems::config::Switch::UserWindow, false);
+    career.systems.config.set(neofoot_systems::config::Switch::Offers, false);
+    career.systems.config.set(neofoot_systems::config::Switch::LoanRequests, false);
     career.world.game.start_year = 2027;
     career.world.game.season = 1;
     career.world.game.days.push(Day { date: career.runtime.clock.date_now(2027, 0, 3), ..Default::default() });
@@ -328,9 +328,9 @@ fn synthetic_harness(listed_for_sale: bool, listed_for_loan: bool) -> (Harness<'
     });
     career.world.club_mut(seller).squad.push(player);
     career.world.game.players.push(player);
-    career.world.mods.master_sponsor.contract = Some(brasfoot_model::mods::MasterContract {
+    career.world.mods.master_sponsor.contract = Some(neofoot_model::mods::MasterContract {
         brand: 0,
-        kind: brasfoot_model::mods::MasterKind::Fixed,
+        kind: neofoot_model::mods::MasterKind::Fixed,
         yearly: 10_000_000,
         bonus_top4: 0,
         bonus_league: 0,

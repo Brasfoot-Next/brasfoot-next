@@ -2,10 +2,10 @@
 //! (`eg.HB`), the sell window (`a.jc`, "Vender Jogador", with auction `components.an`) and
 //! squad numbering (`a.ce`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -217,7 +217,7 @@ pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Cont
         ui.label(egui::RichText::new(shown).font(theme::bold(13.0)).color(if thousands.is_some() { theme::TEXT } else { theme::TEXT_RED }));
         let _ = edit;
         ui.add_space(12.0);
-        let days = brasfoot_model::player::days_between(world.today_millis(), x.contract_until);
+        let days = neofoot_model::player::days_between(world.today_millis(), x.contract_until);
         ui.label(egui::RichText::new(t.text("sell-player-note-contract-fee", None)).font(theme::regular(12.0)).color(theme::MUTED));
         ui.label(egui::RichText::new(t.text("sell-player-note-estimated-fee", Some(&args([("percent", release_fee_percent(days))])))).font(theme::regular(12.0)).color(theme::MUTED));
         if state.error {

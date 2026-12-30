@@ -2,12 +2,12 @@
 //! the assistant's rules, its suggestions, the offers for the juniors and its log; the academy
 //! staff with its candidates.
 
-use brasfoot_i18n::{Translator, args};
+use neofoot_i18n::{Translator, args};
 use std::collections::HashMap;
 
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{YouthPlanAction, YouthPlanRules, YouthRole, YouthStaffMember};
-use brasfoot_systems::youth_plan::{self, Suggestion};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{YouthPlanAction, YouthPlanRules, YouthRole, YouthStaffMember};
+use neofoot_systems::youth_plan::{self, Suggestion};
 use eframe::egui::{self, Color32};
 
 use crate::game_files::GameFiles;
@@ -209,7 +209,7 @@ fn suggestions_panel(s: &mut CareerScreen, state: &mut YouthState, club: ClubId,
                 Cell::flagged(&x.name, x.country),
                 Cell::from(widgets::position_short(t, x.position)),
                 Cell::from(x.age),
-                Cell::from(brasfoot_engine::tactics::best_value(world, p)),
+                Cell::from(neofoot_engine::tactics::best_value(world, p)),
                 Cell::from(projected),
             ]
         })
@@ -330,7 +330,7 @@ pub fn tab_staff(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
                 ui.add_space(4.0);
                 match &hired {
                     Some(x) => {
-                        ui.label(egui::RichText::new(brasfoot_model::brands::staff(x.name)).font(theme::bold(15.0)).color(Color32::WHITE));
+                        ui.label(egui::RichText::new(neofoot_model::brands::staff(x.name)).font(theme::bold(15.0)).color(Color32::WHITE));
                         ui.label(egui::RichText::new(stars(x.level)).font(theme::regular(12.0)).color(GOLD));
                         ui.label(egui::RichText::new(t.text("youth-staff-since", Some(&args([("salary", format::money_short(t, x.salary)), ("year", x.since.to_string())])))).font(theme::regular(11.0)).color(theme::MUTED));
                     }
@@ -350,7 +350,7 @@ pub fn tab_staff(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
                 if let Some(x) = &hired
                     && controls::button(ui, &t.text("youth-staff-fire", None), controls::Kind::Secondary, true).clicked()
                 {
-                    fire = Some((*role, brasfoot_model::brands::staff(x.name), x.salary * youth_plan::FIRING_SALARIES));
+                    fire = Some((*role, neofoot_model::brands::staff(x.name), x.salary * youth_plan::FIRING_SALARIES));
                 }
             });
         }
@@ -362,9 +362,9 @@ pub fn tab_staff(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
     let rows: Vec<Vec<Cell>> = candidates
         .iter()
         .map(|x| {
-            let minimum = brasfoot_systems::staff::minimum_reputation(x.level);
+            let minimum = neofoot_systems::staff::minimum_reputation(x.level);
             let accepts = if reputation >= minimum { t.text("management-staff-accepts", None) } else { t.text("management-staff-refuses", Some(&args([("reputation", minimum.to_string())]))) };
-            vec![Cell::from(t.text(role_key(x.role), None)), Cell::from(brasfoot_model::brands::staff(x.name)), Cell::from(stars(x.level)), Cell::from(format::money_short(t, x.salary)), Cell::from(accepts)]
+            vec![Cell::from(t.text(role_key(x.role), None)), Cell::from(neofoot_model::brands::staff(x.name)), Cell::from(stars(x.level)), Cell::from(format::money_short(t, x.salary)), Cell::from(accepts)]
         })
         .collect();
     let columns = modkit::columns(
@@ -388,12 +388,12 @@ pub fn tab_staff(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
             Some(current) => t.text(
                 "youth-staff-swap",
                 Some(&args([
-                    ("current", brasfoot_model::brands::staff(current.name)),
-                    ("new", brasfoot_model::brands::staff(x.name)),
+                    ("current", neofoot_model::brands::staff(current.name)),
+                    ("new", neofoot_model::brands::staff(x.name)),
                     ("fine", format::money_short(t, current.salary * youth_plan::FIRING_SALARIES)),
                 ])),
             ),
-            None => t.text("youth-staff-hire-confirm", Some(&args([("name", brasfoot_model::brands::staff(x.name)), ("salary", format::money_short(t, x.salary))]))),
+            None => t.text("youth-staff-hire-confirm", Some(&args([("name", neofoot_model::brands::staff(x.name)), ("salary", format::money_short(t, x.salary))]))),
         };
         state.question = Some(modkit::confirm(t.text("youth-tab-staff", None), text));
         state.pending = Some(Pending::HireStaff(i));

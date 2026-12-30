@@ -1,10 +1,10 @@
 //! The words of the performance analysis (`bfmod.Desempenho`): each finding's title and text from
 //! the catalog, with its numbers in the locale.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::mods::StaffRole;
-use brasfoot_model::world::World;
-use brasfoot_systems::performance::{Finding, TacticAdvice, Unlock};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::mods::StaffRole;
+use neofoot_model::world::World;
+use neofoot_systems::performance::{Finding, TacticAdvice, Unlock};
 
 use crate::format;
 
@@ -131,9 +131,9 @@ fn tactic_advice(t: &Translator, rival: &str, a: &TacticAdvice) -> String {
 }
 
 /// A finding's title and text.
-pub fn text(t: &Translator, world: &World, clock: &brasfoot_model::clock::Clock, f: &Finding) -> (String, String) {
-    let tt = |key: &str, a: Option<brasfoot_i18n::Args>| t.text(key, a.as_ref());
-    let pair = |title: &str, text: &str, a: brasfoot_i18n::Args| (t.text(title, Some(&a)), t.text(text, Some(&a)));
+pub fn text(t: &Translator, world: &World, clock: &neofoot_model::clock::Clock, f: &Finding) -> (String, String) {
+    let tt = |key: &str, a: Option<neofoot_i18n::Args>| t.text(key, a.as_ref());
+    let pair = |title: &str, text: &str, a: neofoot_i18n::Args| (t.text(title, Some(&a)), t.text(text, Some(&a)));
     let unit = || t.text(if world.game.individual_skills { "findings-unit-pitch" } else { "findings-unit-strength" }, None);
     match f {
         Finding::Locked { role, level, unlock } => locked(t, *role, *level, &tt(unlock_key(*unlock), None)),
@@ -274,7 +274,7 @@ pub fn text(t: &Translator, world: &World, clock: &brasfoot_model::clock::Clock,
         }
         Finding::NextMatch { stage, competition, suspended, booked } => {
             let name = match (stage, competition) {
-                (Some(s), _) => brasfoot_i18n::labels::collapse_spaces(&crate::screens::widgets::stage_name(t, world, *s)),
+                (Some(s), _) => neofoot_i18n::labels::collapse_spaces(&crate::screens::widgets::stage_name(t, world, *s)),
                 (None, Some(c)) => crate::screens::widgets::competition_name(t, world, *c),
                 _ => String::new(),
             };

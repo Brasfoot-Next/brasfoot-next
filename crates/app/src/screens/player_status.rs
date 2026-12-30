@@ -2,12 +2,12 @@
 //! explanations, for the player's card and the squad table. The original only shows the injury
 //! and the suspension, one at a time.
 
-use brasfoot_engine::simulate::event_kind;
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use brasfoot_model::saved::{CompetitionStats, Player};
-use brasfoot_model::world::World;
+use neofoot_engine::simulate::event_kind;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::{ClubId, CompetitionId, PlayerId};
+use neofoot_model::saved::{CompetitionStats, Player};
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke, pos2, vec2};
 
 use crate::screens::{round, widgets};

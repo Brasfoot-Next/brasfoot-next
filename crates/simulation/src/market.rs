@@ -4,9 +4,9 @@
 // clubs' interest (ah.a(F, boolean), ah.b(F, boolean)), the squad filler (ah.ku) and the
 // transfer itself (F.a(ah, int, boolean, boolean, boolean)).
 
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, CountryId, PlayerId};
-use brasfoot_model::saved::Transfer;
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, CountryId, PlayerId};
+use neofoot_model::saved::Transfer;
 
 use crate::Sim;
 
@@ -792,7 +792,7 @@ impl Sim<'_> {
     pub fn lend(&mut self, p: PlayerId, to: ClubId) {
         let owner = self.world.player(p).club;
         let until = self.world.today_millis() + 366 * 86_400_000;
-        self.world.game.loans.push(brasfoot_model::saved::Loan { until, owner, flag_po: false, player: Some(p) });
+        self.world.game.loans.push(neofoot_model::saved::Loan { until, owner, flag_po: false, player: Some(p) });
         self.move_player(p, to, 0, true, false);
     }
 

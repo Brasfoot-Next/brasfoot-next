@@ -3,8 +3,8 @@
 // the continental cups of national teams (ya() of f.c, f.e, f.h), the Euro qualifiers
 // (f.l.fF(int)) and the Nations Leagues (f.M.Ar(), f.N.Ar()).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, CountryId};
-use brasfoot_model::saved::{Competition, CompetitionKind};
+use neofoot_model::ids::{ClubId, CompetitionId, CountryId};
+use neofoot_model::saved::{Competition, CompetitionKind};
 
 use crate::Sim;
 use crate::stages::StageOptions;
@@ -156,7 +156,7 @@ impl Sim<'_> {
     fn national_levels(&mut self) {
         for country in self.world.game.countries.clone() {
             let id = self.world.country(country).country;
-            let level = brasfoot_model::countries::country(id).map(|c| c.level).unwrap_or(0);
+            let level = neofoot_model::countries::country(id).map(|c| c.level).unwrap_or(0);
             let (mut outfield, mut keepers) = (0, 0);
             for &p in &self.world.game.players {
                 let pl = self.world.player(p);
@@ -315,10 +315,10 @@ impl Sim<'_> {
         let c = self.world.competition(nl);
         let europe = c.class == CompetitionKind::NationsLeagueM;
         let leagues = [c.league_a, c.league_b, c.league_c, c.league_d];
-        let place = |sim: &Self, league: Option<brasfoot_model::ids::StageId>, group: usize, i: usize| -> ClubId {
+        let place = |sim: &Self, league: Option<neofoot_model::ids::StageId>, group: usize, i: usize| -> ClubId {
             sim.world.stage(league.expect("the Nations League's leagues")).groups[group].clubs[i]
         };
-        let groups = |sim: &Self, league: Option<brasfoot_model::ids::StageId>| sim.world.stage(league.expect("a league")).groups.len();
+        let groups = |sim: &Self, league: Option<neofoot_model::ids::StageId>| sim.world.stage(league.expect("a league")).groups.len();
         // f.N's league A has groups of three
         let last_of_a = if europe { 3 } else { 2 };
         let mut swaps: Vec<(usize, ClubId, ClubId)> = Vec::new();
@@ -380,7 +380,7 @@ impl Sim<'_> {
     /// go down), the rest in order after.
     pub(crate) fn pick_countries(&mut self, chances_kind: bool, confederation: i32, mut count: i32, out: &mut Vec<CountryId>, world_cup: bool, except: Option<CountryId>) {
         self.runtime.checkpoint("best.Z.a(ZIILjava/util/ArrayList;ZLbest/Z;)V");
-        let mut list: Vec<CountryId> = self.world.game.countries.iter().copied().filter(|&c| brasfoot_model::countries::confederation(self.world.country(c).country) == confederation).collect();
+        let mut list: Vec<CountryId> = self.world.game.countries.iter().copied().filter(|&c| neofoot_model::countries::confederation(self.world.country(c).country) == confederation).collect();
         list.sort_by(|&a, &b| {
             let (ca, cb) = (self.world.country(a), self.world.country(b));
             cb.level.cmp(&ca.level).then(cb.value_hr.cmp(&ca.value_hr))
@@ -502,7 +502,7 @@ impl Sim<'_> {
         let mut european: Vec<CountryId> = Vec::new();
         for country in self.world.game.countries.clone() {
             self.national_team(country);
-            if brasfoot_model::countries::confederation(self.world.country(country).country) == 0 {
+            if neofoot_model::countries::confederation(self.world.country(country).country) == 0 {
                 european.push(country);
             }
             self.call_up(country, true);
@@ -644,7 +644,7 @@ impl Sim<'_> {
 
     /// `e(ArrayList, int)` of f.M and f.N: each team calls up its squad; a league of four groups
     /// (in f.M two of four and three with seven teams, none but with 16 or 7), home and away.
-    fn nations_league_league(&mut self, nl: CompetitionId, teams: &[ClubId], code: i32, europe: bool) -> Option<brasfoot_model::ids::StageId> {
+    fn nations_league_league(&mut self, nl: CompetitionId, teams: &[ClubId], code: i32, europe: bool) -> Option<neofoot_model::ids::StageId> {
         if europe && teams.len() != 16 && teams.len() != 7 {
             return None;
         }
@@ -830,9 +830,9 @@ impl Sim<'_> {
         let c = self.world.competition_mut(f);
         c.edition_counter += 1;
         let cities: &[(&str, i32)] = if c.edition_counter % 2 == 0 {
-            &brasfoot_model::host_cities::FINALISSIMA_SOUTH_AMERICA
+            &neofoot_model::host_cities::FINALISSIMA_SOUTH_AMERICA
         } else {
-            &brasfoot_model::host_cities::FINALISSIMA_EUROPE
+            &neofoot_model::host_cities::FINALISSIMA_EUROPE
         };
         let (ca, cb) = (self.world.club(a).country, self.world.club(b).country);
         loop {

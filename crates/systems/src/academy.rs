@@ -6,12 +6,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_engine::tactics::best_value;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{AcademyKid, Graduate, GraduateExit, ProgressPoint};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
+use neofoot_engine::tactics::best_value;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{AcademyKid, Graduate, GraduateExit, ProgressPoint};
+use neofoot_model::rng::java_round;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
 
 use crate::awards::season::player_key;
 use crate::config::Switch;
@@ -269,7 +269,7 @@ impl Mod<'_> {
             {
                 // one promotion per club per round, so a migrated academy doesn't flood the squad
                 promoted_today.insert(club);
-                Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }.promote_from_youth_list(p, club);
+                Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }.promote_from_youth_list(p, club);
                 self.kids()[i].professional = true;
                 self.set_strength(p, target, true);
             }
@@ -381,7 +381,7 @@ impl Mod<'_> {
         if self.world.club(club).squad.len() >= MAX_SQUAD {
             return Err(PromoteError::SquadFull);
         }
-        Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }.promote_from_youth_list(p, club);
+        Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }.promote_from_youth_list(p, club);
         // F.aB(300): the contract screen's transient state
         self.on_promoted(p);
         self.track_academy();
@@ -442,7 +442,7 @@ impl Mod<'_> {
     /// `Base.sortearTeto(ah)`: the same distribution everywhere; big clubs (and high-level
     /// academies, `Patrimonio`) scout more and filter better prospects.
     fn draw_ceiling(&mut self, club: ClubId) -> f64 {
-        let academy = self.pillar_level(club, brasfoot_model::mods::Pillar::Academy);
+        let academy = self.pillar_level(club, neofoot_model::mods::Pillar::Academy);
         let mut mean = MEAN_CEILING + academy as f64 * 1.2;
         if self.sys.config.on(Switch::RealisticYouth) {
             mean = crate::youth_plan::mean_ceiling(self.world, club, academy);

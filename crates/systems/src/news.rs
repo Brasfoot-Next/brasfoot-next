@@ -4,9 +4,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::mods::{Gem, Pillar, StaffRole};
-use brasfoot_model::rng::java_round;
+use neofoot_model::ids::PlayerId;
+use neofoot_model::mods::{Gem, Pillar, StaffRole};
+use neofoot_model::rng::java_round;
 
 /// Structured newspaper events emitted by the mod systems (`Jornal.noticia`);
 /// the app formats them through Fluent into `world.mods.articles`.
@@ -53,7 +53,7 @@ impl Mod<'_> {
             let f = self.runtime.clock.fields(self.world.today_millis());
             format!("{:02}/{:02}/{}", f.day, f.month + 1, f.year)
         };
-        let article = brasfoot_model::mods::Article {
+        let article = neofoot_model::mods::Article {
             id,
             date,
             section: section.to_string(),
@@ -80,7 +80,7 @@ impl Mod<'_> {
         let season = self.world.season();
         let Some(state) = self.world.mods.news.clone() else {
             // the first run on a save takes a baseline and announces nothing
-            self.world.mods.news = Some(brasfoot_model::mods::NewsState { last_day: today, last_season: season });
+            self.world.mods.news = Some(neofoot_model::mods::NewsState { last_day: today, last_season: season });
             self.gems_new_season();
             return;
         };

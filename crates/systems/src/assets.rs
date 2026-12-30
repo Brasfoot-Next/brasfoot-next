@@ -3,13 +3,13 @@
 // marketing campaigns and the AI clubs' investments, with their effects on the pitch, the
 // academy and the club's income, and the monthly upkeep.
 
-use brasfoot_model::brands;
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::mods::{AssetsState, ClubAssets, FanEvent, Pillar};
-use brasfoot_model::rng::{JavaRandom, java_round};
-use brasfoot_model::saved::StadiumWork;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
+use neofoot_model::brands;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::mods::{AssetsState, ClubAssets, FanEvent, Pillar};
+use neofoot_model::rng::{JavaRandom, java_round};
+use neofoot_model::saved::StadiumWork;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
 
 use crate::awards::season::player_key;
 use crate::config::{ModConfig, Switch};
@@ -500,7 +500,7 @@ impl Mod<'_> {
                     position = pos as i32;
                 }
             }
-            let p = Sim { world: self.world, runtime: self.runtime, hooks: &mut brasfoot_engine::hooks::NoSystems::default(), human: None }
+            let p = Sim { world: self.world, runtime: self.runtime, hooks: &mut neofoot_engine::hooks::NoSystems::default(), human: None }
                 .new_youth_player(club, position, None, false);
             let age = 16 + sorte!(self, "Patrimonio").next_int_bounded(2);
             self.world.player_mut(p).set_age(age);

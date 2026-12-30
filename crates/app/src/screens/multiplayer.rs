@@ -3,10 +3,10 @@
 
 use std::path::PathBuf;
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_online::protocol::RoomState;
-use brasfoot_online::session::Player;
-use brasfoot_persistence::native::SaveMeta;
+use neofoot_i18n::{Translator, args};
+use neofoot_online::protocol::RoomState;
+use neofoot_online::session::Player;
+use neofoot_persistence::native::SaveMeta;
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::Navigation;
@@ -579,7 +579,7 @@ impl MultiplayerScreen {
                     ui.add_space(6.0);
                 }
                 let same = room.version == version;
-                let coaches_text = t.text("online-public-coaches", Some(&args([("coaches", room.coaches.to_string()), ("max", brasfoot_online::protocol::MAX_COACHES.to_string())])));
+                let coaches_text = t.text("online-public-coaches", Some(&args([("coaches", room.coaches.to_string()), ("max", neofoot_online::protocol::MAX_COACHES.to_string())])));
                 let players_text = t.text("online-public-players", Some(&args([("players", room.players as i64)])));
                 let meta_line = if same {
                     format!("{} · {coaches_text} · {players_text}", room.host)
@@ -908,7 +908,7 @@ fn duplicate_as_solo(path: &std::path::Path, files: &GameFiles) -> Result<(), St
     let mut career = Career::open(path, files).map_err(|e| format!("{e:?}"))?;
     // his coach first: the solo career plays as him
     let key = Identity::load().key;
-    let mine = career.online.as_ref().and_then(|o| o.members.iter().find(|m| m.key == key)).and_then(|m| m.coach).map(brasfoot_model::ids::CoachId);
+    let mine = career.online.as_ref().and_then(|o| o.members.iter().find(|m| m.key == key)).and_then(|m| m.coach).map(neofoot_model::ids::CoachId);
     if let Some(mine) = mine {
         let humans = &mut career.world.game.human_coaches;
         humans.retain(|&c| c != mine);

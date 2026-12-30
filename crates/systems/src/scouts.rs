@@ -4,12 +4,12 @@
 // per player. A scout costs 50 thousand per point of the club's reputation and reports after two
 // weeks; three at most at once. The report's newspaper story is not ported.
 
-use brasfoot_engine::tactics::{TYPICAL_SLOT, best_kind, best_value};
-use brasfoot_engine::value::mod_value;
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::java_hash::JavaHash;
-use brasfoot_model::mods::ScoutObservation;
-use brasfoot_model::world::World;
+use neofoot_engine::tactics::{TYPICAL_SLOT, best_kind, best_value};
+use neofoot_engine::value::mod_value;
+use neofoot_model::ids::PlayerId;
+use neofoot_model::java_hash::JavaHash;
+use neofoot_model::mods::ScoutObservation;
+use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::awards::season::player_key;

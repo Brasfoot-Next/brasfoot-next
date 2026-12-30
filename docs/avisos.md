@@ -6,7 +6,7 @@ O app mostra avisos no canto inferior direito, por cima de qualquer tela (`crate
 
 - **Do próprio app**: qualquer parte do código chama `notices::push(Notice::new(...))`, de qualquer thread. Exemplos: o convite do Discord (embutido na versão, aparece uma vez), os contratos terminando (`eg.qr()`), "Copiado" na tela de Suporte.
 - **Do banco oficial**: ao abrir e depois a cada hora, enquanto o jogo está aberto, o app pergunta ao GitHub se há versão nova do banco baixado (`crates/app/src/patches/watch.rs`). O aviso traz o botão Atualizar e mostra o andamento; fechado no X, não volta para a mesma versão.
-- **Do feed**: ao abrir, o app lê `notices.json` na branch `main` do repositório (`https://raw.githubusercontent.com/Brasfoot-Next/brasfoot-next/main/notices.json`). Serve para anunciar algo sem lançar versão nova: basta editar o arquivo e dar push na `main`. Sem internet, ou com o arquivo quebrado, nada aparece e nada quebra.
+- **Do feed**: ao abrir, o app lê `notices.json` na branch `main` do repositório (`https://raw.githubusercontent.com/neofoot-app/neofoot/main/notices.json`). Serve para anunciar algo sem lançar versão nova: basta editar o arquivo e dar push na `main`. Sem internet, ou com o arquivo quebrado, nada aparece e nada quebra.
 
 Um aviso com `id` aparece **uma vez por instalação**: ao fechar ou clicar no botão, o id fica guardado (`<pasta de dados>/notices.json` no desktop, `localStorage` no navegador). Para mostrar de novo, use outro `id`.
 

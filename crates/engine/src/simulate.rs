@@ -2,10 +2,10 @@
 // a(int, int, I, ah, F, F, int, int), substitutions, the half-time and late changes m(int, int),
 // and the shoot-out of a level knockout tie).
 
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::saved::{MatchEvent, StageKind};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::runtime::Runtime;
+use neofoot_model::saved::{MatchEvent, StageKind};
+use neofoot_model::world::World;
 
 use crate::engine::MatchEngine;
 use crate::hooks::MatchHooks;
@@ -42,11 +42,11 @@ fn away(world: &World, m: MatchId) -> ClubId {
 }
 
 impl Play<'_> {
-    fn m(&self) -> &brasfoot_model::saved::Match {
+    fn m(&self) -> &neofoot_model::saved::Match {
         self.world.game_match(self.game_match)
     }
 
-    fn m_mut(&mut self) -> &mut brasfoot_model::saved::Match {
+    fn m_mut(&mut self) -> &mut neofoot_model::saved::Match {
         self.world.game_match_mut(self.game_match)
     }
 
@@ -194,7 +194,7 @@ impl Play<'_> {
     }
 
     /// `f.G.o(I)`: the first leg's score of this second leg, {away goals, home goals}.
-    fn first_leg_score(&self, stage: brasfoot_model::ids::StageId) -> [i32; 2] {
+    fn first_leg_score(&self, stage: neofoot_model::ids::StageId) -> [i32; 2] {
         let s = self.world.stage(stage);
         let tie = &s.rounds[s.round as usize];
         for (i, &second) in tie.second_leg.iter().enumerate() {
@@ -207,7 +207,7 @@ impl Play<'_> {
     }
 
     /// `f.z.zA()`: a knockout after a state group stage that breaks ties without penalties.
-    fn state_tiebreak(&self, stage: brasfoot_model::ids::StageId) -> bool {
+    fn state_tiebreak(&self, stage: neofoot_model::ids::StageId) -> bool {
         let s = self.world.stage(stage);
         s.competition_kind == 3
             && s.group_stage.is_some_and(|g| {
@@ -687,11 +687,11 @@ pub fn prepare_squads(world: &mut World, runtime: &mut Runtime, game_match: Matc
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::saved::{Club, Match, MatchEvent, Player};
-    use brasfoot_model::world::World;
+    use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Match, MatchEvent, Player};
+    use neofoot_model::world::World;
 
     use super::*;
     use crate::hooks::NoSystems;

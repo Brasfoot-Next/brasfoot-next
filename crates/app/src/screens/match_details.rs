@@ -1,11 +1,11 @@
 //! Match details and statistics modal, opened from played matches in Agenda (`calendar.rs`)
 //! and a player's season matches (`player.rs`). Not in the original.
 
-use brasfoot_engine::simulate::event_kind;
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::MatchId;
-use brasfoot_model::saved::Match;
-use brasfoot_model::world::World;
+use neofoot_engine::simulate::event_kind;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::MatchId;
+use neofoot_model::saved::Match;
+use neofoot_model::world::World;
 use eframe::egui::{self, Align2, Color32, Stroke, pos2, vec2};
 
 use crate::game_files::GameFiles;
@@ -228,8 +228,8 @@ fn events_panel(ui: &mut egui::Ui, t: &Translator, world: &World, g: &Match) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::ids::ClubId;
-    use brasfoot_model::saved::MatchEvent;
+    use neofoot_model::ids::ClubId;
+    use neofoot_model::saved::MatchEvent;
 
     #[test]
     fn card_counts_split_yellows_second_yellows_and_reds_by_side() {

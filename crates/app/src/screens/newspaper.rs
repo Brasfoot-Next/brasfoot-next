@@ -2,9 +2,9 @@
 //! edition line and "Marcar tudo como lido", the sections with their unread counts and "Só não
 //! lidas", the headlines on the left and the article on a sheet of newspaper print on the right.
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::mods::{Article, Pillar};
-use brasfoot_systems::news::NewsEvent;
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::mods::{Article, Pillar};
+use neofoot_systems::news::NewsEvent;
 use eframe::egui::{self, Color32, Stroke, vec2};
 use eframe::egui::text::{LayoutJob, TextFormat};
 
@@ -384,7 +384,7 @@ pub fn drain_news(s: &mut CareerScreen, t: &Translator) {
     for ev in events {
         let (section, title, body) = match ev {
             NewsEvent::StaffHired { club, name, role, profile, level, wage } => {
-                let name = brasfoot_model::brands::staff(name);
+                let name = neofoot_model::brands::staff(name);
                 (
                     sec_club.clone(),
                     t.text("news-staff-hired-title", Some(&args([("club", club), ("name", name.clone())]))),
@@ -405,7 +405,7 @@ pub fn drain_news(s: &mut CareerScreen, t: &Translator) {
                 t.text("news-owner-arrived-title", Some(&args([("club", club.clone())]))),
                 t.text(
                     "news-owner-arrived-body",
-                    Some(&args([("club", club), ("owner", brasfoot_model::brands::owner(owner)), ("injection", crate::format::mi(t, injection))])),
+                    Some(&args([("club", club), ("owner", neofoot_model::brands::owner(owner)), ("injection", crate::format::mi(t, injection))])),
                 ),
             ),
             NewsEvent::OwnerLeft { club } => (

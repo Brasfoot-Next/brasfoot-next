@@ -2,13 +2,13 @@
 // income), I.hh() (players' numbers and ratings) and the player methods they call
 // (F.b(at, ah), F.a(at, ah), F.a(int, at, ah), F.a(at, I, int, int, ah)).
 
-use brasfoot_engine::events::{competition_stats, record, record_season};
-use brasfoot_engine::messages;
-use brasfoot_engine::simulate::{Play, prepare_squads};
-use brasfoot_engine::value::out_of_position;
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
-use brasfoot_model::rng::java_round;
-use brasfoot_model::saved::{CompetitionKind, HeadToHead, MatchRating, ScorerRecord};
+use neofoot_engine::events::{competition_stats, record, record_season};
+use neofoot_engine::messages;
+use neofoot_engine::simulate::{Play, prepare_squads};
+use neofoot_engine::value::out_of_position;
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
+use neofoot_model::rng::java_round;
+use neofoot_model::saved::{CompetitionKind, HeadToHead, MatchRating, ScorerRecord};
 
 use crate::Sim;
 
@@ -20,7 +20,7 @@ impl Sim<'_> {
             for (club, side) in [(home, 1), (away, 2)] {
                 let c = self.world.club(club);
                 if !c.human && !c.lineup_set {
-                    brasfoot_engine::lineup::pick_ai_lineup(self.world, self.runtime, club, Some(m), side, -1, true);
+                    neofoot_engine::lineup::pick_ai_lineup(self.world, self.runtime, club, Some(m), side, -1, true);
                 }
             }
         }
@@ -33,7 +33,7 @@ impl Sim<'_> {
 
     /// `I.he()`, handing each match's engine to `keep` (the round screen goes on with those of
     /// the human clubs' matches).
-    pub fn play_today_each(&mut self, mut keep: impl FnMut(&mut Self, MatchId, brasfoot_engine::engine::MatchEngine)) {
+    pub fn play_today_each(&mut self, mut keep: impl FnMut(&mut Self, MatchId, neofoot_engine::engine::MatchEngine)) {
         let mut counter = 0;
         let mut last_competition: Option<CompetitionId> = None;
         // the grounds of the days before are gone with their matches
@@ -83,7 +83,7 @@ impl Sim<'_> {
     /// `at.cy(int)`: the capacity of a tournament's grounds, by the match's place in the day
     /// (each class its own list, bigger in the hosts that fill them).
     fn venue_capacity(&mut self, c: CompetitionId, counter: i32) -> i32 {
-        use brasfoot_model::saved::CompetitionKind::*;
+        use neofoot_model::saved::CompetitionKind::*;
         let comp = self.world.competition(c);
         let host = comp.host.map(|h| self.world.country(h).country);
         const BIG_HOSTS: [i32; 8] = [65000, 55000, 52698, 48134, 45600, 34990, 37215, 28065];
@@ -593,9 +593,9 @@ fn update_head_to_head(t: &mut HeadToHead, home_id: i32, home_goals: i32, away_g
 
 /// `new v(true, String, int)`: a ground of that capacity (`v.N(int)`, its sectors in the usual
 /// shares), with the automatic prices. Its name is the city (`I.ik()`), for the screens.
-fn venue(capacity: i32) -> brasfoot_model::saved::Stadium {
+fn venue(capacity: i32) -> neofoot_model::saved::Stadium {
     let capacity = if !(1000..=120_000).contains(&capacity) { 10_000 } else { capacity };
-    let mut ground = brasfoot_model::saved::Stadium::default();
+    let mut ground = neofoot_model::saved::Stadium::default();
     let general = java_round(capacity as f64 * 0.15) as i32;
     let seats = java_round(capacity as f64 * 0.09) as i32;
     let boxes = java_round(capacity as f64 * 0.009) as i32;

@@ -1,16 +1,16 @@
 [package]
-name = "brasfoot-next"
+name = "neofoot"
 version = "0.3.0"
 edition = "2024"
 
 [dependencies]
-brasfoot-i18n.workspace = true
-brasfoot-model.workspace = true
-brasfoot-engine.workspace = true
-brasfoot-persistence.workspace = true
-brasfoot-simulation.workspace = true
-brasfoot-systems.workspace = true
-brasfoot-datapack.workspace = true
+neofoot-i18n.workspace = true
+neofoot-model.workspace = true
+neofoot-engine.workspace = true
+neofoot-persistence.workspace = true
+neofoot-simulation.workspace = true
+neofoot-systems.workspace = true
+neofoot-datapack.workspace = true
 deunicode = "1.6"
 eframe = "0.37.0"
 egui_extras = { version = "0.37.0", features = ["image", "file"] }
@@ -23,7 +23,7 @@ web-time = "1.1"
 log = "0.4"
 # the online mode's connection to the relay (src/online/net.rs), desktop and web
 ewebsock = { version = "0.8", features = ["tls"] }
-brasfoot-online.workspace = true
+neofoot-online.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster = "0.4"

@@ -54,7 +54,7 @@ TypeScript, Worker com dois Durable Objects. Não entende o jogo: lê só o enve
 
 - `Lobby` (um só): a lista pública de salas (nome, clube e técnico do anfitrião, vagas, se tem senha, versão do app). Cada sala pública se anuncia e some quando a sala fecha.
 - `Room` (um por sala): WebSocket de cada participante, quem é o anfitrião, repasse das mensagens, senha (hash), banidos. Guarda só o que vive enquanto a sala está aberta; o save nunca fica no servidor.
-- Código da sala: 6 letras sem ambiguidade (sem `0/O`, `1/I/L`). Link de convite: `https://brasfoot-next.github.io/brasfoot-next/?sala=CODIGO`; no desktop, o mesmo código digitado.
+- Código da sala: 6 letras sem ambiguidade (sem `0/O`, `1/I/L`). Link de convite: `https://play.neofoot.app/?sala=CODIGO`; no desktop, o mesmo código digitado.
 - Limites contra abuso: tamanho de mensagem (o instantâneo vai em pedaços), mensagens por segundo, 8 técnicos e alguns espectadores por sala.
 
 Vai para o ar no workflow de release, com um token da Cloudflare nos segredos do GitHub. Na fase de testes, `wrangler deploy` à mão.
@@ -68,7 +68,7 @@ Binárias, CBOR comprimido com zstd, em pedaços de 512 KB (`wire.rs`). O relay 
 - `crates/online`: sincronização, protocolo e sessões (`Host`, `Player`), sem egui e sem rede, com testes de anfitrião e participantes convergindo.
 - `app/src/online`: conexão (`ewebsock`, com TLS no desktop), identidade, e a cola com a tela da carreira (`frame`, chamado todo quadro).
 - Endereço do relay: `BF_RELAY` ao rodar (desktop) ou `BF_RELAY_URL` na compilação.
-- Teste de ponta a ponta sem telas: `BF_RELAY=<url> cargo run --release -p brasfoot-next --example online_smoke <cópia de um .bfn> [paradas]`.
+- Teste de ponta a ponta sem telas: `BF_RELAY=<url> cargo run --release -p neofoot --example online_smoke <cópia de um .bfn> [paradas]`.
 - Versão: a sala só aceita a mesma versão do app que o anfitrião. O site está sempre na última; o desktop se atualiza pelo atualizador.
 
 ## Save

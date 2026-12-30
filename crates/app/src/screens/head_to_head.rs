@@ -2,11 +2,11 @@
 //! games, wins, draws and goals of each, each side's biggest win, and their matches this
 //! season. Club B is one of club A's opponents with a record (`T.y(ah)`), by name.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, MatchId};
-use brasfoot_model::saved::HeadToHead;
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, MatchId};
+use neofoot_model::saved::HeadToHead;
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

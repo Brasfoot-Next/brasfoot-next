@@ -6,20 +6,20 @@
 
 use std::path::Path;
 
-use brasfoot_engine::hooks::NoSystems;
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_simulation::advance;
+use neofoot_engine::hooks::NoSystems;
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_simulation::advance;
 
 const FIRST_SEED: i64 = 1000;
 
-fn load(name: &str) -> brasfoot_model::world::World {
+fn load(name: &str) -> neofoot_model::world::World {
     // BF_FIXTURE_DIR: the longer runs, kept out of the repository
     let dir = std::env::var("BF_FIXTURE_DIR").map(std::path::PathBuf::from).unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"));
     let path = dir.join(name);
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 fn first_difference(actual: &str, expected: &str) -> Option<String> {
@@ -36,7 +36,7 @@ fn compare(days: u32) {
     let mut runtime = Runtime::new(RandomSource::deterministic(FIRST_SEED));
     runtime.clock = Clock::fixed(1_792_506_615_250, "America/Sao_Paulo");
     runtime.trace_seeds = std::env::var("BF_TRACE_RNG").is_ok();
-    runtime.names = brasfoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
+    runtime.names = neofoot_model::names::NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
     // the port renews ended contracts the next day; the game does not
     runtime.original_contract_expiry = true;
     let mut hooks = NoSystems::default();

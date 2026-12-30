@@ -3,8 +3,8 @@
 //! which leagues and competitions without human clubs it shows. The window theme, the
 //! scoreboard color and the list colors of the original are left out: the app has one theme.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;

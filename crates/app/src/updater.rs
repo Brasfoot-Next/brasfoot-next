@@ -16,8 +16,8 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 /// The repository whose releases are the app's versions (`.github/workflows/release.yml`).
-pub const REPOSITORY: &str = "Brasfoot-Next/brasfoot-next";
-const USER_AGENT: &str = concat!("brasfoot-next/", env!("CARGO_PKG_VERSION"));
+pub const REPOSITORY: &str = "neofoot-app/neofoot";
+const USER_AGENT: &str = concat!("neofoot/", env!("CARGO_PKG_VERSION"));
 
 /// `major.minor.patch`, as `crates/app/Cargo.toml` and the tags (`v0.2.33`) write it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -244,7 +244,7 @@ fn blocked() -> Option<Blocked> {
         return Some(Blocked::Development);
     }
     let writable = current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)).is_some_and(|dir| {
-        let probe = dir.join(".brasfoot-next-update-probe");
+        let probe = dir.join(".neofoot-update-probe");
         let ok = std::fs::write(&probe, b"").is_ok();
         let _ = std::fs::remove_file(&probe);
         ok
@@ -364,10 +364,15 @@ fn download(asset: &Asset, progress: impl Fn(u64)) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The executable inside a release's package (`brasfoot-next-<version>-<platform>/brasfoot-next`).
+/// The executable inside a release's package (`neofoot-<version>-<platform>/neofoot`,
+/// or `brasfoot-next` for releases published before the rebrand).
 fn executable_in(name: &str, package: &[u8]) -> Result<Vec<u8>, String> {
-    let wanted = if cfg!(windows) { "brasfoot-next.exe" } else { "brasfoot-next" };
-    let is_exe = |path: &str| path.rsplit(['/', '\\']).next() == Some(wanted);
+    let candidates: &[&str] = if cfg!(windows) {
+        &["neofoot.exe", "brasfoot-next.exe"]
+    } else {
+        &["neofoot", "brasfoot-next"]
+    };
+    let is_exe = |path: &str| path.rsplit(['/', '\\']).next().is_some_and(|n| candidates.contains(&n));
     if name.ends_with(".zip") {
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).map_err(|e| e.to_string())?;
         for i in 0..archive.len() {
@@ -390,7 +395,7 @@ fn executable_in(name: &str, package: &[u8]) -> Result<Vec<u8>, String> {
             }
         }
     }
-    Err(format!("{wanted} not found in {name}"))
+    Err(format!("{} not found in {name}", candidates[0]))
 }
 
 fn current_exe() -> Result<PathBuf, String> {
@@ -445,7 +450,7 @@ mod tests {
 
     #[test]
     fn finds_the_executable_in_a_package() {
-        let wanted = if cfg!(windows) { "brasfoot-next.exe" } else { "brasfoot-next" };
+        let wanted = if cfg!(windows) { "neofoot.exe" } else { "neofoot" };
         let mut tarball = Vec::new();
         {
             let gz = flate2::write::GzEncoder::new(&mut tarball, flate2::Compression::fast());
@@ -475,7 +480,7 @@ mod tests {
     #[test]
     fn replaces_the_executable() {
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join(if cfg!(windows) { "brasfoot-next.exe" } else { "brasfoot-next" });
+        let exe = dir.path().join(if cfg!(windows) { "neofoot.exe" } else { "neofoot" });
         std::fs::write(&exe, b"old").unwrap();
         replace_exe(&exe, b"new").unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
@@ -487,7 +492,7 @@ mod tests {
         }
     }
 
-    /// The real list (network): `cargo test -p brasfoot-next updater -- --ignored --nocapture`.
+    /// The real list (network): `cargo test -p neofoot updater -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn reads_the_published_releases() {

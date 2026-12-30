@@ -3,8 +3,8 @@
 
 use std::cmp::Ordering;
 
-use brasfoot_model::ids::{ClubId, StageId};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, StageId};
+use neofoot_model::world::World;
 
 use crate::clubs::stage_record_numbers;
 
@@ -23,7 +23,7 @@ pub fn by_level(world: &World, a: ClubId, b: ClubId) -> Ordering {
 }
 
 /// `best.g` (`f.bO`): coaches by points, wins, then fewer games.
-pub fn coaches(world: &World, a: brasfoot_model::ids::CoachId, b: brasfoot_model::ids::CoachId) -> Ordering {
+pub fn coaches(world: &World, a: neofoot_model::ids::CoachId, b: neofoot_model::ids::CoachId) -> Ordering {
     let (x, y) = (world.coach(a), world.coach(b));
     y.points.cmp(&x.points).then(y.wins.cmp(&x.wins)).then(x.games.cmp(&y.games))
 }

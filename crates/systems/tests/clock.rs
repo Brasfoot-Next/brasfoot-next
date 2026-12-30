@@ -9,16 +9,16 @@ mod common;
 
 use std::path::Path;
 
-use brasfoot_i18n::Translator;
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::advance;
-use brasfoot_systems::ModSystems;
-use brasfoot_systems::config::ModConfig;
+use neofoot_i18n::Translator;
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::advance;
+use neofoot_systems::ModSystems;
+use neofoot_systems::config::ModConfig;
 
 const AWARDS_ON: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=1\nPROPOSTAS=0\nJANELA_USUARIO=0\n\
 EMPRESTIMOS_IA=0\nPEDIDOS_EMPRESTIMO=0\nBASE=0\nPATROCINIO=0\nINVESTIDOR=0\nTORCIDA=0\nCOMISSAO=0\nCAMPEONATO_BASE=0\n\
@@ -36,7 +36,7 @@ fn load(path: &Path) -> World {
         Ok(bytes) => bytes,
         Err(_) => zstd::decode_all(std::fs::File::open(format!("{}.zst", path.display())).unwrap()).unwrap(),
     };
-    brasfoot_persistence::import::import_s22(bytes).unwrap()
+    neofoot_persistence::import::import_s22(bytes).unwrap()
 }
 
 fn first_difference(actual: &str, expected: &str) -> Option<String> {
@@ -80,7 +80,7 @@ fn run_with(days: u32, prefix: &str, market: &str, systems: &[&str]) {
             systems.main_screen_tick(&mut world, &mut runtime);
         }
     }
-    let t = Translator::new(brasfoot_i18n::DEFAULT_LOCALE);
+    let t = Translator::new(neofoot_i18n::DEFAULT_LOCALE);
     let mut failures = Vec::new();
     let java = std::fs::read_to_string(fixture(&format!("{prefix}-after-{days}.economia"))).unwrap();
     let saved = systems.economy_saved.clone().expect("the economy ticked");
@@ -251,7 +251,7 @@ fn three_seasons_with_loans_networks_and_the_bank_match_the_game() {
 }
 
 /// `BF_PROBE=60,100 BF_PROBE_SYSTEMS=SATELITES,CREDITO BF_PROBE_MARKET=AGITADO BF_FIXTURE_DIR=...
-/// cargo test --release -p brasfoot-systems --test clock probe -- --ignored`: the harness's
+/// cargo test --release -p neofoot-systems --test clock probe -- --ignored`: the harness's
 /// clock runs of those days.
 #[test]
 #[ignore]

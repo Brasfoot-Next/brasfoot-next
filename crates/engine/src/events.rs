@@ -1,8 +1,8 @@
 //! A player's numbers as the match records them (`F.a(int, ah, double, at)`, `F.h(at)`).
 
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use brasfoot_model::saved::{CompetitionStats, SeasonStats};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CompetitionId, PlayerId};
+use neofoot_model::saved::{CompetitionStats, SeasonStats};
+use neofoot_model::world::World;
 
 /// The kinds of `F.a(int, ah, double, at)`.
 pub mod record {

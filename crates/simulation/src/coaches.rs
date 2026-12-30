@@ -1,9 +1,9 @@
 // Port of best.al's match records: al.e(I) (career numbers and points), al.a(I, boolean, int)
 // (board confidence and fan support after a match) and al.C(ah) (the season with a club).
 
-use brasfoot_engine::messages;
-use brasfoot_model::ids::{ClubId, CoachId, MatchId};
-use brasfoot_model::saved::CoachSeason;
+use neofoot_engine::messages;
+use neofoot_model::ids::{ClubId, CoachId, MatchId};
+use neofoot_model::saved::CoachSeason;
 
 use crate::Sim;
 

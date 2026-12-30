@@ -2,9 +2,9 @@
 //! points (the list's own order) or by reputation (`a.gY`), and the picked coach's seasons
 //! (`best.j`, newest first).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CoachId};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CoachId};
+use neofoot_model::world::World;
 use eframe::egui::{self, Stroke};
 
 use crate::game_files::GameFiles;
@@ -234,7 +234,7 @@ fn details(world: &World, c: CoachId, ui: &mut egui::Ui, t: &Translator, files: 
         let reputation = t.text("coach-ranking-detail-reputation", Some(&args([("reputation", reputation_name(t, coach.reputation))])));
         ui.label(egui::RichText::new(reputation).font(theme::regular(13.0)).color(theme::MUTED));
         ui.add_space(8.0);
-        let sum = |f: fn(&brasfoot_model::saved::CoachSeason) -> i32| coach.seasons.iter().map(f).sum::<i32>();
+        let sum = |f: fn(&neofoot_model::saved::CoachSeason) -> i32| coach.seasons.iter().map(f).sum::<i32>();
         let summary = t.text(
             "coach-ranking-detail-summary",
             Some(&args([

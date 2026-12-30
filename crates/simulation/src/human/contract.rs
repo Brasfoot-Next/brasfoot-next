@@ -2,9 +2,9 @@
 // (dr), the offer (rE) and the signature (dq); and of a.eg.qr(), the contracts the main screen
 // warns about.
 
-use brasfoot_engine::messages;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_engine::messages;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
 
 /// The durations of the combo, in days ("6 meses", "1 ano", "2 anos", "3 anos").
 pub const DURATIONS: [i64; 4] = [180, 365, 730, 1095];
@@ -30,7 +30,7 @@ pub enum Answer {
 
 /// `fy.rF()`: a quarter of the market value.
 pub fn salary_limit(world: &World, p: PlayerId) -> i32 {
-    brasfoot_model::rng::java_round(world.player(p).market_value as f64 * 0.25) as i32
+    neofoot_model::rng::java_round(world.player(p).market_value as f64 * 0.25) as i32
 }
 
 /// `fy.dr(int)`: the least the player accepts, a cut if his contract ends within 60 days
@@ -130,8 +130,8 @@ pub fn main_screen_checks(world: &mut World, warned: &mut std::collections::Hash
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_model::ids::CoachId;
-    use brasfoot_model::saved::{Club, Coach, Player};
+    use neofoot_model::ids::CoachId;
+    use neofoot_model::saved::{Club, Coach, Player};
 
     use super::*;
 

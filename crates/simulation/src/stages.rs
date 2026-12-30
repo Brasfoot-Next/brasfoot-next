@@ -2,8 +2,8 @@
 // est.LoadLigaOptions (a table, or groups with a knockout after), f.s.j(int, boolean) and
 // f.s.aN(boolean), as the continental cups and the national teams' tournaments build them.
 
-use brasfoot_model::ids::{ClubId, CompetitionId, StageId};
-use brasfoot_model::saved::{Group, Stage, StageKind};
+use neofoot_model::ids::{ClubId, CompetitionId, StageId};
+use neofoot_model::saved::{Group, Stage, StageKind};
 
 use crate::Sim;
 use crate::sorting::standings;
@@ -431,12 +431,12 @@ impl Sim<'_> {
 
 #[cfg(test)]
 mod tests {
-    use brasfoot_engine::hooks::NoSystems;
-    use brasfoot_model::ids::{ClubId, CompetitionId};
-    use brasfoot_model::rng::RandomSource;
-    use brasfoot_model::runtime::Runtime;
-    use brasfoot_model::saved::{Club, Competition, Day};
-    use brasfoot_model::world::World;
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::ids::{ClubId, CompetitionId};
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Competition, Day};
+    use neofoot_model::world::World;
 
     use crate::Sim;
     use crate::stages::StageOptions;

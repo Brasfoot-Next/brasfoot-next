@@ -1,12 +1,12 @@
 //! "Preços por competição": the ticket prices of the player's ground in each competition the club
 //! can play at home. Not in the original nor in the mod, which have one price for every match.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::mods::TicketPrices;
-use brasfoot_model::saved::CompetitionKind;
-use brasfoot_model::world::World;
-use brasfoot_engine::stadium::{default_prices, price_effect, ticket_prices};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::mods::TicketPrices;
+use neofoot_model::saved::CompetitionKind;
+use neofoot_model::world::World;
+use neofoot_engine::stadium::{default_prices, price_effect, ticket_prices};
 use eframe::egui::{self, Align2, Color32, Rect, Stroke, pos2, vec2};
 
 use super::stadium_tab::{line, number, place};
@@ -36,7 +36,7 @@ fn competitions(world: &World, club: ClubId, t: &Translator) -> Vec<(i32, String
     let c = world.club(club);
     let name = |id| widgets::competition_name(t, world, id);
     let country = world.countries.iter().find(|k| k.country == c.country);
-    let league = args([("country", brasfoot_i18n::labels::country(t, c.country)), ("division", c.division.to_string())]);
+    let league = args([("country", neofoot_i18n::labels::country(t, c.country)), ("division", c.division.to_string())]);
     let mut list = vec![(LEAGUE, t.text("competition-league", Some(&league)))];
     if let Some(cup) = country.and_then(|k| k.cup) {
         list.push((2, name(cup)));
@@ -51,7 +51,7 @@ fn competitions(world: &World, club: ClubId, t: &Translator) -> Vec<(i32, String
         }
     }
     let g = &world.game;
-    let continental = match brasfoot_model::countries::confederation(c.country) {
+    let continental = match neofoot_model::countries::confederation(c.country) {
         0 => vec![g.champions_league, g.europa_league, g.conference_league],
         1 => vec![g.libertadores, g.copa_sudamericana],
         2 => vec![g.caf_champions_league],
@@ -225,8 +225,8 @@ pub(super) fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brasfoot_model::ids::StadiumId;
-    use brasfoot_model::saved::{Club, Stadium};
+    use neofoot_model::ids::StadiumId;
+    use neofoot_model::saved::{Club, Stadium};
 
     fn row(kind: i32, auto: bool) -> Row {
         Row { kind, name: String::new(), suggested: [10, 15, 25, 80], prices: [12, 15, 25, 75], auto }

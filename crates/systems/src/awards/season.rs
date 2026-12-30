@@ -3,10 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use brasfoot_model::mods::{SeasonTitle, TeamSlot};
-use brasfoot_model::saved::{CompetitionKind, TitleRecord};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CompetitionId, PlayerId};
+use neofoot_model::mods::{SeasonTitle, TeamSlot};
+use neofoot_model::saved::{CompetitionKind, TitleRecord};
+use neofoot_model::world::World;
 
 use crate::economy::{is_national_team, league_weights};
 

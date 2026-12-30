@@ -1,9 +1,9 @@
 //! A career on screen: the main toolbar (`a.eg` as rearranged by `bfmod.BarraPrincipal`) over
 //! the main screen, and the game's dialogs as windows above it.
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
-use brasfoot_systems::config::Switch;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, CompetitionId, MatchId, PlayerId};
+use neofoot_systems::config::Switch;
 use eframe::egui;
 
 use crate::Navigation;
@@ -75,7 +75,7 @@ pub struct CareerScreen {
     pub search_state: Option<search::SearchState>,
     pub trophies_open: bool,
     pub trophies_club: Option<ClubId>,
-    pub coach_trophies: Option<brasfoot_model::ids::CoachId>,
+    pub coach_trophies: Option<neofoot_model::ids::CoachId>,
     pub viewed_club: Option<ClubId>,
     /// The competition whose cards the teams window shows, worked out once per club while it is open.
     pub teams_next_competition: Option<(ClubId, Option<CompetitionId>)>,
@@ -580,7 +580,7 @@ impl CareerScreen {
                 season_summary::SummaryAction::Stay => self.summary = Some(state),
                 season_summary::SummaryAction::Close => {}
                 season_summary::SummaryAction::Ceremony => {
-                    let season = brasfoot_systems::awards::season::Season::current(&self.career.world);
+                    let season = neofoot_systems::awards::season::Season::current(&self.career.world);
                     self.awards = Some(awards::AwardsState::new(&self.career.world, season, true, awards::Tab::BallonDor));
                     self.summary = Some(state);
                 }
@@ -948,7 +948,7 @@ impl CareerScreen {
     fn today(&self, ui: &mut egui::Ui, t: &Translator) {
         let (world, clock) = (&self.career.world, &self.career.runtime.clock);
         let today = format::date(t, clock, world.today_millis());
-        let open = brasfoot_systems::windows::limits_the_player(&self.career.systems.config).then(|| brasfoot_systems::windows::closing(world, clock));
+        let open = neofoot_systems::windows::limits_the_player(&self.career.systems.config).then(|| neofoot_systems::windows::closing(world, clock));
         let Some((closes, days)) = open.flatten() else {
             ui.label(egui::RichText::new(today).font(theme::bold(13.0)).color(egui::Color32::WHITE));
             return;
@@ -964,7 +964,7 @@ impl CareerScreen {
         response.on_hover_ui(|ui| {
             let mut values = args([("date", date)]);
             values.set("days", days);
-            values.set("when", offer::next_window(t, brasfoot_systems::windows::next_opening(world, clock)));
+            values.set("when", offer::next_window(t, neofoot_systems::windows::next_opening(world, clock)));
             ui.label(egui::RichText::new(t.text("window-pill-tip-title", None)).font(theme::bold(12.0)));
             ui.label(t.text("window-pill-tip-days", Some(&values)));
         });

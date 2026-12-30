@@ -1,5 +1,5 @@
 # General
-app-title = Brasfoot Next
+app-title = NeoFoot
 season-label = Temporada { $season }
 date-short = { $day }/{ $month }/{ $year }
 decimal-separator = ,
@@ -138,7 +138,7 @@ start-backup-hint = As carreiras ficam guardadas neste navegador. Baixe o arquiv
 start-backup-download = Baixar { $club } ({ $season }ª temporada)
 start-backup-upload = Carregar arquivo .bfn
 start-backup-loaded = Carreira carregada: { $club }
-start-backup-not-a-save = O arquivo { $name } não é um save do Brasfoot Next.
+start-backup-not-a-save = O arquivo { $name } não é um save do NeoFoot.
 
 # Main toolbar (a.eg, bfmod.BarraPrincipal)
 toolbar-home = Início
@@ -157,7 +157,7 @@ toolbar-coaches = Técnicos
 toolbar-market = Mercado
 toolbar-awards = Prêmios
 toolbar-newspaper = Jornal
-newspaper-title = Gazeta do Brasfoot
+newspaper-title = Jornal do NeoFoot
 newspaper-subtitle = O diário do futebol mundial
 newspaper-no-selection = Selecione uma matéria à esquerda para ler.
 newspaper-section-all = Todas

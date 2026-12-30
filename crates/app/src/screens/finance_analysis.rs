@@ -4,10 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::ClubId;
-use brasfoot_model::world::World;
-use brasfoot_systems::cash::{self, EXPENSE_LINES, Flow, INCOME_LINES};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::ClubId;
+use neofoot_model::world::World;
+use neofoot_systems::cash::{self, EXPENSE_LINES, Flow, INCOME_LINES};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
 use super::{BLUE, BOTTOM, GRID, LEFT, NEGATIVE, ORANGE, POSITIVE, RIGHT, TOP};
@@ -345,7 +345,7 @@ fn lines_table(ui: &mut egui::Ui, t: &Translator, a_label: &str, a: &Books, b_la
         order.push(ROWS - 1);
         order.extend(INCOME_LINES..INCOME_LINES + EXPENSE_LINES);
         let line = |ui: &mut egui::Ui, name: String, now: i64, before: Option<i64>, share: Option<i64>, color: Color32, bold: bool, cost: bool| {
-            let share = share.map(|total| format!("{}%", brasfoot_model::rng::java_round(100.0 * now as f64 / total as f64))).unwrap_or_default();
+            let share = share.map(|total| format!("{}%", neofoot_model::rng::java_round(100.0 * now as f64 / total as f64))).unwrap_or_default();
             let (diff, pct) = match before {
                 Some(before) => {
                     let (pct, mut c) = change(t, now, before);
@@ -506,7 +506,7 @@ fn compare_bars(ui: &mut egui::Ui, rect: Rect, t: &Translator, title: &str, name
         let i = order[k];
         let mut lines = vec![names[i].clone(), format!("{}: {}", legend.0, money(t, a[i]))];
         if total > 0 && i < names.len() {
-            lines.push(t.text("finances-analysis-tip-share", Some(&args([("percent", brasfoot_model::rng::java_round(100.0 * a[i].max(0) as f64 / total as f64).to_string())]))));
+            lines.push(t.text("finances-analysis-tip-share", Some(&args([("percent", neofoot_model::rng::java_round(100.0 * a[i].max(0) as f64 / total as f64).to_string())]))));
         }
         if let (Some(b), Some(name)) = (b, legend.1) {
             lines.push(format!("{}: {}", name, money(t, b[i])));
@@ -578,7 +578,7 @@ fn cumulative_chart(ui: &mut egui::Ui, rect: Rect, t: &Translator, runs: &[(i32,
 }
 
 /// Each satellite's result for the parent, around zero, the best first.
-fn satellites_chart(ui: &mut egui::Ui, rect: Rect, t: &Translator, world: &World, reports: &[brasfoot_systems::satellites::SatelliteReport]) {
+fn satellites_chart(ui: &mut egui::Ui, rect: Rect, t: &Translator, world: &World, reports: &[neofoot_systems::satellites::SatelliteReport]) {
     chart_title(ui, rect, &t.text("finances-analysis-chart-satellites", None));
     let mut order: Vec<usize> = (0..reports.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(reports[i].result()));
@@ -621,8 +621,8 @@ fn panels(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator, a
     let world = &career.world;
     let master = world.mods.master_sponsor.active().cloned();
     let slots = &world.mods.sponsor_slots;
-    let slots_yearly = brasfoot_systems::sponsors::slots_yearly(world);
-    let members = brasfoot_systems::fans::monthly_members(world, &config);
+    let slots_yearly = neofoot_systems::sponsors::slots_yearly(world);
+    let members = neofoot_systems::fans::monthly_members(world, &config);
     let wages = cash::monthly_wages(world, me);
     let squad_value: i64 = world.club(me).squad.iter().map(|&p| world.player(p).market_value as i64).sum();
     let pair = |ui: &mut egui::Ui, name: String, value: String, color: Color32| {
@@ -636,9 +636,9 @@ fn panels(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator, a
     let before = |v: i64| t.text("finances-analysis-kpi-before", Some(&args([("amount", money(t, v))])));
     ui.columns(3, |cols| {
         panel(&mut cols[0], &t.text("finances-analysis-sponsors", None), |ui| {
-            let master_text = master.as_ref().map(|k| format!("{} · {}", brasfoot_model::brands::MASTER_BRANDS[k.brand as usize], money(t, k.yearly))).unwrap_or_else(|| t.text("finances-analysis-vacant", None));
+            let master_text = master.as_ref().map(|k| format!("{} · {}", neofoot_model::brands::MASTER_BRANDS[k.brand as usize], money(t, k.yearly))).unwrap_or_else(|| t.text("finances-analysis-vacant", None));
             pair(ui, t.text("finances-analysis-master", None), master_text, Color32::WHITE);
-            pair(ui, t.text("finances-analysis-slots", None), t.text("finances-analysis-slots-value", Some(&args([("filled", slots.deals.len().to_string()), ("total", brasfoot_model::mods::SponsorSlot::ALL.len().to_string()), ("amount", money(t, slots_yearly))]))), Color32::WHITE);
+            pair(ui, t.text("finances-analysis-slots", None), t.text("finances-analysis-slots-value", Some(&args([("filled", slots.deals.len().to_string()), ("total", neofoot_model::mods::SponsorSlot::ALL.len().to_string()), ("amount", money(t, slots_yearly))]))), Color32::WHITE);
             pair(ui, t.text("finances-analysis-members", None), money(t, members), Color32::WHITE);
             pair(ui, t.text("finances-analysis-sponsor-income", None), money(t, a.lines[3]), BLUE);
             if let Some(b) = b {

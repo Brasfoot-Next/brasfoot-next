@@ -2,9 +2,9 @@
 //! (`f.B.zN()`) or of a season (`zI()`, with the year's best player `zM()`), on the pitch in
 //! the places {1, 9, 3, 5, 2, 11, 13, 14, 16, 22, 24} (`iu.sy()`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{CompetitionId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{CompetitionId, PlayerId};
+use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke, vec2};
 
 use crate::game_files::GameFiles;
@@ -30,7 +30,7 @@ pub struct TeamOfRoundState {
 
 impl TeamOfRoundState {
     /// The club's league: its country and division, the last round or season there is.
-    pub fn new(world: &World, club: brasfoot_model::ids::ClubId, year: bool) -> Self {
+    pub fn new(world: &World, club: neofoot_model::ids::ClubId, year: bool) -> Self {
         let mut state = TeamOfRoundState { year, country: 0, division: 0, period: None };
         for (i, &k) in world.game.league_countries.iter().enumerate() {
             if let Some(d) = world.country(k).divisions.iter().position(|&c| world.competition(c).league.is_some_and(|s| world.stage(s).clubs.contains(&club))) {
@@ -125,7 +125,7 @@ pub fn window(s: &mut CareerScreen, state: &mut TeamOfRoundState, ctx: &egui::Co
             for (i, &p) in eleven.players.iter().enumerate().take(PLACES.len()) {
                 let center = slot_center(rect, PLACES[i]);
                 let x = world.player(p);
-                let overall = brasfoot_engine::tactics::best_value(world, p);
+                let overall = neofoot_engine::tactics::best_value(world, p);
                 token_with_energy(ui.painter(), center, x.position, overall, None, &x.name, None, best == Some(p), false);
                 if let Some(Some(club)) = eleven.clubs.get(i) {
                     let r = egui::Rect::from_center_size(center + vec2(-TOKEN * 0.9, -TOKEN * 0.8), vec2(16.0, 16.0));

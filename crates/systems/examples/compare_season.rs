@@ -4,18 +4,18 @@
 
 use std::path::Path;
 
-use brasfoot_model::clock::Clock;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_systems::ModSystems;
-use brasfoot_systems::config::ModConfig;
+use neofoot_model::clock::Clock;
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_systems::ModSystems;
+use neofoot_systems::config::ModConfig;
 
 const SYSTEMS_OFF: &str = "TATICAS=1\nTATICA_AUTO=0\nJORNAL=0\nEFEITOS_PREMIOS=0\nPROPOSTAS=0\nJANELA_USUARIO=0\nEMPRESTIMOS_IA=0\nPEDIDOS_EMPRESTIMO=0\nBASE=0\nPATROCINIO=0\nINVESTIDOR=0\nTORCIDA=0\nCOMISSAO=0\nCAMPEONATO_BASE=0\nPATRIMONIO=0\nESTADIOS=0\nCREDITO=0\nSATELITES=0\nMERCADO=DESLIGADO\n";
 
-fn load(name: &str) -> brasfoot_model::world::World {
+fn load(name: &str) -> neofoot_model::world::World {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../simulation/tests/fixtures").join(name);
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 fn main() {
@@ -27,10 +27,10 @@ fn main() {
     let mut systems = ModSystems::new(ModConfig::parse(SYSTEMS_OFF));
     world.game.interactive = false;
     for _ in 0..days {
-        brasfoot_simulation::advance(&mut world, &mut runtime, &mut systems);
+        neofoot_simulation::advance(&mut world, &mut runtime, &mut systems);
     }
     let java = load(&format!("sim-after-{days}.s22"));
-    let name = |w: &brasfoot_model::world::World, p: Option<brasfoot_model::ids::PlayerId>| p.map(|p| w.player(p).name.clone()).unwrap_or_default();
+    let name = |w: &neofoot_model::world::World, p: Option<neofoot_model::ids::PlayerId>| p.map(|p| w.player(p).name.clone()).unwrap_or_default();
     println!("transfers rust {} java {}", world.game.transfers.len(), java.game.transfers.len());
     for (i, (a, b)) in world.game.transfers.iter().zip(&java.game.transfers).enumerate() {
         let (x, y) = ((name(&world, a.player), a.from_club, a.to_club, a.fee), (name(&java, b.player), b.from_club, b.to_club, b.fee));
@@ -64,7 +64,7 @@ fn main() {
         let (x, y) = (world.player(a), java.player(b));
         if x.salary != y.salary && shown < 8 {
             shown += 1;
-            let club = |w: &brasfoot_model::world::World, p: &brasfoot_model::saved::Player| p.club.map(|c| (w.club(c).id, w.club(c).division, w.club(c).level)).unwrap_or_default();
+            let club = |w: &neofoot_model::world::World, p: &neofoot_model::saved::Player| p.club.map(|c| (w.club(c).id, w.club(c).division, w.club(c).level)).unwrap_or_default();
             println!("salary {} rust {} java {} | strength {}/{} age {}/{} pos {} star {}/{} wc {}/{} youth {}/{} club {:?}/{:?}", x.name, x.salary, y.salary, x.strength, y.strength, x.age, y.age, x.position, x.star, y.star, x.world_class, y.world_class, x.youth, y.youth, club(&world, x), club(&java, y));
         }
     }

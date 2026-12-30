@@ -6,11 +6,11 @@
 
 use std::sync::{Arc, mpsc};
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::countries;
-use brasfoot_model::ids::{ClubId, CountryId};
-use brasfoot_model::options::GameOptions;
-use brasfoot_simulation::new_game::{NewGame, STATES, coach_screen_divisions};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::countries;
+use neofoot_model::ids::{ClubId, CountryId};
+use neofoot_model::options::GameOptions;
+use neofoot_simulation::new_game::{NewGame, STATES, coach_screen_divisions};
 use eframe::egui::{self, Color32, RichText, Stroke};
 
 use crate::Navigation;
@@ -135,9 +135,9 @@ impl NewGameScreen {
     fn load(loaded: Arc<Loaded>, dir: std::path::PathBuf) -> mpsc::Receiver<(NewGame, GameOptions)> {
         let (tx, rx) = mpsc::channel();
         let load = move || {
-            let (teams, configs, state_configs) = brasfoot_datapack::database::to_templates(&loaded.database.content);
+            let (teams, configs, state_configs) = neofoot_datapack::database::to_templates(&loaded.database.content);
             let path = dir.join("options.bcf");
-            let mut options = brasfoot_persistence::game_data::read_options(&path);
+            let mut options = neofoot_persistence::game_data::read_options(&path);
             // not the game's 0 ("Não"): without the game's options a new career warns a month
             // before a contract ends (eg.qr())
             if !path.exists() {
@@ -417,7 +417,7 @@ impl Settings {
         });
         if configure {
             let country_id = self.row.and_then(|r| self.new_game.leagues.get(r)).map_or(29, |l| l.country);
-            let code = brasfoot_datapack::codes::country_code(country_id).unwrap_or("BRA").to_owned();
+            let code = neofoot_datapack::codes::country_code(country_id).unwrap_or("BRA").to_owned();
             return Some(code);
         }
         if all {
@@ -744,7 +744,7 @@ impl CoachStep {
             let mut career = std::mem::replace(&mut self.career, Career::empty());
             if self.friendly_tournament {
                 // bV.pl(): the friendly tournament's screen (a.jH) comes before the first day
-                career.world.mods.pre_season = Some(brasfoot_model::mods::PreSeason { friendlies: false, new_season: false });
+                career.world.mods.pre_season = Some(neofoot_model::mods::PreSeason { friendlies: false, new_season: false });
             }
             match career.begin() {
                 Ok(()) => return Some(career),

@@ -5,8 +5,8 @@
 
 use std::path::PathBuf;
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_persistence::native::SaveMeta;
+use neofoot_i18n::{Translator, args};
+use neofoot_persistence::native::SaveMeta;
 use eframe::egui;
 
 use crate::Navigation;

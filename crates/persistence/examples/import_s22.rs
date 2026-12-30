@@ -1,7 +1,7 @@
 //! Imports an original `.s22` and writes it as `.bfn`, printing what it found.
-//! Usage: cargo run --release -p brasfoot-persistence --example import_s22 <in.s22> <out.bfn>
+//! Usage: cargo run --release -p neofoot-persistence --example import_s22 <in.s22> <out.bfn>
 
-use brasfoot_persistence::{import, native};
+use neofoot_persistence::{import, native};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .or_else(|| world.clubs.iter().find(|c| c.human).map(|c| c.name.clone()))
         .unwrap_or_default();
     let coach = world.game.human_coaches.first().map(|&c| world.coach(c).name.clone()).unwrap_or_default();
-    let f = brasfoot_model::clock::Clock::default().fields(world.today_millis());
+    let f = neofoot_model::clock::Clock::default().fields(world.today_millis());
     let meta = native::SaveMeta {
         format_version: native::FORMAT_VERSION,
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::path::Path::new(&args[2]);
     native::write_save(path, &meta, &world)?;
     let written = started.elapsed();
-    let (_, back): (_, brasfoot_model::world::World) = native::read_save(path)?;
+    let (_, back): (_, neofoot_model::world::World) = native::read_save(path)?;
     println!(
         "import {imported:?}, write {:?}, read back {:?}; {} bytes; players equal: {}",
         written - imported,

@@ -5,12 +5,12 @@
 //! the club's counter offer asked as the original asks them). Also the Teams buttons "Comprar"
 //! (`iA.oM`, `l.b(F, ah)`) and "Empréstimo" (`iA.sz`, `l.a(F, ah)`).
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
-use brasfoot_simulation::human::purchase::{self, BORROWED_MAX, ListedAnswer, LoanAnswer, OfferAnswer};
-use brasfoot_systems::windows::{self, NextWindow, PurchaseBlock};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
+use neofoot_simulation::human::purchase::{self, BORROWED_MAX, ListedAnswer, LoanAnswer, OfferAnswer};
+use neofoot_systems::windows::{self, NextWindow, PurchaseBlock};
 use eframe::egui;
 
 use crate::game_files::GameFiles;

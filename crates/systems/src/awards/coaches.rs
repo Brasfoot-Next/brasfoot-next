@@ -4,11 +4,11 @@
 
 use std::collections::HashMap;
 
-use brasfoot_model::ids::{ClubId, CoachId};
-use brasfoot_model::mods::{CoachSummary, LeagueCampaign, SeasonTitle};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CoachId};
+use neofoot_model::mods::{CoachSummary, LeagueCampaign, SeasonTitle};
+use neofoot_model::world::World;
 
-use brasfoot_model::labels::CompetitionLabel;
+use neofoot_model::labels::CompetitionLabel;
 
 use super::season::Season;
 use crate::economy::is_national_team;

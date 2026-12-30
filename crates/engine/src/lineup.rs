@@ -1,8 +1,8 @@
 //! The AI's line-up (`ah.a(ah, I, int, int, boolean)`) and who may play (`F.a(I, boolean)`).
 
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
 
 use crate::events::competition_stats;
 use crate::tables::{BENCH_SLOTS, FORMATIONS, POSITION_FALLBACK, SLOT_ROLE};

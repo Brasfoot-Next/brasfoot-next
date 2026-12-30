@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use brasfoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
+use neofoot_model::templates::{LeagueConfig, PlayerTemplate, StateLeagueConfig, TeamTemplate};
 
 use crate::javaser::{self, JavaSerError, Object, Value};
 
@@ -187,8 +187,8 @@ fn state_league_config(o: &Object) -> StateLeagueConfig {
 }
 
 /// `options.bcf` (`est.Options`); the defaults when it is missing or does not read.
-pub fn read_options(path: &Path) -> brasfoot_model::options::GameOptions {
-    let mut o = brasfoot_model::options::GameOptions::default();
+pub fn read_options(path: &Path) -> neofoot_model::options::GameOptions {
+    let mut o = neofoot_model::options::GameOptions::default();
     let Ok(bytes) = std::fs::read(path) else { return o };
     let Ok(v) = javaser::read(&bytes) else { return o };
     let Some(f) = v.as_object() else { return o };

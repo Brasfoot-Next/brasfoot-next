@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Guia para quem mexe no código do Brasfoot Next, gente ou agente de IA. Leia inteiro antes da primeira mudança.
+Guia para quem mexe no código do NeoFoot, gente ou agente de IA. Leia inteiro antes da primeira mudança.
 
 ## O projeto
 
-O Brasfoot Next é uma reescrita em Rust do Brasfoot 22-23 com os mods da comunidade, com visual moderno, rodando no desktop (Linux, Windows, macOS) e no navegador (WebAssembly). É jogado por gente de verdade, que baixa as releases e joga no site: um bug que corrompe um save ou trava o jogo é o pior tipo de bug que existe aqui.
+O NeoFoot é a evolução em Rust do clássico Brasfoot 22-23 com os mods da comunidade, com visual moderno, rodando no desktop (Linux, Windows, macOS) e no navegador (WebAssembly). É jogado por gente de verdade, que baixa as releases e joga no site: um bug que corrompe um save ou trava o jogo é o pior tipo de bug que existe aqui.
 
 ### O original é a base, não uma jaula
 
@@ -25,9 +25,9 @@ O Brasfoot Next é uma reescrita em Rust do Brasfoot 22-23 com os mods da comuni
 | `crates/engine` | Motor de partida (port de `c/b` com o mod de táticas), mensagens. | model, persistence |
 | `crates/simulation` | O jogo sem interface: dias, rodadas, competições, IA, mercado, evolução, decisões do humano (`human/`). | model, engine, persistence |
 | `crates/systems` | Sistemas dos mods: premiações, economia, janelas, empréstimos, base, staff, torcida, estádios, Super Mundial, etc. | model, engine, simulation, persistence, i18n |
-| `crates/datapack` | Pacotes de dados (times, ligas, imagens), patches e a ferramenta `brasfoot-data`. | model, persistence, simulation |
+| `crates/datapack` | Pacotes de dados (times, ligas, imagens), patches e a ferramenta `neofoot-data`. | model, persistence, simulation |
 | `crates/i18n` | Tradutor (Fluent) e rótulos. | model |
-| `crates/app` | O app eframe/egui 0.37, binário `brasfoot-next`, desktop e web. | todos |
+| `crates/app` | O app eframe/egui 0.37, binário `neofoot`, desktop e web. | todos |
 | `tools/` | Ferramentas de apoio (exportador Java, geradores de código, inventário). | |
 | `locales/pt-BR/*.ftl` | Todo o texto que o jogador vê. | |
 | `docs/` | `save.md`, `patches.md`, `motor.md`, `avisos.md`. | |
@@ -37,15 +37,15 @@ A direção das dependências é fixa: nada abaixo do `app` conhece egui, e `mod
 ## Comandos
 
 ```sh
-cargo run -p brasfoot-next                       # o jogo
+cargo run -p neofoot                             # o jogo
 cargo build --workspace                          # tem que ficar verde
 cargo test -p <crate> --lib <filtro>             # testes de um módulo
 cargo test -p <crate> --test <arquivo>           # um arquivo de crates/<crate>/tests
-cargo check -p brasfoot-next --target wasm32-unknown-unknown   # o build web compila?
+cargo check -p neofoot --target wasm32-unknown-unknown        # o build web compila?
 trunk serve                                      # versão web em http://localhost:8080
 ```
 
-**Rode só os testes do que você mexeu.** A suíte inteira (`cargo test --workspace`) é lenta: deixe para mudanças grandes ou para antes de um release. Os nomes dos pacotes estão nos `Cargo.toml` (`brasfoot-next`, `brasfoot-simulation`, `brasfoot-systems`, ...).
+**Rode só os testes do que você mexeu.** A suíte inteira (`cargo test --workspace`) é lenta: deixe para mudanças grandes ou para antes de um release. Os nomes dos pacotes estão nos `Cargo.toml` (`neofoot`, `neofoot-simulation`, `neofoot-systems`, ...).
 
 Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_differential.rs`) comparam com saídas do jogo original geradas pelas ferramentas Java em `crates/*/tests/fixtures/`, que não ficam no git. Sem as fixtures, esses testes não rodam na sua máquina; os demais rodam.
 
@@ -124,7 +124,7 @@ Os testes diferenciais (`crates/*/tests/differential.rs`, `new_game.rs`, `kryo_d
 
 ### Como lançar uma versão
 
-1. Suba `version` em `crates/app/Cargo.toml` e rode `cargo build -p brasfoot-next` (atualiza o `Cargo.lock`).
+1. Suba `version` em `crates/app/Cargo.toml` e rode `cargo build -p neofoot` (atualiza o `Cargo.lock`).
 2. Faça o commit do release. **A mensagem desse commit vira a nota da versão**: aparece no GitHub, na janela "Atualizações e versões" do jogo e no anúncio do Discord. Por isso ela é **em português**, escrita para o jogador:
    - título: `vX.Y.Z: resumo do que mudou`;
    - itens curtos dizendo o que o jogador vai notar (o que mudou, onde fica, o que foi corrigido), sem jargão de código e sem nomes de classes do Java.

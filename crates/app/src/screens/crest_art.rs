@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use brasfoot_model::mods::CrestDesign;
+use neofoot_model::mods::CrestDesign;
 use eframe::egui::{self, Color32, Pos2, Rect, pos2, vec2};
 
 use crate::screens::editor::graphics::parse_hex_color;

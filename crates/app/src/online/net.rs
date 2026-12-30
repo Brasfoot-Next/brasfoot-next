@@ -1,10 +1,10 @@
 //! The connection to a room through the relay (`server/relay`): a WebSocket that carries the
-//! relay's control messages (JSON text) and the room's messages (binary, `brasfoot_online::wire`),
+//! relay's control messages (JSON text) and the room's messages (binary, `neofoot_online::wire`),
 //! and the relay's two HTTP calls (a room for a host, the public list).
 
 use std::sync::{Arc, Mutex};
 
-use brasfoot_online::protocol::PeerId;
+use neofoot_online::protocol::PeerId;
 use eframe::egui;
 use serde::Deserialize;
 use serde::Serialize;
@@ -145,7 +145,7 @@ impl Connection {
     /// A message to the host.
     pub fn to_host<T: Serialize>(&mut self, message: &T) {
         self.number = self.number.wrapping_add(1);
-        for frame in brasfoot_online::wire::frames(message, self.number) {
+        for frame in neofoot_online::wire::frames(message, self.number) {
             self.sender.send(ewebsock::WsMessage::Binary(frame));
         }
     }
@@ -153,7 +153,7 @@ impl Connection {
     /// A message of the host to one player (`target`) or to all (0).
     pub fn to_peer<T: Serialize>(&mut self, target: PeerId, message: &T) {
         self.number = self.number.wrapping_add(1);
-        for frame in brasfoot_online::wire::frames(message, self.number) {
+        for frame in neofoot_online::wire::frames(message, self.number) {
             let mut bytes = Vec::with_capacity(frame.len() + 4);
             bytes.extend_from_slice(&target.to_be_bytes());
             bytes.extend_from_slice(&frame);

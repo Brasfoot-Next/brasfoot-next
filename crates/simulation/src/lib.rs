@@ -34,10 +34,10 @@ pub mod state_leagues;
 pub mod sorting;
 pub mod trophy;
 
-use brasfoot_engine::hooks::MatchHooks;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
+use neofoot_engine::hooks::MatchHooks;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
 
 /// The world, the state the original keeps outside the save, the mod systems' hooks and the
 /// human's decisions.
@@ -84,7 +84,7 @@ pub trait SimulationHooks: MatchHooks {
     fn season_end_screen(&mut self, _world: &mut World, _runtime: &mut Runtime) {}
 }
 
-impl SimulationHooks for brasfoot_engine::hooks::NoSystems {}
+impl SimulationHooks for neofoot_engine::hooks::NoSystems {}
 
 /// `c.a.SR.V()` with the screens off (`bs` false): plays the current match day and moves to the
 /// next one, or starts a new season when the last one is over.
@@ -122,7 +122,7 @@ pub mod youth;
 /// `I.ic()`: a classic, by the two clubs' team files. Clubs of a data pack list their classics
 /// (`classic_rivals`, by club id, either side counts); the original's fixed table still decides
 /// for team files.
-pub fn matchday_rivalry(world: &brasfoot_model::world::World, m: brasfoot_model::ids::MatchId) -> bool {
+pub fn matchday_rivalry(world: &neofoot_model::world::World, m: neofoot_model::ids::MatchId) -> bool {
     let g = world.game_match(m);
     let (Some(h), Some(a)) = (g.home, g.away) else { return false };
     let (fh, fa) = (&world.club(h).file_ref, &world.club(a).file_ref);

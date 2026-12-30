@@ -3,8 +3,8 @@
 
 use std::cmp::Ordering;
 
-use brasfoot_model::ids::{ClubId, CoachId, CountryId, PlayerId};
-use brasfoot_model::world::World;
+use neofoot_model::ids::{ClubId, CoachId, CountryId, PlayerId};
+use neofoot_model::world::World;
 
 use crate::Sim;
 
@@ -147,11 +147,11 @@ impl Sim<'_> {
             15 | 16 => 2,
             _ => 1,
         };
-        let info = brasfoot_model::countries::country(id).expect("a country of the game");
+        let info = neofoot_model::countries::country(id).expect("a country of the game");
         let hex = |rgb: [u8; 3]| format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
         // ah's field initialiser: hr = new Random().nextInt(1000) + 1
         let tiebreak = self.runtime.rng.fresh_int(1000) + 1;
-        let team = brasfoot_model::saved::Club {
+        let team = neofoot_model::saved::Club {
             name: c.text_hb.clone(),
             team_file_id: -1,
             country: id,
@@ -161,8 +161,8 @@ impl Sim<'_> {
             tiebreak_number: tiebreak,
             id: self.world.game.next_club_id,
             // d(jB()) the second color, c(jC()) the first
-            color1: hex(brasfoot_model::countries::flag_color(info.color_table2)),
-            color2: hex(brasfoot_model::countries::flag_color(info.color_table1)),
+            color1: hex(neofoot_model::countries::flag_color(info.color_table2)),
+            color2: hex(neofoot_model::countries::flag_color(info.color_table1)),
             ..Default::default()
         };
         self.world.game.next_club_id += 1;
@@ -303,7 +303,7 @@ impl Sim<'_> {
         if teams.is_empty() {
             return offers;
         }
-        let confederation = |sim: &Self, t: ClubId| brasfoot_model::countries::confederation(sim.world.club(t).country);
+        let confederation = |sim: &Self, t: ClubId| neofoot_model::countries::confederation(sim.world.club(t).country);
         let mut reputation = self.world.coach(coach).reputation;
         if let Some(club) = self.coach_club(coach)
             && self.world.club(club).reputation > reputation

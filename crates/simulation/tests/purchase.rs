@@ -5,19 +5,19 @@
 
 use std::path::Path;
 
-use brasfoot_model::canonical::canonical;
-use brasfoot_model::clock::Clock;
-use brasfoot_model::ids::PlayerId;
-use brasfoot_model::names::NameLists;
-use brasfoot_model::rng::RandomSource;
-use brasfoot_model::runtime::Runtime;
-use brasfoot_model::world::World;
-use brasfoot_simulation::Sim;
-use brasfoot_simulation::human::purchase::{OfferAnswer, offer};
+use neofoot_model::canonical::canonical;
+use neofoot_model::clock::Clock;
+use neofoot_model::ids::PlayerId;
+use neofoot_model::names::NameLists;
+use neofoot_model::rng::RandomSource;
+use neofoot_model::runtime::Runtime;
+use neofoot_model::world::World;
+use neofoot_simulation::Sim;
+use neofoot_simulation::human::purchase::{OfferAnswer, offer};
 
 fn load(name: &str) -> World {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-    brasfoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
+    neofoot_persistence::import::import_s22(std::fs::read(path).unwrap()).unwrap()
 }
 
 /// `l.a(F, ah, int)`'s number, `cM()` (the salary asked) and, for a counter offer, `cN()`.
@@ -81,7 +81,7 @@ fn offers_and_purchases_match_the_game() {
     runtime.names = NameLists::new(std::env::var("BF_GAME_FILES").unwrap_or_else(|_| format!("{}/brasfoot-mods/orig/jar", std::env::var("HOME").unwrap())));
     // the port renews ended contracts the next day; the game does not
     runtime.original_contract_expiry = true;
-    let mut hooks = brasfoot_engine::hooks::NoSystems::default();
+    let mut hooks = neofoot_engine::hooks::NoSystems::default();
     for p in accepted {
         let fee = (world.player(p).market_value as f64 * 3.0).round() as i32;
         Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None }.complete_purchase(p, buyer, fee, None);

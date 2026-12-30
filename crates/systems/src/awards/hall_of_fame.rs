@@ -4,14 +4,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use brasfoot_engine::tables::FORMATIONS;
-use brasfoot_engine::tactics::best_value;
-use brasfoot_engine::value::mod_value;
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::java_hash::JavaHashMap;
-use brasfoot_model::labels::CompetitionLabel;
-use brasfoot_model::mods::{AwardKind, Career, RecordKind, RecordMark};
-use brasfoot_model::world::World;
+use neofoot_engine::tables::FORMATIONS;
+use neofoot_engine::tactics::best_value;
+use neofoot_engine::value::mod_value;
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::java_hash::JavaHashMap;
+use neofoot_model::labels::CompetitionLabel;
+use neofoot_model::mods::{AwardKind, Career, RecordKind, RecordMark};
+use neofoot_model::world::World;
 
 use super::clubs::league_clubs;
 use super::coaches::campaigns;

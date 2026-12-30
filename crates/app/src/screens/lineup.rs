@@ -6,10 +6,10 @@
 
 use std::collections::HashMap;
 
-use brasfoot_i18n::{Translator, args};
-use brasfoot_model::ids::{ClubId, MatchId, PlayerId};
-use brasfoot_model::world::World;
-use brasfoot_simulation::human::lineup::{FIRST_BENCH_PLACE, FIRST_SPARE_PLACE, LAST_BENCH_PLACE, LineupScreen};
+use neofoot_i18n::{Translator, args};
+use neofoot_model::ids::{ClubId, MatchId, PlayerId};
+use neofoot_model::world::World;
+use neofoot_simulation::human::lineup::{FIRST_BENCH_PLACE, FIRST_SPARE_PLACE, LAST_BENCH_PLACE, LineupScreen};
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 
 use crate::career::{Career, CareerError};
@@ -455,7 +455,7 @@ fn player_row(ui: &egui::Ui, t: &Translator, world: &World, state: &LineupState,
             let x = world.player(p);
             widgets::paint_position_badge(&painter, t, pos2(rect.left() + 16.0, rect.center().y), x.position);
             let right = rect.right() - 10.0;
-            let overall = brasfoot_engine::tactics::best_value(world, p);
+            let overall = neofoot_engine::tactics::best_value(world, p);
             painter.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, overall.to_string(), theme::bold(12.0), theme::rating_color(overall));
             let energy = Rect::from_min_size(pos2(right - 74.0, rect.center().y - 3.0), vec2(42.0, 6.0));
             painter.rect_filled(energy, 3.0, theme::HEADER);
@@ -517,7 +517,7 @@ fn places(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &Wo
 fn by_position(state: &LineupState, world: &World, slots: impl Iterator<Item = usize>) -> Vec<usize> {
     let mut slots: Vec<usize> = slots.collect();
     slots.sort_by_key(|&slot| match state.lineup.grid[slot].player {
-        Some(p) => (world.player(p).position, -brasfoot_engine::tactics::best_value(world, p)),
+        Some(p) => (world.player(p).position, -neofoot_engine::tactics::best_value(world, p)),
         None => (i32::MAX, 0),
     });
     slots
@@ -664,13 +664,13 @@ fn checkbox(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool) -> egui::Res
 /// Not in the original: whether the assistant coach writes the tactics of every match.
 fn assistant_choice(ui: &mut egui::Ui, t: &Translator, career: &mut Career, club: ClubId) {
     // he works for the career's first coach only
-    let ready = brasfoot_systems::staff::my_club(&career.world) == Some(club) && brasfoot_systems::tactics::assistant_ready(&career.world, &career.systems.config);
+    let ready = neofoot_systems::staff::my_club(&career.world) == Some(club) && neofoot_systems::tactics::assistant_ready(&career.world, &career.systems.config);
     let on = ready && !career.world.mods.own_tactics;
     let response = checkbox(ui, &t.text("lineup-assistant-tactics", None), on, ready);
     if response.clicked() {
         career.systems.with(&mut career.world, &mut career.runtime, |m| m.set_assistant_tactics(!on));
     }
-    let tip = if ready { t.text("lineup-assistant-tactics-tip", None) } else { t.text("lineup-assistant-tactics-level", Some(&args([("level", brasfoot_systems::tactics::ASSISTANT_LEVEL)]))) };
+    let tip = if ready { t.text("lineup-assistant-tactics-tip", None) } else { t.text("lineup-assistant-tactics-level", Some(&args([("level", neofoot_systems::tactics::ASSISTANT_LEVEL)]))) };
     response.on_hover_text(tip);
 }
 

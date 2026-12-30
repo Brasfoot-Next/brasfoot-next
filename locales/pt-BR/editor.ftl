@@ -2,7 +2,7 @@
 
 opening-editor-detail = Criar e editar times, jogadores, elencos e ligas
 
-editor-title = Editor Brasfoot Next
+editor-title = Editor NeoFoot
 editor-subtitle = Crie e edite clubes, elencos e ligas para o Novo jogo
 editor-play-new-game = Ir para Novo jogo
 editor-default-patch-name = Meu Patch

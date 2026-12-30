@@ -3,14 +3,14 @@
 //! players and juniors between them), the search for a new satellite and the world's networks
 //! with their history. Every action is `Satelites`'s (`systems::satellites`).
 
-use brasfoot_i18n::{Translator, args, labels};
-use brasfoot_model::ids::{ClubId, PlayerId};
-use brasfoot_model::mods::{LoanRole, Pillar, SatelliteEvent, SatelliteLink, SatellitePolicy, SatelliteTactic};
-use brasfoot_model::world::World;
-use brasfoot_systems::academy::{self, YouthLabel};
-use brasfoot_systems::assets::{LEVEL_COST, MAX_LEVEL};
-use brasfoot_systems::satellite_management::Standing;
-use brasfoot_systems::satellites::{self as sys, SatelliteBlock, SatelliteError};
+use neofoot_i18n::{Translator, args, labels};
+use neofoot_model::ids::{ClubId, PlayerId};
+use neofoot_model::mods::{LoanRole, Pillar, SatelliteEvent, SatelliteLink, SatellitePolicy, SatelliteTactic};
+use neofoot_model::world::World;
+use neofoot_systems::academy::{self, YouthLabel};
+use neofoot_systems::assets::{LEVEL_COST, MAX_LEVEL};
+use neofoot_systems::satellite_management::Standing;
+use neofoot_systems::satellites::{self as sys, SatelliteBlock, SatelliteError};
 use eframe::egui::{self, Color32, vec2};
 
 use crate::game_files::GameFiles;
@@ -217,7 +217,7 @@ fn error_text(t: &Translator, action: Action, e: &SatelliteError, club: &str, pl
 }
 
 /// A league's name and division for a club (`Tecnicos.campanhas()`), or its country.
-fn league_of(t: &Translator, world: &World, campaigns: &std::collections::HashMap<ClubId, brasfoot_systems::awards::coaches::Campaign>, club: ClubId, long: bool) -> String {
+fn league_of(t: &Translator, world: &World, campaigns: &std::collections::HashMap<ClubId, neofoot_systems::awards::coaches::Campaign>, club: ClubId, long: bool) -> String {
     match campaigns.get(&club) {
         Some(k) => {
             let key = if long { "satellites-league-division-long" } else { "satellites-league-division" };
@@ -339,7 +339,7 @@ pub fn window(s: &mut CareerScreen, state: &mut SatellitesState, ctx: &egui::Con
 }
 
 /// Runs an action of `Satelites`; a refusal shows its warning.
-fn run(s: &mut CareerScreen, state: &mut SatellitesState, t: &Translator, action: Action, club: ClubId, player: Option<PlayerId>, f: impl FnOnce(&mut brasfoot_systems::Mod) -> Result<(), SatelliteError>) {
+fn run(s: &mut CareerScreen, state: &mut SatellitesState, t: &Translator, action: Action, club: ClubId, player: Option<PlayerId>, f: impl FnOnce(&mut neofoot_systems::Mod) -> Result<(), SatelliteError>) {
     let career = &mut s.career;
     let club_name = career.world.club(club).name.clone();
     let player_name = player.map(|p| career.world.player(p).name.clone()).unwrap_or_default();
@@ -467,7 +467,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
     };
     let career = &mut s.career;
     let config = career.systems.config.clone();
-    let campaigns = brasfoot_systems::awards::coaches::campaigns(&career.world);
+    let campaigns = neofoot_systems::awards::coaches::campaigns(&career.world);
     if state.satellite.is_some_and(|c| !career.systems.with(&mut career.world, &mut career.runtime, |m| m.satellites_of(me)).contains(&c)) {
         state.satellite = None;
     }
@@ -476,7 +476,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
         for c in m.satellites_of(me) {
             let Some(link) = m.satellite_link(c) else { continue };
             let cash = if link.owned { m.fortune(c) } else { m.estimate(c) };
-            cards.push(SatCard { club: c, link, cash, standing: brasfoot_systems::satellite_management::standing(m.world, c) });
+            cards.push(SatCard { club: c, link, cash, standing: neofoot_systems::satellite_management::standing(m.world, c) });
         }
         let sat = state.satellite.or(cards.first().map(|x| x.club));
         let link = sat.and_then(|c| m.satellite_link(c));
@@ -509,7 +509,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
             view.pro_costs = pros
                 .into_iter()
                 .map(|p| {
-                    let loan = brasfoot_systems::loans::loan_of(m.world, p).map(|i| m.world.game.loans[i].owner);
+                    let loan = neofoot_systems::loans::loan_of(m.world, p).map(|i| m.world.game.loans[i].owner);
                     (p, m.satellite_signing_cost(p, sat), loan.is_some(), loan.flatten() == Some(me))
                 })
                 // the parent's own loanees have their list
@@ -523,7 +523,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
                 progress: m.goal_progress(sat),
                 suggested: m.suggested_goals(sat),
                 editable: m.goals_editable(sat),
-                standing: brasfoot_systems::satellite_management::standing(m.world, sat),
+                standing: neofoot_systems::satellite_management::standing(m.world, sat),
                 coaches: m.free_coaches(),
                 goal_bonus: 1_000_000i64.max(2 * m.world.club_wages(sat)),
             });
@@ -808,7 +808,7 @@ fn mine_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesState
 
 /// The parent's own players (not those on loan to it), by position and strength.
 fn parent_squad(world: &World, me: ClubId) -> Vec<PlayerId> {
-    let mut squad: Vec<PlayerId> = world.club(me).squad.iter().copied().filter(|&p| brasfoot_systems::loans::loan_of(world, p).is_none()).collect();
+    let mut squad: Vec<PlayerId> = world.club(me).squad.iter().copied().filter(|&p| neofoot_systems::loans::loan_of(world, p).is_none()).collect();
     squad.sort_by(|&a, &b| world.player(a).position.cmp(&world.player(b).position).then(world.player(b).strength.cmp(&world.player(a).strength)));
     squad
 }
@@ -969,7 +969,7 @@ fn players(ui: &mut egui::Ui, world: &World, files: &GameFiles, t: &Translator, 
                         Cell::from(widgets::position_name(t, x.position)),
                         Cell::from(x.age),
                         Cell::from(x.strength),
-                        Cell::from(brasfoot_systems::market::value(world, *p)),
+                        Cell::from(neofoot_systems::market::value(world, *p)),
                         Cell::from(role),
                         Cell::from(minutes),
                         situation,
@@ -1016,7 +1016,7 @@ fn players(ui: &mut egui::Ui, world: &World, files: &GameFiles, t: &Translator, 
                         Cell::from(widgets::position_name(t, x.position)),
                         Cell::from(x.age),
                         Cell::from(x.strength),
-                        Cell::from(brasfoot_systems::market::value(world, p)),
+                        Cell::from(neofoot_systems::market::value(world, p)),
                         Cell::from(money(t, x.market_value as i64)),
                         Cell::from(price),
                     ]
@@ -1059,7 +1059,7 @@ fn players(ui: &mut egui::Ui, world: &World, files: &GameFiles, t: &Translator, 
                         Cell::from(widgets::position_name(t, x.position)),
                         Cell::from(x.age),
                         Cell::from(x.strength),
-                        Cell::from(brasfoot_systems::market::value(world, p)),
+                        Cell::from(neofoot_systems::market::value(world, p)),
                         Cell::from(situation),
                         Cell::from(money(t, x.market_value as i64)),
                     ]
@@ -1098,7 +1098,7 @@ fn academy_panel(
     world: &World,
     files: &GameFiles,
     t: &Translator,
-    config: &brasfoot_systems::config::ModConfig,
+    config: &neofoot_systems::config::ModConfig,
     state: &mut SatellitesState,
     sat: ClubId,
     l: &SatelliteLink,
@@ -1231,7 +1231,7 @@ fn search_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesSta
     let mine = s.career.human_club();
     let world = &s.career.world;
     // the countries of the national leagues, by name
-    let mut countries: Vec<(String, i32)> = brasfoot_systems::awards::clubs::league_clubs(world).iter().map(|&c| world.club(c).country).collect::<std::collections::BTreeSet<i32>>().into_iter().map(|k| (country_name(t, k), k)).collect();
+    let mut countries: Vec<(String, i32)> = neofoot_systems::awards::clubs::league_clubs(world).iter().map(|&c| world.club(c).country).collect::<std::collections::BTreeSet<i32>>().into_iter().map(|k| (country_name(t, k), k)).collect();
     countries.sort();
     countries.dedup();
     let mut changed = false;
@@ -1298,8 +1298,8 @@ fn search_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesSta
                 Some(list) => list,
                 None => {
                     let mut list = Vec::new();
-                    for c in brasfoot_systems::awards::clubs::league_clubs(m.world) {
-                        if Some(c) == mine || brasfoot_systems::economy::is_human(m.world, c) || brasfoot_systems::economy::is_national_team(m.world, c) {
+                    for c in neofoot_systems::awards::clubs::league_clubs(m.world) {
+                        if Some(c) == mine || neofoot_systems::economy::is_human(m.world, c) || neofoot_systems::economy::is_national_team(m.world, c) {
                             continue;
                         }
                         if country != -1 && m.world.club(c).country != country {
@@ -1338,7 +1338,7 @@ fn search_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesSta
                     list
                 }
             };
-            let by_id = brasfoot_systems::economy::clubs_by_id(m.world);
+            let by_id = neofoot_systems::economy::clubs_by_id(m.world);
             list.iter()
                 .take(250)
                 .map(|&c| {
@@ -1364,7 +1364,7 @@ fn search_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesSta
         state.found = Some(rows.iter().map(|r| r.club).collect());
     }
     let world = &career.world;
-    let campaigns = brasfoot_systems::awards::coaches::campaigns(world);
+    let campaigns = neofoot_systems::awards::coaches::campaigns(world);
     let cells: Vec<Vec<Cell>> = rows
         .iter()
         .map(|r| {
@@ -1441,10 +1441,10 @@ fn search_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut SatellitesSta
 
 fn networks_tab(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &GameFiles) {
     let world = &s.career.world;
-    let campaigns = brasfoot_systems::awards::coaches::campaigns(world);
-    let by_id = brasfoot_systems::economy::clubs_by_id(world);
+    let campaigns = neofoot_systems::awards::coaches::campaigns(world);
+    let by_id = neofoot_systems::economy::clubs_by_id(world);
     let mut links: Vec<SatelliteLink> = world.mods.satellites.as_ref().map(|x| x.links.clone()).unwrap_or_default();
-    let human = |l: &SatelliteLink| by_id.get(&l.parent).is_some_and(|&c| brasfoot_systems::economy::is_human(world, c));
+    let human = |l: &SatelliteLink| by_id.get(&l.parent).is_some_and(|&c| neofoot_systems::economy::is_human(world, c));
     let name = |id: i32| by_id.get(&id).map(|&c| world.club(c).name.clone()).unwrap_or_default();
     // humans first, then by the parent's name (String.compareTo: by UTF-16 units)
     links.sort_by(|a, b| human(b).cmp(&human(a)).then_with(|| name(a.parent).encode_utf16().cmp(name(b.parent).encode_utf16())));

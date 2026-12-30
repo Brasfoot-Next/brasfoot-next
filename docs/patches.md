@@ -1,12 +1,12 @@
 # Patches
 
-Times, elencos, ligas e imagens do Brasfoot Next ficam em **pacotes de dados**: pastas de arquivos de texto (TOML e CSV) e PNG, versionadas no git. Eles substituem os `teams/*.ban`, `conf_ligas_nacionais/*.cfg` e `conf_estadual/*.ces` do jogo original.
+Times, elencos, ligas e imagens do NeoFoot ficam em **pacotes de dados**: pastas de arquivos de texto (TOML e CSV) e PNG, versionadas no git. Eles substituem os `teams/*.ban`, `conf_ligas_nacionais/*.cfg` e `conf_estadual/*.ces` do jogo original.
 
 Um pacote é uma **base** (um banco completo) ou um **patch** (mudanças sobre uma base). No jogo, a tela Patches empilha as fontes: a base embaixo e os patches por cima, na ordem escolhida. Os dados só entram no **Novo jogo**, e carreiras em andamento nunca mudam.
 
 O **Editor** integrado ao jogo (acessível na tela inicial, pela tela **Patches**, pelos botões **Configurar** no **Novo jogo**, por `--editor` no desktop ou por `?editor` na versão web) cria e edita clubes, jogadores, elencos, ligas nacionais, estaduais, escudos e camisas diretamente nesse formato, salvando automaticamente uma camada de patch local pronta para jogar ou exportar em `.zip`.
 
-Código: `crates/datapack`. Ferramenta de linha de comando: `brasfoot-data`.
+Código: `crates/datapack`. Ferramenta de linha de comando: `neofoot-data`.
 
 ## Estrutura
 
@@ -38,7 +38,7 @@ kind = "patch"                  # "base" ou "patch"
 name = "Liga Exemplo 2026"
 description = "Times e elencos da Liga Exemplo"   # opcional
 version = "2026.1"                                # opcional, texto livre
-extends = "brasfoot-next/database"                # opcional: a base pensada para o patch
+extends = "neofoot-app/database"                  # opcional: a base pensada para o patch
 
 [remove]                        # só em patches
 clubs = ["bra/clube-que-saiu"]
@@ -145,10 +145,10 @@ Formatos: `6-teams`, `8-teams-4-qualify`, `10-teams-4-qualify`, `11-teams-4-qual
 | `trophies/regional/<nome>.png` | `rio-sao-paulo`, `sul-minas`, `copa-do-nordeste`, `copa-verde` |
 | `trophies/continental/<nome>.png` | `libertadores`, `copa-sudamericana`, `recopa-sudamericana`, `champions-league`, `europa-league`, `conference-league`, `european-super-cup`, `intercontinental-cup`, `world-cup`, `copa-america`, `euro`, `africa-cup-of-nations`, `asian-cup`, `gold-cup`, `ofc-nations-cup`, `finalissima`, `nations-league`, `nations-league-c`, `caf-champions-league`, `afc-champions-league`, `concacaf-champions-cup`, `ofc-champions-league` |
 
-## brasfoot-data
+## neofoot-data
 
 ```sh
-cargo run --release -p brasfoot-datapack --bin brasfoot-data -- <comando>
+cargo run --release -p neofoot-datapack --bin neofoot-data -- <comando>
 
 convert <pasta do jogo> <saída> --id <dono/nome> --name <nome> [--version <v>]
 validate <pacote> [--on <base>]...

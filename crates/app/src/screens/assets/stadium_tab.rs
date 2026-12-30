@@ -14,9 +14,13 @@ use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::controls;
 use crate::screens::modkit::{self, GOLD, GREEN};
+use crate::screens::widgets;
 use crate::{format, theme};
 
 const GAP: f32 = 10.0;
+/// The picture of a sector, and the space after it.
+const SECTOR_PICTURE: f32 = 30.0;
+const SECTOR_GAP: f32 = 6.0;
 /// The cards' heights: the two of a column add up to the other column's.
 const EXPANSION: f32 = 222.0;
 const NAMING: f32 = 106.0;
@@ -214,9 +218,11 @@ fn expansion_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &m
         let row = Rect::from_min_size(inner.min + vec2(0.0, 30.0 + i as f32 * 33.0), vec2(inner.width(), 28.0));
         let count = t.text("assets-sector-seats", Some(&args([("current", format::thousands(t, current[i] as i64)), ("limit", format::thousands(t, limits[i] as i64))])));
         let bar_right = row.right() - 164.0;
-        line(ui, pos2(row.left(), row.top() + 8.0), Align2::LEFT_CENTER, 140.0, &t.text(SECTORS[i], None), theme::bold(13.0), theme::TEXT);
+        let picture = Rect::from_min_size(pos2(row.left(), row.top() - 2.0), vec2(SECTOR_PICTURE, SECTOR_PICTURE));
+        let left = if widgets::paint_sector(ui.painter(), picture, i) { picture.right() + SECTOR_GAP } else { row.left() };
+        line(ui, pos2(left, row.top() + 8.0), Align2::LEFT_CENTER, 120.0, &t.text(SECTORS[i], None), theme::bold(13.0), theme::TEXT);
         line(ui, pos2(bar_right, row.top() + 8.0), Align2::RIGHT_CENTER, 160.0, &count, theme::regular(12.0), theme::MUTED);
-        bar(ui, Rect::from_min_max(pos2(row.left(), row.top() + 19.0), pos2(bar_right, row.top() + 24.0)), current[i] as f32 / limits[i].max(1) as f32);
+        bar(ui, Rect::from_min_max(pos2(left, row.top() + 19.0), pos2(bar_right, row.top() + 24.0)), current[i] as f32 / limits[i].max(1) as f32);
         state.add[i] = state.add[i].min(room[i]);
         let step = if i == 3 { 50 } else { 500 };
         let field = Rect::from_min_max(pos2(row.right() - 144.0, row.top()), row.max);
@@ -307,7 +313,17 @@ fn prices_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
         line(ui, cell.center_top() + vec2(0.0, 7.0), Align2::CENTER_CENTER, cell.width(), &t.text(key, None), theme::regular(12.0), theme::MUTED);
         let middle = cell.center() + vec2(0.0, 11.0);
         if state.auto {
-            line(ui, middle, Align2::CENTER_CENTER, cell.width(), &t.text("assets-price", Some(&args([("price", state.prices[i].to_string())]))), theme::bold(19.0), theme::TEXT);
+            // the sector's picture before the price, the two centered; the field below takes the
+            // whole tile and leaves no room for it
+            let price = t.text("assets-price", Some(&args([("price", state.prices[i].to_string())])));
+            let width = ui.painter().layout_no_wrap(price.clone(), theme::bold(19.0), theme::TEXT).size().x;
+            let left = middle.x - (SECTOR_PICTURE + SECTOR_GAP + width) / 2.0;
+            let picture = Rect::from_min_size(pos2(left, middle.y - SECTOR_PICTURE / 2.0), vec2(SECTOR_PICTURE, SECTOR_PICTURE));
+            if widgets::paint_sector(ui.painter(), picture, i) {
+                line(ui, pos2(picture.right() + SECTOR_GAP, middle.y), Align2::LEFT_CENTER, cell.width(), &price, theme::bold(19.0), theme::TEXT);
+            } else {
+                line(ui, middle, Align2::CENTER_CENTER, cell.width(), &price, theme::bold(19.0), theme::TEXT);
+            }
         } else {
             let field = Rect::from_center_size(middle, vec2(cell.width() + 12.0, 26.0));
             changed |= number(ui, field, &mut state.prices[i], 1..=MAX_PRICE[i], 1, "$", true);

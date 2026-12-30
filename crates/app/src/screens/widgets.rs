@@ -768,6 +768,18 @@ pub fn paint_generic_cup(ui: &mut egui::Ui, files: &GameFiles, rect: egui::Rect)
     }
 }
 
+/// The seats of a stadium's sector (0 to 3, as its capacity); false in the classic layout, where
+/// a sector is only its name.
+pub fn paint_sector(painter: &egui::Painter, rect: egui::Rect, sector: usize) -> bool {
+    let picture = match sector {
+        0 => picture!("sector-general"),
+        1 => picture!("sector-stand"),
+        2 => picture!("sector-chairs"),
+        _ => picture!("sector-box"),
+    };
+    menu::modern_picture(painter, rect, picture, true)
+}
+
 /// Paints a player's star or world-class star in `rect` (using the jar icon or a glyph fallback).
 pub fn paint_star(ui: &egui::Ui, files: &GameFiles, rect: egui::Rect, star: bool, world_class: bool) {
     let icon = if world_class {

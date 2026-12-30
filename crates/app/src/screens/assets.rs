@@ -21,6 +21,7 @@ use crate::{format, motion, theme};
 use crate::screens::{controls, widgets};
 use crate::glyphs;
 
+mod prices;
 mod stadium_tab;
 
 /// `nomesSetores`
@@ -46,6 +47,8 @@ pub struct AssetsState {
     sort: usize,
     /// The naming-rights offer picked, not signed yet.
     offer: Option<usize>,
+    /// The window of the prices by competition while it is open.
+    competition_prices: Option<Vec<prices::Row>>,
     question: Option<Question>,
     pending: Option<Pending>,
     /// The academy's button closes this and opens the youth panel.
@@ -59,7 +62,7 @@ impl AssetsState {
     pub fn new(s: &mut CareerScreen, club: ClubId) -> Self {
         let career = &mut s.career;
         career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_tick());
-        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, scope: 0, sort: 0, offer: None, question: None, pending: None, open_youth: false, open_classic: false };
+        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, scope: 0, sort: 0, offer: None, competition_prices: None, question: None, pending: None, open_youth: false, open_classic: false };
         state.reset_prices(&career.world, club);
         state
     }
@@ -74,7 +77,7 @@ impl AssetsState {
         let Some(stadium) = world.club(club).stadium else { return };
         let st = world.stadium(stadium);
         let suggested = brasfoot_engine::stadium::default_prices(world, 1, club);
-        self.auto = st.automatic_prices;
+        self.auto = st.automatic_prices && !prices::any_custom(world, club);
         for s in 0..4 {
             let shown = if st.automatic_prices { suggested[s] } else { st.ticket_prices.get(s).copied().unwrap_or(suggested[s]) };
             self.prices[s] = (shown as i64).clamp(1, MAX_PRICE[s]);
@@ -138,6 +141,7 @@ fn upkeep(p: Pillar, level: i32) -> i64 {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
+    prices::take_escape(ctx, state);
     let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "assets", open, vec2(1020.0, 690.0), frame, |ui, open| {
         let career = &mut s.career;
@@ -184,6 +188,7 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
             *open = false;
         }
     });
+    prices::window(s, state, club, ctx, t, files);
     if let Some(reply) = modkit::question_overlay(ctx, t, "assets", &mut state.question)
         && reply == Reply::Yes
         && let Some(Pending::EndNaming) = state.pending.take()

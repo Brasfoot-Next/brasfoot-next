@@ -74,9 +74,12 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
     // the drawing stands on the lower part of its square
     let (left, middle) = (inner.left() + 166.0, hero.center().y + 14.0);
     let of = t.text("assets-pillar-level", Some(&args([("level", shown)])));
-    line(ui, pos2(left, middle - 26.0), Align2::LEFT_CENTER, inner.right() - left, &of, theme::regular(12.0), theme::MUTED);
-    line(ui, pos2(left, middle - 4.0), Align2::LEFT_CENTER, inner.right() - left, &name(shown), theme::bold(16.0), theme::TEXT);
-    steps(ui, Rect::from_min_size(pos2(left, middle + 18.0), vec2(150.0, 6.0)), level, MAX_LEVEL);
+    // a long name takes a second line, and what is around it makes room
+    let words = ui.painter().layout(name(shown), theme::bold(16.0), theme::TEXT, inner.right() - left);
+    let half = words.size().y / 2.0;
+    line(ui, pos2(left, middle - 16.0 - half), Align2::LEFT_CENTER, inner.right() - left, &of, theme::regular(12.0), theme::MUTED);
+    ui.painter().galley(pos2(left, middle - 4.0 - half), words, theme::TEXT);
+    steps(ui, Rect::from_min_size(pos2(left, middle + 8.0 + half), vec2(150.0, 6.0)), level, MAX_LEVEL);
     ui.interact(hero, ui.scope_id().with(("pillar", key)), egui::Sense::hover()).on_hover_text(about(shown));
 
     // the last level has nothing to compare with

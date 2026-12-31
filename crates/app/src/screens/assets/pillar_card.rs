@@ -13,7 +13,7 @@ use super::stadium_tab::{card, line, split, steps, title};
 use super::{Action, AssetsState, act, pillar_key, upkeep};
 use crate::screens::career::CareerScreen;
 use crate::screens::modkit::{GOLD, GREEN};
-use crate::screens::widgets::{self, MarketingPicture};
+use crate::screens::widgets::{self, ClubPicture};
 use crate::{format, theme};
 
 /// The heights inside the card, but for the drawing's, which takes what is left.
@@ -24,7 +24,7 @@ const LEVELS: f32 = 86.0;
 /// A line of the table: what it is, with the level of today and with the next one, and whether
 /// the next one is a gain.
 pub(super) struct Gain {
-    pub picture: Option<MarketingPicture>,
+    pub picture: ClubPicture,
     pub caption: String,
     pub now: String,
     pub next: String,
@@ -53,9 +53,7 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
     let next = other.unwrap_or(level);
     let mut rows = gains(t, level, next);
     let monthly = |level: i32| format::mi(t, upkeep(pillar, level));
-    // a table has pictures in every line or in none
-    let picture = rows.iter().any(|gain| gain.picture.is_some()).then_some(MarketingPicture::Upkeep);
-    rows.push(Gain { picture, caption: t.text("assets-pillar-upkeep", None), now: monthly(level), next: monthly(next), better: false });
+    rows.push(Gain { picture: ClubPicture::Upkeep, caption: t.text("assets-pillar-upkeep", None), now: monthly(level), next: monthly(next), better: false });
 
     // from the bottom up, and the drawing takes the rest
     let strip = Rect::from_min_max(pos2(inner.left(), inner.bottom() - LEVELS), inner.max);
@@ -89,12 +87,8 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
             ui.painter().rect_filled(row, 4.0, theme::PANEL);
         }
         let middle = row.center().y;
-        let mut left = row.left() + 10.0;
-        if let Some(picture) = gain.picture {
-            widgets::paint_marketing_picture(ui, Rect::from_center_size(pos2(left + 9.0, middle), vec2(20.0, 20.0)), picture, true);
-            left += 25.0;
-        }
-        line(ui, pos2(left, middle), Align2::LEFT_CENTER, 180.0, &gain.caption, theme::regular(13.0), theme::MUTED);
+        widgets::paint_club_picture(ui, Rect::from_center_size(pos2(row.left() + 19.0, middle), vec2(20.0, 20.0)), gain.picture, true);
+        line(ui, pos2(row.left() + 35.0, middle), Align2::LEFT_CENTER, 180.0, &gain.caption, theme::regular(13.0), theme::MUTED);
         line(ui, pos2(columns[0], middle), Align2::RIGHT_CENTER, 140.0, &gain.now, theme::bold(13.0), theme::TEXT);
         if other.is_some() {
             line(ui, pos2(columns[1], middle), Align2::RIGHT_CENTER, 130.0, &gain.next, theme::bold(13.0), if gain.better && next > level { GREEN } else { theme::TEXT });

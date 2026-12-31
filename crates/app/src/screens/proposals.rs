@@ -14,7 +14,7 @@ use crate::screens::controls;
 
 /// The master sponsor offers, while there are any.
 pub fn master_window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, _files: &GameFiles) {
-    let offers = s.career.world.mods.master_sponsor.offers.clone();
+    let offers = neofoot_systems::staff::master_sponsor(&s.career.world).offers.clone();
     let mut open = !offers.is_empty() && s.career.human_club().is_some();
     if !open {
         return;
@@ -63,7 +63,7 @@ pub fn master_window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, 
 
 /// The investor's offer, while it waits.
 pub fn investor_window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, _files: &GameFiles) {
-    let Some(offer) = s.career.world.mods.investor.shown.clone() else { return };
+    let Some(offer) = neofoot_systems::staff::investor_state(&s.career.world).shown.clone() else { return };
     let Some(me) = s.career.human_club() else { return };
     let club = s.career.world.club(me).name.clone();
     let investor = neofoot_model::brands::owner(offer.investor);

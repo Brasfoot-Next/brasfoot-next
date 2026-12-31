@@ -1,9 +1,10 @@
-//! The messages of a room. They travel through the relay (`server/relay`) as binary frames,
-//! compressed CBOR (`sync::encode`), split in pieces when big (`wire`).
+//! The messages of a room. They travel through the relay or Cloudflare Official Server as
+//! binary frames, compressed CBOR (`sync::encode`), split in pieces when big (`wire`).
 
 use neofoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
 use serde::{Deserialize, Serialize};
 
+use crate::rules::{AutoSubPlan, CustomClubSpec, OfferRejectReason, RoomPodium, RoomRules};
 use crate::sync::Changes;
 
 /// The secret that says who a player is, kept on his computer or browser; never shown.
@@ -12,11 +13,11 @@ pub type PlayerKey = String;
 /// The number the relay gives each connection.
 pub type PeerId = u32;
 
-/// The most human coaches in a room.
-pub const MAX_COACHES: usize = 8;
+/// The most human coaches in a room (supports a full 20-club national league).
+pub const MAX_COACHES: usize = 20;
 
 /// The version of these messages; a room only takes peers that speak the same one.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
@@ -34,17 +35,54 @@ pub struct Member {
     pub coach: Option<CoachId>,
     pub online: bool,
     pub ready: bool,
+    /// Consecutive timed/forced rounds missed without marking Ready.
+    #[serde(default)]
+    pub afk_streak: u8,
+    /// Pre-round automatic substitution plan (Daily League & offline stand-in).
+    #[serde(default)]
+    pub auto_sub: AutoSubPlan,
+    /// Optional official account id (Discord / email account for Official Rooms).
+    #[serde(default)]
+    pub account_id: Option<String>,
 }
 
 /// What the room is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Phase {
-    /// The players change their clubs; the days go on when they are all ready.
-    Planning,
-    /// The host plays the days.
+    /// Pre-game lobby: players join, pick/draw/create clubs, host adjusts rules and starts.
+    Lobby,
+    /// The players manage their clubs; the round advances when all are ready or deadline hits.
+    Planning {
+        #[serde(default)]
+        deadline_unix: Option<i64>,
+    },
+    /// The host/server advances calendar days until the next matchday (skipping empty days).
     Simulating { day: i32 },
     /// The live round: the host plays the minutes.
     Round,
+    /// The room reached its target season limit: final podium and weighted ranking.
+    Finished { podium: RoomPodium },
+}
+
+impl Phase {
+    pub fn is_planning(&self) -> bool {
+        matches!(self, Phase::Planning { .. })
+    }
+
+    pub fn is_lobby(&self) -> bool {
+        matches!(self, Phase::Lobby)
+    }
+
+    pub fn is_finished(&self) -> bool {
+        matches!(self, Phase::Finished { .. })
+    }
+
+    pub fn deadline_unix(&self) -> Option<i64> {
+        match self {
+            Phase::Planning { deadline_unix } => *deadline_unix,
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,6 +90,11 @@ pub struct RoomState {
     pub name: String,
     pub members: Vec<Member>,
     pub phase: Phase,
+    #[serde(default)]
+    pub rules: RoomRules,
+    /// Count of completed match rounds in this room.
+    #[serde(default)]
+    pub round_number: u32,
 }
 
 impl RoomState {
@@ -68,6 +111,10 @@ impl RoomState {
         self.members.iter().filter(|m| m.online && m.coach.is_some())
     }
 
+    pub fn coach_count(&self) -> usize {
+        self.members.iter().filter(|m| m.coach.is_some()).count()
+    }
+
     pub fn all_ready(&self) -> bool {
         self.coaches_online().all(|m| m.ready)
     }
@@ -77,12 +124,28 @@ impl RoomState {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToHost {
     /// The first message: who he is and the copy of the career he has, if any.
-    Hello { key: PlayerKey, name: String, protocol: u32, app_version: String, copy: Option<(String, u64)> },
+    Hello {
+        key: PlayerKey,
+        name: String,
+        protocol: u32,
+        app_version: String,
+        copy: Option<(String, u64)>,
+        #[serde(default)]
+        account_id: Option<String>,
+    },
     /// What he changed in his world since the last state he got.
     Changes { seq: u32, changes: Changes },
-    /// He takes a club without a human coach.
-    TakeClub { club: ClubId, coach_name: String, nationality: i32 },
+    /// He takes a club (`None` draws randomly among eligible clubs), optionally rebranding it
+    /// in `CreateOwnClub` mode.
+    TakeClub {
+        club: Option<ClubId>,
+        coach_name: String,
+        nationality: i32,
+        #[serde(default)]
+        custom_club: Option<CustomClubSpec>,
+    },
     Ready(bool),
+    SetAutoSub(AutoSubPlan),
     Chat(String),
     /// A move in the live round (`round`).
     Round(RoundMove),
@@ -90,6 +153,8 @@ pub enum ToHost {
     Offer(Offer),
     /// The owner's answer to an offer he got.
     OfferAnswer { offer: Offer, accepted: bool },
+    /// A counter-offer sent back by the selling coach with a new fee.
+    CounterOffer { offer: Offer, new_fee: i32 },
 }
 
 /// An offer between two humans of the room (`l.a` asked the selling coach on the same screen;
@@ -104,6 +169,12 @@ pub struct Offer {
     pub player: PlayerId,
     pub buyer: ClubId,
     pub fee: i32,
+    /// Optional unix timestamp (seconds) after which the offer expires automatically.
+    #[serde(default)]
+    pub expires_at_unix: Option<i64>,
+    /// If set, this offer is a counter-offer referencing an earlier offer id.
+    #[serde(default)]
+    pub counter_of: Option<u32>,
 }
 
 /// The host to one peer or to all.
@@ -130,6 +201,12 @@ pub enum ToPeer {
     Offer(Offer),
     /// The answer to an offer he made.
     OfferAnswer { offer: Offer, accepted: bool },
+    /// An offer was rejected by room rules (e.g. official market anti-cheat band).
+    OfferRejected { id: u32, reason: OfferRejectReason },
+    /// A counter-offer arrived for the buyer to accept or decline.
+    CounterOffer { offer: Offer, new_fee: i32 },
+    /// The player was evicted from their club (e.g. consecutive AFK rounds).
+    Evicted { reason: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +214,9 @@ pub enum Refusal {
     Full,
     Version,
     Banned,
+    AccountRequired,
+    RoomFinished,
+    ClosedMidSeason,
 }
 
 /// What a player does in the live round's substitutions window.

@@ -12,7 +12,7 @@ use crate::awards::coaches::campaigns;
 use crate::awards::season::Season;
 use crate::config::Switch;
 use crate::economy::{MI, year};
-use crate::staff::my_club;
+use crate::staff::{investor_state, investor_state_mut, my_club};
 use crate::{Mod, sorte};
 
 /// `CHANCE`: the yearly chance (%) of an offer for a club without an owner.
@@ -21,12 +21,11 @@ pub const CHANCE: i32 = 15;
 impl Mod<'_> {
     /// `Investidor.carregar()`: true on the first load of a save with no state. A save without a
     /// name never loads (`Objects.equals(null, null)`), and its state stays as the statics start.
-    fn load_investor(&mut self) -> bool {
-        if self.world.game.save_name.is_none() || self.sys.investor_loaded {
+    fn load_investor(&mut self, club_id: i32) -> bool {
+        if self.world.game.save_name.is_none() || !self.sys.investor_loaded.insert(club_id) {
             return false;
         }
-        self.sys.investor_loaded = true;
-        self.world.mods.investor == InvestorState::default()
+        *investor_state(self.world) == InvestorState::default()
     }
 
     /// `Investidor.tick()`
@@ -35,11 +34,11 @@ impl Mod<'_> {
         if !self.sys.config.on(Switch::Investor) {
             return;
         }
-        let first = self.load_investor();
+        let id = self.world.club(club).id;
+        let first = self.load_investor(id);
         let year = year(self.world);
         let today = self.today_date();
-        let id = self.world.club(club).id;
-        let state = &mut self.world.mods.investor;
+        let state = investor_state_mut(self.world);
         if id != state.club {
             state.club = id;
             state.complaints = 0;
@@ -48,29 +47,30 @@ impl Mod<'_> {
             // a save that never had this feature: this year's injection counts as paid
             state.year_paid = year;
         }
-        if self.club(club).has_owner && self.world.mods.investor.year_paid < year {
-            self.world.mods.investor.year_paid = year;
+        if self.club(club).has_owner && investor_state(self.world).year_paid < year {
+            investor_state_mut(self.world).year_paid = year;
             self.pay_owner_injection(club);
         }
-        if self.world.mods.investor.year_drawn < year {
-            self.world.mods.investor.year_drawn = year;
-            self.world.mods.investor.offer = None;
+        if investor_state(self.world).year_drawn < year {
+            let state = investor_state_mut(self.world);
+            state.year_drawn = year;
+            state.offer = None;
             if !self.club(club).has_owner && sorte!(self, "Investidor").next_int_bounded(100) < CHANCE {
                 self.schedule_investor(club, year, today);
             }
         }
         if std::mem::take(&mut self.sys.investor_test_request) {
             let offer = self.investor_offer(club, today);
-            self.world.mods.investor.offer = Some(offer);
+            investor_state_mut(self.world).offer = Some(offer);
         }
-        if let Some(offer) = self.world.mods.investor.offer.clone()
+        if let Some(offer) = investor_state(self.world).offer.clone()
             && today >= offer.day
-            && self.world.mods.investor.shown.is_none()
+            && investor_state(self.world).shown.is_none()
         {
-            self.world.mods.investor.offer = None;
+            investor_state_mut(self.world).offer = None;
             if !self.club(club).has_owner {
                 // the offer screen (oferecer), answered with accept_investor or refuse_investor
-                self.world.mods.investor.shown = Some(offer);
+                investor_state_mut(self.world).shown = Some(offer);
             }
         }
     }
@@ -94,7 +94,7 @@ impl Mod<'_> {
         let f = self.runtime.clock.fields(day);
         let date = f.year * 10_000 + (f.month + 1) * 100 + f.day;
         let offer = self.investor_offer(club, today.max(date));
-        self.world.mods.investor.offer = Some(offer);
+        investor_state_mut(self.world).offer = Some(offer);
     }
 
     /// `Investidor.proposta(ah)`: the offer grows with the club's reputation.
@@ -114,7 +114,7 @@ impl Mod<'_> {
         if k.owner_funding <= 0 || k.owner_since >= year {
             return;
         }
-        let value = if self.world.mods.investor.complaints == 1 { java_round(k.owner_funding as f64 * 0.6) } else { k.owner_funding };
+        let value = if investor_state(self.world).complaints == 1 { java_round(k.owner_funding as f64 * 0.6) } else { k.owner_funding };
         self.world.club_income(club, value.min(i32::MAX as i64) as i32, 9);
         // Jornal.noticia: the injection's news is not ported
     }
@@ -126,17 +126,17 @@ impl Mod<'_> {
 
     /// The player accepts the offer on the screen (`Investidor.aceitar`).
     pub fn accept_investor(&mut self) {
-        let Some(offer) = self.world.mods.investor.shown.take() else { return };
+        let Some(offer) = investor_state_mut(self.world).shown.take() else { return };
         let Some(club) = my_club(self.world) else { return };
         if self.club(club).has_owner {
             return;
         }
         self.sell_human_club(club, offer.investor, offer.now, offer.yearly);
         // the purchase year already got its money: the yearly injection starts next season
-        self.load_investor();
-        let year = year(self.world);
         let id = self.world.club(club).id;
-        let state = &mut self.world.mods.investor;
+        self.load_investor(id);
+        let year = year(self.world);
+        let state = investor_state_mut(self.world);
         state.year_paid = year;
         state.complaints = 0;
         state.club = id;
@@ -146,7 +146,7 @@ impl Mod<'_> {
 
     /// The player turns the offer down (the screen's "Recusar"): only news.
     pub fn refuse_investor(&mut self) {
-        self.world.mods.investor.shown = None;
+        investor_state_mut(self.world).shown = None;
     }
 
     /// `Investidor.fimDeTemporada(Temporada)`: the owner compares the final place with the one
@@ -167,15 +167,16 @@ impl Mod<'_> {
 
     /// `Investidor.avaliar(ah, Temporada)`: the owner's patience; true when he gives up.
     fn judge_owner(&mut self, club: ClubId, t: &Season) -> bool {
-        self.load_investor();
+        let id = self.world.club(club).id;
+        self.load_investor(id);
         let since = self.club(club).owner_since;
         let Some(campaign) = campaigns(self.world).get(&club).cloned() else { return false };
-        let state = &self.world.mods.investor;
+        let state = investor_state(self.world);
         if since >= t.year || state.year_judged >= t.year {
             return false;
         }
         let title = t.league_champion(self.world, club) || t.continental_champion(self.world, club);
-        let state = &mut self.world.mods.investor;
+        let state = investor_state_mut(self.world);
         state.year_judged = t.year;
         let mut gives_up = false;
         if title || campaign.position <= campaign.expected {

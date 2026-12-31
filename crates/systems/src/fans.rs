@@ -18,9 +18,9 @@ use crate::config::Switch;
 /// `MAX_MOTIVOS`
 const MAX_REASONS: usize = 10;
 
-/// `Torcida.tecnico()`: the first human coach.
+/// `Torcida.tecnico()`: the active human coach.
 fn coach(world: &World) -> Option<CoachId> {
-    world.game.human_coaches.first().copied()
+    crate::staff::my_coach(world)
 }
 
 /// `Torcida.confianca()`: the game's fan confidence (0-100); 60 when unknown.
@@ -59,12 +59,11 @@ fn idols(world: &World, club: ClubId) -> HashSet<i32> {
 
 impl Mod<'_> {
     /// `Torcida.carregar()`: true on the first load of a save with no state yet.
-    fn load_fans(&mut self) -> bool {
-        if self.sys.fans_loaded {
+    fn load_fans(&mut self, club_id: i32) -> bool {
+        if !self.sys.fans_loaded.insert(club_id) {
             return false;
         }
-        self.sys.fans_loaded = true;
-        self.world.mods.fans.is_empty()
+        crate::staff::fans_state(self.world).is_empty()
     }
 
     /// `Torcida.tick()`
@@ -74,7 +73,8 @@ impl Mod<'_> {
         if !self.sys.config.on(Switch::Fans) {
             return;
         }
-        let first = self.load_fans();
+        let club_id = self.world.club(club).id;
+        let first = self.load_fans(club_id);
         let mut now: JavaHashMap<String, PlayerId> = JavaHashMap::new();
         for &p in &self.world.club(club).squad {
             now.insert(player_key(self.world, p), p);
@@ -85,7 +85,7 @@ impl Mod<'_> {
                 academy_now.insert(player_key(self.world, p), ());
             }
         }
-        let state = self.world.mods.fans.clone();
+        let state = crate::staff::fans_state(self.world).clone();
         let mut before: JavaHashMap<String, i32> = JavaHashMap::new();
         for (k, v) in &state.squad {
             before.insert(k.clone(), *v);
@@ -145,7 +145,7 @@ impl Mod<'_> {
         }
 
         let squad = now.iter().map(|(k, &p)| (k.clone(), self.world.player(p).strength)).collect();
-        let fans = &mut self.world.mods.fans;
+        let fans = crate::staff::fans_state_mut(self.world);
         fans.squad = squad;
         fans.academy = academy_now.iter().map(|(k, _)| k.clone()).collect();
     }
@@ -155,7 +155,7 @@ impl Mod<'_> {
         let c = self.world.coach_mut(coach);
         c.fan_support = (c.fan_support + change).clamp(0, 100);
         let day = self.world.today_millis();
-        let reasons = &mut self.world.mods.fans.reasons;
+        let reasons = &mut crate::staff::fans_state_mut(self.world).reasons;
         reasons.push(FanReason { day, change, why });
         while reasons.len() > MAX_REASONS {
             reasons.remove(0);
@@ -168,9 +168,10 @@ impl Mod<'_> {
         if !self.sys.config.on(Switch::Fans) {
             return;
         }
+        let club_id = self.world.coach(me).club_id.map_or(0, |c| self.world.club(c).id);
         // the first load takes no snapshot: the next tick of the run is not a first one, so
         // every player then looks like a new signing, as in the original
-        self.load_fans();
+        self.load_fans(club_id);
         self.fans_change(me, change, why);
     }
 

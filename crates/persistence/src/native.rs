@@ -67,6 +67,9 @@ pub struct OnlineMeta {
     pub cohosts: Vec<String>,
     #[serde(default)]
     pub listed: bool,
+    /// Serialized Multiplayer v2 room rules (JSON), kept optional for backwards compatibility.
+    #[serde(default)]
+    pub rules_json: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

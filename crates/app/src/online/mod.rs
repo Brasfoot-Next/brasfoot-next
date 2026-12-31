@@ -11,6 +11,7 @@ use neofoot_i18n::{Translator, args};
 use neofoot_model::ids::{ClubId, CoachId, MatchId, PlayerId};
 use neofoot_model::world::World;
 use neofoot_online::protocol::{Phase, PlayerKey, Refusal, Role, RoomState, RoundFrame, RoundMove, ToHost, ToPeer};
+use neofoot_online::rules::{AutoSubPlan, ClubSelectionMode, CustomClubSpec, OfferRejectReason, RoomFormat, RoomRules, apply_custom_club, season_limit_reached};
 use neofoot_online::session::{Host, HostEvent, Out, PeerEvent, Player, Target};
 use neofoot_online::sync::Arena;
 use neofoot_online::wire::Assembler;
@@ -101,6 +102,8 @@ pub struct Online {
     pub force: bool,
     /// Offers of other humans for his players, waiting for his answer.
     pub offers: Vec<neofoot_online::protocol::Offer>,
+    /// Counter-offers received back for players this coach tried to buy: `(original_offer, new_fee)`.
+    pub counter_offers: Vec<(neofoot_online::protocol::Offer, i32)>,
     next_offer: u32,
     /// What the connection was opened with, to open it again.
     pub password: String,
@@ -151,6 +154,7 @@ impl Online {
             force: false,
             leave: false,
             offers: Vec::new(),
+            counter_offers: Vec::new(),
             next_offer: 0,
             password: String::new(),
             identity: identity::Identity::load(),
@@ -204,7 +208,11 @@ impl Online {
     }
 
     pub fn phase(&self) -> Phase {
-        self.room().map_or(Phase::Planning, |r| r.phase.clone())
+        self.room().map_or(Phase::Planning { deadline_unix: None }, |r| r.phase.clone())
+    }
+
+    pub fn rules(&self) -> RoomRules {
+        self.room().map(|r| r.rules.clone()).unwrap_or_default()
     }
 
     fn send_outs(&mut self, outs: Vec<Out>) {
@@ -240,16 +248,77 @@ impl Online {
     /// on his own screen.
     pub fn send_offer(&mut self, world: &World, player: PlayerId, buyer: ClubId, fee: i32) {
         self.next_offer += 1;
-        let offer = neofoot_online::protocol::Offer { id: self.next_offer, from: String::new(), from_name: String::new(), player, buyer, fee };
+        let ttl = self.rules().offer_ttl_seconds;
+        let expires_at_unix = (ttl > 0).then(|| unix_now() + ttl as i64);
+        let offer = neofoot_online::protocol::Offer {
+            id: self.next_offer,
+            from: String::new(),
+            from_name: String::new(),
+            player,
+            buyer,
+            fee,
+            expires_at_unix,
+            counter_of: None,
+        };
         match &mut self.side {
             Side::Host(h) => {
                 let (outs, event) = h.offer(world, offer);
                 self.send_outs(outs);
-                if let Some(HostEvent::OfferAnswer { offer, accepted }) = event {
-                    offer_answered(world, &offer, accepted);
+                match event {
+                    Some(HostEvent::OfferAnswer { offer, accepted }) => offer_answered(world, &offer, accepted),
+                    Some(HostEvent::OfferRejected { reason, .. }) => offer_rejected(reason),
+                    _ => {}
                 }
             }
             Side::Player(_) => self.conn.to_host(&ToHost::Offer(offer)),
+        }
+    }
+
+    /// Sends a counter-offer back to the buyer with `new_fee`.
+    pub fn send_counter_offer(&mut self, world: &World, index: usize, new_fee: i32) {
+        if index >= self.offers.len() {
+            return;
+        }
+        let offer = self.offers.remove(index);
+        match &mut self.side {
+            Side::Host(h) => {
+                let (outs, event) = h.counter_offer(world, offer, new_fee);
+                self.send_outs(outs);
+                match event {
+                    Some(HostEvent::CounterOffer { offer, new_fee }) => self.counter_offers.push((offer, new_fee)),
+                    Some(HostEvent::OfferRejected { reason, .. }) => offer_rejected(reason),
+                    _ => {}
+                }
+            }
+            Side::Player(_) => self.conn.to_host(&ToHost::CounterOffer { offer, new_fee }),
+        }
+    }
+
+    /// Updates pre-round automatic substitution plan for this coach.
+    pub fn set_auto_sub(&mut self, plan: AutoSubPlan) {
+        match &mut self.side {
+            Side::Host(h) => {
+                let outs = h.set_auto_sub(plan);
+                self.send_outs(outs);
+            }
+            Side::Player(_) => self.conn.to_host(&ToHost::SetAutoSub(plan)),
+        }
+    }
+
+    /// Host starts the match career from `Phase::Lobby`.
+    pub fn start_room(&mut self) {
+        let deadline = next_turn_deadline(&self.rules());
+        if let Side::Host(h) = &mut self.side {
+            let outs = h.start_room(deadline);
+            self.send_outs(outs);
+        }
+    }
+
+    /// Host updates room rules while still in `Phase::Lobby`.
+    pub fn update_rules(&mut self, rules: RoomRules) {
+        if let Side::Host(h) = &mut self.side {
+            let outs = h.update_rules(rules);
+            self.send_outs(outs);
         }
     }
 
@@ -316,10 +385,10 @@ impl Online {
         }
     }
 
-    /// The player asks for a club.
-    pub fn take_club(&mut self, club: ClubId, coach_name: &str, nationality: i32) {
+    /// The player asks for a club (`None` = random draw), optionally creating a custom club.
+    pub fn take_club(&mut self, club: Option<ClubId>, coach_name: &str, nationality: i32, custom_club: Option<CustomClubSpec>) {
         if let Side::Player(_) = self.side {
-            self.conn.to_host(&ToHost::TakeClub { club, coach_name: coach_name.to_owned(), nationality });
+            self.conn.to_host(&ToHost::TakeClub { club, coach_name: coach_name.to_owned(), nationality, custom_club });
         }
     }
 
@@ -357,6 +426,7 @@ impl Online {
             members: room.map(|r| r.members.iter().map(|m| OnlineMember { key: m.key.clone(), name: m.name.clone(), coach: m.coach.map(|c| c.0) }).collect()).unwrap_or_default(),
             cohosts: room.map(|r| r.members.iter().filter(|m| m.role == Role::CoHost).map(|m| m.key.clone()).collect()).unwrap_or_default(),
             listed: self.listed,
+            rules_json: room.and_then(|r| serde_json::to_string(&r.rules).ok()),
         }
     }
 
@@ -483,6 +553,9 @@ impl Online {
                                     Refusal::Full => "online-closed-full",
                                     Refusal::Version => "online-closed-version",
                                     Refusal::Banned => "online-closed-banned",
+                                    Refusal::AccountRequired => "online-closed-account",
+                                    Refusal::RoomFinished => "online-closed-finished",
+                                    Refusal::ClosedMidSeason => "online-closed-mid-season",
                                 };
                                 self.closed = Some(t.text(key, None));
                                 happenings.push(Happening::Closed(t.text(key, None)));
@@ -493,6 +566,12 @@ impl Online {
                                 if let Some(c) = career.as_deref() {
                                     offer_answered(&c.world, &offer, accepted);
                                 }
+                            }
+                            Some(PeerEvent::OfferRejected { reason, .. }) => offer_rejected(reason),
+                            Some(PeerEvent::CounterOffer { offer, new_fee }) => self.counter_offers.push((offer, new_fee)),
+                            Some(PeerEvent::Evicted { reason }) => {
+                                self.note(reason.clone());
+                                crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Warning, crate::notices::Text::key_with("online-evicted-notice", &[("reason", reason)])));
                             }
                             Some(PeerEvent::Round(frame)) => {
                                 if let Some(c) = career.as_deref_mut()
@@ -586,8 +665,11 @@ impl Online {
         let key = p.key.clone();
         let name = p.name.clone();
         let id = p.career_id.clone().unwrap_or_default();
-        let mut host = Host::new(&career.world, id.clone(), room.as_ref().map(|r| r.name.clone()).unwrap_or_default(), key.clone(), name, career.me, env!("CARGO_PKG_VERSION").to_owned());
+        let rules = room.as_ref().map(|r| r.rules.clone()).unwrap_or_default();
+        let mut host = Host::new_with_rules(&career.world, id.clone(), room.as_ref().map(|r| r.name.clone()).unwrap_or_default(), key.clone(), name, career.me, env!("CARGO_PKG_VERSION").to_owned(), rules);
         if let Some(room) = room {
+            host.room.phase = room.phase;
+            host.room.round_number = room.round_number;
             for m in room.members {
                 if m.key == key {
                     continue;
@@ -615,16 +697,41 @@ fn copy_career(save: &[u8], config: &str, career_id: &str, title: &str, files: &
 
 /// The room's members as the host's save remembers them, for the room it opens again.
 pub fn host_session(career: &Career, key: &str, name: &str, title: &str) -> Host {
+    let rules = career
+        .online
+        .as_ref()
+        .and_then(|o| o.rules_json.as_deref())
+        .and_then(|j| serde_json::from_str::<RoomRules>(j).ok())
+        .unwrap_or_else(|| {
+            let mut r = RoomRules::private_default();
+            r.use_lobby = false;
+            r
+        });
+    host_session_with_rules(career, key, name, title, rules)
+}
+
+/// Starts a host session with explicit Multiplayer v2 rules.
+pub fn host_session_with_rules(career: &Career, key: &str, name: &str, title: &str, rules: RoomRules) -> Host {
     let id = career.online.as_ref().map(|o| o.career_id.clone()).filter(|id| !id.is_empty()).unwrap_or_else(|| identity::random_hex(12));
     let me = career.my_coach();
-    let mut host = Host::new(&career.world, id, title.to_owned(), key.to_owned(), name.to_owned(), me, env!("CARGO_PKG_VERSION").to_owned());
+    let mut host = Host::new_with_rules(&career.world, id, title.to_owned(), key.to_owned(), name.to_owned(), me, env!("CARGO_PKG_VERSION").to_owned(), rules);
     if let Some(meta) = &career.online {
         for m in &meta.members {
             if m.key == key {
                 continue;
             }
             let role = if meta.cohosts.contains(&m.key) { Role::CoHost } else { Role::Player };
-            host.room.members.push(neofoot_online::protocol::Member { key: m.key.clone(), name: m.name.clone(), role, coach: m.coach.map(CoachId), online: false, ready: false });
+            host.room.members.push(neofoot_online::protocol::Member {
+                key: m.key.clone(),
+                name: m.name.clone(),
+                role,
+                coach: m.coach.map(CoachId),
+                online: false,
+                ready: false,
+                afk_streak: 0,
+                auto_sub: AutoSubPlan::default(),
+                account_id: None,
+            });
         }
     }
     host
@@ -679,7 +786,7 @@ pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
     }
     let phase = online.phase();
     if online.last_phase.as_ref() != Some(&phase) {
-        if phase == Phase::Planning && online.last_phase.is_some() {
+        if phase.is_planning() && online.last_phase.is_some() {
             // the days stopped: the copy (or the host's save) is written
             if !s.career.saving() {
                 let _ = s.career.save_in_background();
@@ -695,7 +802,11 @@ pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
 
 fn host_event(s: &mut CareerScreen, online: &mut Online, event: HostEvent, t: &Translator, now: f64) {
     match event {
-        HostEvent::TakeClub { key, club, coach_name, nationality } => {
+        HostEvent::TakeClub { key, club, coach_name, nationality, custom_club } => {
+            if let Some(spec) = custom_club {
+                let balanced = matches!(online.rules().selection, ClubSelectionMode::CreateOwnClub { balanced_squad: true });
+                apply_custom_club(&mut s.career.world, club, &spec, balanced);
+            }
             s.career.add_room_coach(club, &coach_name, nationality);
             let Some(&coach) = s.career.world.game.human_coaches.last() else { return };
             let Side::Host(h) = &mut online.side else { return };
@@ -709,20 +820,49 @@ fn host_event(s: &mut CareerScreen, online: &mut Online, event: HostEvent, t: &T
         HostEvent::Chat { .. } => {}
         HostEvent::Offer(offer) => online.offers.push(offer),
         HostEvent::OfferAnswer { offer, accepted } => offer_answered(&s.career.world, &offer, accepted),
+        HostEvent::CounterOffer { offer, new_fee } => online.counter_offers.push((offer, new_fee)),
+        HostEvent::OfferRejected { reason, .. } => offer_rejected(reason),
     }
 }
 
-/// The host: with everyone ready, the room goes on, the days pass until something asks for
-/// a player, and the room stops for them again.
+/// The host: with everyone ready (or when the turn deadline hits), the room advances directly
+/// to the next matchday (skipping empty calendar days), plays the round, and checks season
+/// limits & AFK streaks.
 fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: &Translator) {
     let phase = online.phase();
     match phase {
-        Phase::Planning => {
-            if !(online.force || online.room().is_some_and(RoomState::all_ready)) || s.round_open {
+        Phase::Lobby | Phase::Finished { .. } => {}
+        Phase::Planning { deadline_unix } => {
+            // Expire timed offers automatically
+            let now_unix = unix_now();
+            online.offers.retain(|o| o.expires_at_unix.is_none_or(|exp| exp > now_unix));
+
+            let timed_out = deadline_unix.is_some_and(|d| now_unix >= d);
+            if timed_out {
+                ctx.request_repaint();
+            }
+            if !(online.force || timed_out || online.room().is_some_and(RoomState::all_ready)) || s.round_open {
                 return;
             }
+            let was_forced_or_timed = online.force || timed_out;
             online.force = false;
+            if was_forced_or_timed {
+                if let Side::Host(h) = &mut online.side {
+                    let (evicted, outs) = h.record_round_readiness(&mut s.career.world);
+                    online.send_outs(outs);
+                    for (_, name, _) in evicted {
+                        online.note(format!("{name} foi removido por inatividade (clube voltou para a IA)."));
+                    }
+                }
+            }
             online.flush(&s.career);
+            if season_limit_reached(&s.career.world, &online.rules()) {
+                if let Side::Host(h) = &mut online.side {
+                    let (_, outs) = h.finish_room(&s.career.world);
+                    online.send_outs(outs);
+                }
+                return;
+            }
             if s.career.world.mods.pre_season.is_some() {
                 // everyone left the pre-season window: the season starts (`f.az()`)
                 if let Err(e) = s.career.start_season() {
@@ -742,6 +882,13 @@ fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: 
         }
         Phase::Simulating { .. } => {
             if online.advanced && stops_for_room(s) {
+                if season_limit_reached(&s.career.world, &online.rules()) {
+                    if let Side::Host(h) = &mut online.side {
+                        let (_, outs) = h.finish_room(&s.career.world);
+                        online.send_outs(outs);
+                    }
+                    return;
+                }
                 stop_days(s, online);
                 return;
             }
@@ -777,19 +924,17 @@ fn set_phase(online: &mut Online, phase: Phase) {
 
 fn stop_days(s: &mut CareerScreen, online: &mut Online) {
     online.flush(&s.career);
-    set_phase(online, Phase::Planning);
+    let deadline_unix = next_turn_deadline(&online.rules());
+    set_phase(online, Phase::Planning { deadline_unix });
 }
 
-/// What stops the days for the room: a match of a human club, the season's end, the
-/// pre-season, an offer or a window of the game that asks for the host.
+/// What stops the days for the room: ONLY an actual matchday of a human club, season end, or
+/// pre-season (skipping empty calendar days so 1 turn = 1 real match!).
 fn stops_for_room(s: &CareerScreen) -> bool {
     let world = &s.career.world;
     world.game.season_over
         || !s.career.waiting_clubs().is_empty()
         || world.mods.pre_season.is_some()
-        || !s.career.systems.squad_offers.is_empty()
-        || !world.mods.master_sponsor.offers.is_empty()
-        || world.mods.investor.shown.is_some()
         || s.awards.is_some()
         || s.summary.is_some()
 }
@@ -1058,4 +1203,51 @@ fn offer_answered(world: &World, offer: &neofoot_online::protocol::Offer, accept
     let name = world.players.get(offer.player.index()).map(|p| p.name.clone()).unwrap_or_default();
     let (kind, key) = if accepted { (crate::notices::Kind::Info, "online-offer-accepted") } else { (crate::notices::Kind::Warning, "online-offer-declined") };
     crate::notices::push(crate::notices::Notice::new(kind, crate::notices::Text::key_with(key, &[("player", name)])));
+}
+
+fn offer_rejected(reason: OfferRejectReason) {
+    let key = match reason {
+        OfferRejectReason::FeeTooLow => "online-offer-reject-low",
+        OfferRejectReason::FeeTooHigh => "online-offer-reject-high",
+        OfferRejectReason::InsufficientCash => "online-offer-reject-cash",
+        OfferRejectReason::NotOwnedByTarget => "online-offer-reject-unavailable",
+        OfferRejectReason::Expired => "online-offer-reject-expired",
+        OfferRejectReason::SameClub => "online-offer-reject-same-club",
+    };
+    crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Warning, crate::notices::Text::key(key)));
+}
+
+pub fn unix_now() -> i64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        (js_sys::Date::now() / 1000.0) as i64
+    }
+}
+
+fn next_turn_deadline(rules: &RoomRules) -> Option<i64> {
+    let now = unix_now();
+    match &rules.format {
+        RoomFormat::Lightning { turn_seconds, .. } => Some(now + (*turn_seconds).max(30) as i64),
+        RoomFormat::Private { turn_seconds } => turn_seconds.map(|s| now + s.max(15) as i64),
+        RoomFormat::DailyLeague { schedule_hours_utc, .. } => {
+            if schedule_hours_utc.is_empty() {
+                return None;
+            }
+            let secs_per_day = 86_400i64;
+            let day_start = now - now.rem_euclid(secs_per_day);
+            let mut hours = schedule_hours_utc.clone();
+            hours.sort_unstable();
+            for h in &hours {
+                let candidate = day_start + (*h as i64) * 3600;
+                if candidate > now + 60 {
+                    return Some(candidate);
+                }
+            }
+            Some(day_start + secs_per_day + (hours[0] as i64) * 3600)
+        }
+    }
 }

@@ -1,4 +1,5 @@
-// End-to-end test of the relay against `wrangler dev` (RELAY=http://localhost:8787 npm test).
+// End-to-end tests for NeoFoot Multiplayer v2 Relay + Official Weekly League Server
+// Run against `wrangler dev`: RELAY=http://localhost:8787 npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -40,7 +41,7 @@ async function room(body) {
 }
 
 test("the host and a player talk through the room", async () => {
-  const { code } = await room({ key: key("host"), title: "Liga dos amigos", listed: true, version: "0.2.35" });
+  const { code } = await room({ key: key("host"), title: "Liga dos amigos", listed: true, version: "0.3.0", max_coaches: 20, format: "private" });
   assert.match(code, /^[A-Z0-9]{6}$/);
   const host = connect(code, key("host"), "Ana", "&host=1");
   await host.open;
@@ -51,17 +52,13 @@ test("the host and a player talk through the room", async () => {
   assert.equal(welcome.t, "welcome");
   const join = await host.next((m) => m.t === "join");
   assert.equal(join.name, "Bia");
-  // the player to the host: the sender's number in front
   player.ws.send(new Uint8Array([7, 8, 9]));
   const got = await host.next((m) => m instanceof Uint8Array);
   assert.deepEqual([...got], [0, 0, 0, welcome.peer, 7, 8, 9]);
-  // the host to the player, by number
   host.ws.send(new Uint8Array([0, 0, 0, welcome.peer, 1, 2]));
   assert.deepEqual([...(await player.next((m) => m instanceof Uint8Array))], [1, 2]);
-  // the public list
   const list = await (await fetch(`${RELAY}/rooms`)).json();
-  assert.ok(list.rooms.some((r) => r.code === code && r.title === "Liga dos amigos"));
-  // a co-host takes over when the host leaves
+  assert.ok(list.rooms.some((r) => r.code === code && r.title === "Liga dos amigos" && r.max_coaches === 20));
   host.ws.send(JSON.stringify({ t: "meta", title: "Liga dos amigos", listed: true, cohosts: [key("bia")] }));
   await new Promise((r) => setTimeout(r, 200));
   host.ws.close();
@@ -89,4 +86,69 @@ test("another host cannot take a room that is not his", async () => {
   assert.notEqual(again.code, code);
   const mine = await room({ key: key("edu"), code });
   assert.equal(mine.code, code);
+});
+
+test("official weekly catalog, email auth, 4-room cap and weighted ranking", async () => {
+  const catalog = await (await fetch(`${RELAY}/official/catalog`)).json();
+  assert.equal(catalog.max_concurrent_rooms, 4);
+  assert.ok(catalog.daily_rooms.length >= 1);
+  assert.ok(catalog.lightning_rooms.length >= 1);
+
+  const email = `tester-${Date.now()}@neofoot.app`;
+  const signup = await (
+    await fetch(`${RELAY}/auth/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "password123", handle: "TecnicoTest", register: true }),
+    })
+  ).json();
+  assert.ok(signup.token);
+
+  // Join 4 official rooms (cap = 4)
+  const codes = [];
+  for (const [format, create_own_club] of [
+    ["daily", false],
+    ["lightning", false],
+    ["daily", true],
+    ["lightning", true],
+  ]) {
+    const res = await fetch(`${RELAY}/official/join`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${signup.token}` },
+      body: JSON.stringify({ format, create_own_club }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.match(data.code, /^[A-Z0-9]{6}$/);
+    codes.push(data.code);
+  }
+
+  // 5th concurrent room must be refused with 409
+  const fifth = await fetch(`${RELAY}/official/join`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${signup.token}` },
+    body: JSON.stringify({ format: "daily", create_own_club: false }),
+  });
+  assert.equal(fifth.status, 409);
+
+  const me = await (await fetch(`${RELAY}/official/me`, { headers: { authorization: `Bearer ${signup.token}` } })).json();
+  assert.equal(me.active_rooms.length, 4);
+
+  // Record podium and verify leaderboard
+  const pod = await fetch(`${RELAY}/official/podium`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      room_code: codes[0],
+      week_id: catalog.week_id,
+      league_name: catalog.league_name,
+      champion_club: "Atlético Neo",
+      champion_coach: "TecnicoTest",
+      entries: [{ account_id: signup.account_id, handle: "TecnicoTest", club_name: "Atlético Neo", position: 1, expected_position: 12, score: 488, is_champion: true }],
+    }),
+  });
+  assert.equal(pod.status, 200);
+
+  const ranking = await (await fetch(`${RELAY}/official/ranking`)).json();
+  assert.ok(ranking.rankings.some((r) => r.handle === "TecnicoTest" && r.score >= 488 && r.titles >= 1));
 });

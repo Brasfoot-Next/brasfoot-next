@@ -612,7 +612,7 @@ impl Mod<'_> {
     /// deal; none without a sponsor.
     pub fn club_sponsorship(&mut self, club: ClubId) -> Option<i64> {
         if is_human(self.world, club) {
-            return self.world.mods.master_sponsor.active().map(|k| k.yearly);
+            return crate::staff::master_sponsor_for(self.world, club).active().map(|k| k.yearly);
         }
         let c = self.club(club);
         c.brand.map(|_| c.sponsorship)

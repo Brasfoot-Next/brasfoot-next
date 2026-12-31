@@ -16,7 +16,7 @@ use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, Cell, GOLD, GOLD_DARK};
-use crate::screens::widgets;
+use crate::screens::widgets::{self, ClubPicture};
 use crate::{format, motion, theme};
 use crate::screens::controls;
 
@@ -214,18 +214,19 @@ fn header(ui: &mut egui::Ui, s: &CareerScreen, me: ClubId, t: &Translator, files
     });
 }
 
-/// `cartao(titulo, valor, detalhe, cor)`
-fn kpi(ui: &mut egui::Ui, title: &str, value: &str, detail: &str, color: Option<Color32>) {
-    modkit::item(None, None).show(ui, |ui| {
+/// `cartao(titulo, valor, detalhe, cor)`; the picture is not in the original.
+fn kpi(ui: &mut egui::Ui, picture: Option<ClubPicture>, title: &str, value: &str, detail: &str, color: Option<Color32>) {
+    let card = modkit::item(None, None).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(egui::RichText::new(title.to_uppercase()).font(theme::bold(10.0)).color(theme::MUTED));
         ui.add_space(3.0);
         ui.label(egui::RichText::new(value).font(theme::bold(17.0)).color(color.unwrap_or(Color32::WHITE)));
         ui.add_space(2.0);
         let mut job = egui::text::LayoutJob::simple_singleline(detail.to_owned(), theme::regular(11.0), theme::MUTED);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(ui.available_width());
+        job.wrap = egui::text::TextWrapping::truncate_at_width(widgets::card_text_width(ui, picture));
         ui.label(job).on_hover_text(detail);
     });
+    widgets::paint_card_picture(ui, card.response.rect, picture);
 }
 
 // Summary
@@ -244,7 +245,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
     let left = (12.0 - months).max(0.0);
     let cash_now = world.club(me).cash;
     let projection = cash_now + neofoot_model::rng::java_round(left * (recurring - wages - interest - other_costs) as f64);
-    let sponsorship = neofoot_systems::sponsors::slots_yearly(world) + world.mods.master_sponsor.active().map_or(0, |k| k.yearly);
+    let sponsorship = neofoot_systems::sponsors::slots_yearly(world) + neofoot_systems::staff::master_sponsor(world).active().map_or(0, |k| k.yearly);
     let squad_value: i64 = world.club(me).squad.iter().map(|&p| world.player(p).market_value as i64).sum();
     let config = career.systems.config.clone();
     let members = neofoot_systems::fans::monthly_members(world, &config);
@@ -281,17 +282,18 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
         (t.text("finances-kpi-no-owner", None), t.text("finances-kpi-no-owner-detail", None))
     };
     rows[1].push((t.text("finances-kpi-owner", None), owner_name, owner_detail, None));
-    for row in &rows {
+    const PICTURES: [[ClubPicture; 4]; 2] = [[ClubPicture::Income, ClubPicture::Result, ClubPicture::Payroll, ClubPicture::Forecast], [ClubPicture::Sponsor, ClubPicture::Squad, ClubPicture::Bank, ClubPicture::Owner]];
+    for (row, pictures) in rows.iter().zip(PICTURES) {
         ui.columns(4, |cols| {
             for (i, (title, value, detail, color)) in row.iter().enumerate() {
-                kpi(&mut cols[i], title, value, detail, *color);
+                kpi(&mut cols[i], Some(pictures[i]), title, value, detail, *color);
             }
         });
         ui.add_space(8.0);
     }
     let height = ((ui.available_height() - 12.0) / 2.0).max(120.0);
     let flows = cash::flows(world);
-    let days: Vec<(i32, i64)> = world.mods.cash_book.days.iter().map(|(&d, &v)| (d, v)).collect();
+    let days: Vec<(i32, i64)> = neofoot_systems::staff::cash_book(world).days.iter().map(|(&d, &v)| (d, v)).collect();
     ui.columns(2, |cols| {
         chart_frame(&mut cols[0], height, |ui, rect| cash_chart(ui, rect, t, &days));
         chart_frame(&mut cols[1], height, |ui, rect| months_chart(ui, rect, t, &flows));
@@ -299,9 +301,9 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
     ui.add_space(8.0);
     ui.columns(2, |cols| {
         let names: Vec<String> = (0..INCOME_LINES).map(|i| line_name(t, i)).collect();
-        chart_frame(&mut cols[0], height, |ui, rect| composition(ui, rect, t, &t.text("finances-chart-income", None), &names, &season[..INCOME_LINES], BLUE));
+        chart_frame(&mut cols[0], height, |ui, rect| composition(ui, rect, t, &t.text("finances-chart-income", None), &names, &LINE_PICTURES[..INCOME_LINES], &season[..INCOME_LINES], BLUE));
         let names: Vec<String> = (0..EXPENSE_LINES).map(|i| line_name(t, INCOME_LINES + i)).collect();
-        chart_frame(&mut cols[1], height, |ui, rect| composition(ui, rect, t, &t.text("finances-chart-expenses", None), &names, &season[INCOME_LINES..], ORANGE));
+        chart_frame(&mut cols[1], height, |ui, rect| composition(ui, rect, t, &t.text("finances-chart-expenses", None), &names, &LINE_PICTURES[INCOME_LINES..], &season[INCOME_LINES..], ORANGE));
     });
 }
 
@@ -519,8 +521,24 @@ fn months_chart(ui: &mut egui::Ui, rect: Rect, t: &Translator, flows: &[Flow]) {
     }
 }
 
+/// The picture of each line of the statement, the income first.
+const LINE_PICTURES: [ClubPicture; INCOME_LINES + EXPENSE_LINES] = [
+    ClubPicture::Tickets,
+    ClubPicture::Sales,
+    ClubPicture::Prizes,
+    ClubPicture::Sponsor,
+    ClubPicture::Fines,
+    ClubPicture::Signings,
+    ClubPicture::Stadium,
+    ClubPicture::Payroll,
+    ClubPicture::Bank,
+    ClubPicture::Fines,
+    ClubPicture::Coins,
+];
+
 /// `Composicao`: each line's share of the total, the biggest first.
-fn composition(ui: &mut egui::Ui, rect: Rect, t: &Translator, title: &str, names: &[String], values: &[i64], color: Color32) {
+#[allow(clippy::too_many_arguments)] // the mod's, with the pictures
+fn composition(ui: &mut egui::Ui, rect: Rect, t: &Translator, title: &str, names: &[String], pictures: &[ClubPicture], values: &[i64], color: Color32) {
     chart_title(ui, rect, title);
     let mut order: Vec<usize> = (0..names.len()).collect();
     order.sort_by(|&a, &b| values[b].cmp(&values[a]));
@@ -537,7 +555,8 @@ fn composition(ui: &mut egui::Ui, rect: Rect, t: &Translator, title: &str, names
     for (k, &i) in order.iter().enumerate() {
         let y = rect.top() + TOP + k as f32 * row + row / 2.0;
         let v = values[i].max(0);
-        p.text(pos2(rect.left() + 12.0, y), egui::Align2::LEFT_CENTER, &names[i], theme::regular(11.0), theme::TEXT);
+        let pictured = widgets::paint_club_picture(ui, Rect::from_center_size(pos2(rect.left() + 19.0, y), vec2(18.0, 18.0)), pictures[i], true);
+        p.text(pos2(rect.left() + if pictured { 33.0 } else { 12.0 }, y), egui::Align2::LEFT_CENTER, &names[i], theme::regular(11.0), theme::TEXT);
         p.rect_filled(Rect::from_min_size(pos2(x0, y - 5.0), vec2(width, 10.0)), 4.0, GRID);
         if v > 0 {
             p.rect_filled(Rect::from_min_size(pos2(x0, y - 5.0), vec2((width * v as f32 / max).max(4.0), 10.0)), 4.0, color);
@@ -673,18 +692,20 @@ fn wages_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator
     let rank = bills.iter().position(|&w| w == total).map(|i| i + 1);
     let monthly = cash::monthly_wages(world, me);
     ui.columns(4, |cols| {
-        kpi(&mut cols[0], &t.text("finances-wages-monthly", None), &money(t, monthly), &t.text("finances-wages-yearly", Some(&args([("amount", money(t, monthly * 12))]))), None);
+        kpi(&mut cols[0], None, &t.text("finances-wages-monthly", None), &money(t, monthly), &t.text("finances-wages-yearly", Some(&args([("amount", money(t, monthly * 12))]))), None);
         kpi(
             &mut cols[1],
+            None,
             &t.text("finances-wages-league", None),
             &rank.map(|r| t.text("finances-wages-rank", Some(&args([("rank", r.to_string())])))).unwrap_or_else(|| "-".into()),
             &t.text("finances-wages-of", Some(&args([("count", bills.len().to_string())]))),
             None,
         );
         let (top, top_salary) = list.first().map(|&(p, _)| (world.player(p).name.clone(), t.text("finances-wages-per-month", Some(&args([("amount", money(t, world.player(p).salary as i64))]))))).unwrap_or(("-".into(), String::new()));
-        kpi(&mut cols[2], &t.text("finances-wages-top", None), &top, &top_salary, None);
+        kpi(&mut cols[2], None, &t.text("finances-wages-top", None), &top, &top_salary, None);
         kpi(
             &mut cols[3],
+            None,
             &t.text("finances-wages-expiring", None),
             &t.text("finances-wages-expiring-count", Some(&args([("count", expiring.to_string())]))),
             &t.text("finances-wages-expiring-detail", Some(&args([("year", year.to_string()), ("amount", money(t, expiring_wages))]))),
@@ -746,7 +767,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     };
     let world = &career.world;
     let config = career.systems.config.clone();
-    let master = world.mods.master_sponsor.active().cloned();
+    let master = neofoot_systems::staff::master_sponsor(world).active().cloned();
     let total = neofoot_systems::sponsors::slots_yearly(world) + master.as_ref().map_or(0, |k| k.yearly);
     let mut action: Option<SponsorAction> = None;
     ui.horizontal(|ui| {
@@ -764,13 +785,13 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     // its own row: next to the total it ran over the text
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let mut auto = world.mods.sponsor_slots.auto;
+        let mut auto = neofoot_systems::staff::sponsor_slots(world).auto;
         if crate::screens::menu::check_row(ui, &mut auto, &t.text("finances-sponsors-auto", None), true) {
             action = Some(SponsorAction::Auto(auto));
         }
     });
     ui.add_space(8.0);
-    let slots = &world.mods.sponsor_slots;
+    let slots = neofoot_systems::staff::sponsor_slots(world);
     let mut cards = vec![Card::Master { contract: master.clone(), market: master_market }];
     for (si, &slot) in SponsorSlot::ALL.iter().enumerate() {
         cards.push(Card::Slot {
@@ -794,7 +815,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     }
     // the offers on the table
     let world = &s.career.world;
-    let offers = world.mods.sponsor_slots.offers.clone();
+    let offers = neofoot_systems::staff::sponsor_slots(world).offers.clone();
     ui.label(egui::RichText::new(t.text("finances-sponsors-table", None)).font(theme::bold(12.0)).color(GOLD));
     ui.add_space(4.0);
     if offers.is_empty() {
@@ -848,7 +869,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     match action {
         Some(SponsorAction::History) => state.history_open = true,
         Some(SponsorAction::Auto(on)) => {
-            career.world.mods.sponsor_slots.auto = on;
+            neofoot_systems::staff::sponsor_slots_mut(&mut career.world).auto = on;
             if on {
                 career.systems.with(&mut career.world, &mut career.runtime, |m| m.auto_sponsors());
                 career.deliver_sponsor_news();
@@ -858,7 +879,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
             let n = career.systems.with(&mut career.world, &mut career.runtime, |m| {
                 let mut n = 0;
                 for slot in SponsorSlot::ALL {
-                    let st = &m.world.mods.sponsor_slots;
+                    let st = neofoot_systems::staff::sponsor_slots(m.world);
                     let free = !st.deals.iter().any(|k| k.slot == slot) && !st.searches.iter().any(|x| x.0 == slot) && !st.offers.iter().any(|o| o.slot == slot);
                     if free && m.search_sponsor_slot(slot).is_ok() {
                         n += 1;
@@ -999,8 +1020,8 @@ fn card_base(ui: &mut egui::Ui, slot: &str, brand: &str, taken: bool, height: f3
 fn history_window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let world = &s.career.world;
     let millions = |v: i64| format::mi(t, v);
-    let mut lines: Vec<String> = world.mods.master_sponsor.history.iter().map(|n| labels::master_note(t, n, &millions)).collect();
-    lines.extend(world.mods.sponsor_slots.history.iter().map(|n| labels::slot_note(t, n, &millions)));
+    let mut lines: Vec<String> = neofoot_systems::staff::master_sponsor(world).history.iter().map(|n| labels::master_note(t, n, &millions)).collect();
+    lines.extend(neofoot_systems::staff::sponsor_slots(world).history.iter().map(|n| labels::slot_note(t, n, &millions)));
     lines.sort_by(|a, b| b.encode_utf16().cmp(a.encode_utf16()));
     let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "sponsor-history", open, vec2(760.0, 460.0), frame, |ui, open| {
@@ -1155,7 +1176,7 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
         // the owner
         panel(ui, &t.text("finances-bank-owner-title", None), |ui| {
             if b.owner.has_owner {
-                let complaints = world.mods.investor.complaints;
+                let complaints = neofoot_systems::staff::investor_state(world).complaints;
                 ui.label(egui::RichText::new(b.owner.owner_name.map(neofoot_model::brands::owner).unwrap_or_default()).font(theme::bold(16.0)).color(Color32::WHITE));
                 ui.label(egui::RichText::new(t.text("finances-bank-owner-since", Some(&args([("year", b.owner.owner_since.to_string())])))).font(theme::regular(11.0)).color(theme::MUTED));
                 ui.add_space(6.0);
@@ -1388,7 +1409,7 @@ fn comparison_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Trans
         .iter()
         .enumerate()
         {
-            kpi(&mut cols[i], &t.text(title, None), &t.text("finances-comparison-rank", Some(&args([("rank", rank[i].to_string()), ("of", of.to_string())]))), &t.text(detail, None), None);
+            kpi(&mut cols[i], None, &t.text(title, None), &t.text("finances-comparison-rank", Some(&args([("rank", rank[i].to_string()), ("of", of.to_string())]))), &t.text(detail, None), None);
         }
     });
     ui.add_space(8.0);

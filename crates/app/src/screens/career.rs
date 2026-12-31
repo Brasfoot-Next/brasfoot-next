@@ -255,6 +255,7 @@ impl CareerScreen {
         let mut navigation = Navigation::Stay;
         crate::online::frame(self, &ui.ctx().clone(), t, files);
         crate::view::set_me(self.career.me);
+        neofoot_systems::staff::set_active_club(self.career.human_club());
         self.open_awards_at_season_end(t);
         if self.online.is_none() {
             // f.ap(): the autosave when the days stop for the player's match; online the room
@@ -1086,8 +1087,8 @@ impl CareerScreen {
             || world.mods.pre_season.is_some()
             || !self.career.systems.squad_offers.is_empty()
             || job_offers::waiting(self)
-            || !world.mods.master_sponsor.offers.is_empty()
-            || world.mods.investor.shown.is_some()
+            || !neofoot_systems::staff::master_sponsor(world).offers.is_empty()
+            || neofoot_systems::staff::investor_state(world).shown.is_some()
             || self.lineup_open
             || self.round_open
             || self.contract_open

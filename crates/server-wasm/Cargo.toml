@@ -1,0 +1,18 @@
+[package]
+name = "neofoot-server-wasm"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+neofoot-model.workspace = true
+neofoot-engine.workspace = true
+neofoot-simulation.workspace = true
+neofoot-systems.workspace = true
+neofoot-persistence.workspace = true
+neofoot-online.workspace = true
+neofoot-datapack.workspace = true
+serde.workspace = true
+serde_json.workspace = true

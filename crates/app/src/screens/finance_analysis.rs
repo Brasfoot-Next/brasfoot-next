@@ -75,7 +75,7 @@ impl Books {
 /// The bank loans taken by month: the record kept since this screen existed and, before it,
 /// the loans still open.
 fn borrowed_by_month(world: &World, me: ClubId) -> BTreeMap<i32, i64> {
-    let mut out = world.mods.cash_book.borrowed.clone();
+    let mut out = neofoot_systems::staff::cash_book(world).borrowed.clone();
     let id = world.club(me).id;
     let mut open: BTreeMap<i32, i64> = BTreeMap::new();
     if let Some(credit) = &world.mods.credit {
@@ -118,9 +118,9 @@ fn books(world: &World, me: ClubId, flows: &[Flow], borrowed: &BTreeMap<i32, i64
     let last = months.iter().max().copied();
     let current = match period {
         Period::Season(s) => s == world.season(),
-        Period::Month(m) => Some(m) == world.mods.cash_book.months.keys().next_back().copied(),
+        Period::Month(m) => Some(m) == neofoot_systems::staff::cash_book(world).months.keys().next_back().copied(),
     };
-    let cash_end = if current { Some(world.club(me).cash) } else { last.and_then(|m| world.mods.cash_book.months.get(&m)).map(|m| m.cash) };
+    let cash_end = if current { Some(world.club(me).cash) } else { last.and_then(|m| neofoot_systems::staff::cash_book(world).months.get(&m)).map(|m| m.cash) };
     let id = world.club(me).id;
     let (mut bought, mut sold) = ((0, 0), (0, 0));
     for x in &world.game.transfers {
@@ -248,7 +248,7 @@ pub fn tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AnalysisState, m
     let runs: Vec<(i32, Vec<(i32, i64)>)> = std::iter::once(cumulative(season)).chain(other_season.map(cumulative)).collect();
     let season_days: Vec<(i32, i64)> = {
         let in_season = seasons.get(&season).cloned().unwrap_or_default();
-        world.mods.cash_book.days.iter().filter(|(d, _)| in_season.contains(&(*d / 100))).map(|(&d, &v)| (d, v)).collect()
+        neofoot_systems::staff::cash_book(world).days.iter().filter(|(d, _)| in_season.contains(&(*d / 100))).map(|(&d, &v)| (d, v)).collect()
     };
     let mut income_names: Vec<String> = (0..INCOME_LINES).map(|i| line_name(t, i)).collect();
     income_names.push(t.text("finances-analysis-loans", None));
@@ -619,8 +619,8 @@ fn panels(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translator, a
     let config = career.systems.config.clone();
     let (debt, rating, limit) = career.systems.with(&mut career.world, &mut career.runtime, |m| (m.active_debt(me), m.credit_rating(me), m.credit_limit(me)));
     let world = &career.world;
-    let master = world.mods.master_sponsor.active().cloned();
-    let slots = &world.mods.sponsor_slots;
+    let master = neofoot_systems::staff::master_sponsor(world).active().cloned();
+    let slots = neofoot_systems::staff::sponsor_slots(world);
     let slots_yearly = neofoot_systems::sponsors::slots_yearly(world);
     let members = neofoot_systems::fans::monthly_members(world, &config);
     let wages = cash::monthly_wages(world, me);

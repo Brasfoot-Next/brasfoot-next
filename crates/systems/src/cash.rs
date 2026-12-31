@@ -9,7 +9,7 @@ use neofoot_model::mods::CashMonth;
 use neofoot_model::world::World;
 
 use crate::Mod;
-use crate::staff::my_club;
+use crate::staff::{cash_book, cash_book_mut, my_club};
 
 /// `RECEITAS`, `DESPESAS`: how many lines of each (their names are in the catalog).
 pub const INCOME_LINES: usize = 5;
@@ -72,7 +72,7 @@ pub fn flows(world: &World) -> Vec<Flow> {
     let Some(mine) = my_club(world) else { return out };
     let id = world.club(mine).id;
     let mut before: Option<&CashMonth> = None;
-    for m in world.mods.cash_book.months.values() {
+    for m in cash_book(world).months.values() {
         if m.club != id {
             before = None;
             continue;
@@ -143,7 +143,7 @@ impl Mod<'_> {
         let today = today(self.world, &self.runtime.clock);
         let month = CashMonth { month: today / 100, season: self.world.season(), club: self.world.club(mine).id, cash: self.world.club(mine).cash, values: totals(self.world, mine) };
         let cash = self.world.club(mine).cash;
-        let book = &mut self.world.mods.cash_book;
+        let book = cash_book_mut(self.world);
         book.months.insert(month.month, month);
         book.days.insert(today, cash);
         while book.days.len() > MAX_DAYS {

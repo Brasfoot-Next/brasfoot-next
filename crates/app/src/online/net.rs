@@ -171,15 +171,99 @@ impl Connection {
 pub type Pending<T> = Arc<Mutex<Option<Result<T, String>>>>;
 
 /// A room in the public list.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct Listing {
     pub code: String,
     pub title: String,
     pub host: String,
     pub players: u32,
     pub coaches: u32,
+    #[serde(default)]
+    pub max_coaches: u32,
     pub password: bool,
     pub version: String,
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub official: bool,
+    #[serde(default)]
+    pub phase: String,
+    #[serde(default)]
+    pub season: i32,
+    #[serde(default)]
+    pub next_round_unix: Option<i64>,
+    #[serde(default)]
+    pub country: i32,
+    #[serde(default)]
+    pub division: i32,
+    #[serde(default)]
+    pub create_own_club: bool,
+}
+
+/// Official Weekly League catalog returned by `GET /official/catalog`.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct OfficialCatalog {
+    pub week_id: String,
+    pub league_name: String,
+    pub country: i32,
+    pub division: i32,
+    pub ends_at_unix: i64,
+    #[serde(default)]
+    pub max_concurrent_rooms: u32,
+    #[serde(default)]
+    pub daily_rooms: Vec<Listing>,
+    #[serde(default)]
+    pub lightning_rooms: Vec<Listing>,
+}
+
+/// One row of the official global leaderboard (`GET /official/ranking`).
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct LeaderboardRow {
+    pub rank: u32,
+    pub account_id: String,
+    pub handle: String,
+    pub score: i32,
+    pub titles: u32,
+    pub rooms_played: u32,
+    pub best_club: String,
+}
+
+#[derive(Deserialize)]
+struct LeaderboardReply {
+    #[serde(default)]
+    rankings: Vec<LeaderboardRow>,
+}
+
+/// Official player profile + active official rooms (`GET /official/me`).
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct OfficialProfile {
+    pub account_id: String,
+    pub handle: String,
+    pub score: i32,
+    pub titles: u32,
+    pub rooms_played: u32,
+    #[serde(default)]
+    pub active_rooms: Vec<Listing>,
+    #[serde(default)]
+    pub trophies: Vec<TrophyEntry>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct TrophyEntry {
+    pub week_id: String,
+    pub league_name: String,
+    pub club_name: String,
+    pub position: i32,
+    pub score: i32,
+    pub finished_at_unix: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AuthReply {
+    pub account_id: String,
+    pub handle: String,
+    pub provider: String,
+    pub token: String,
 }
 
 #[derive(Deserialize)]
@@ -213,6 +297,51 @@ pub fn list_rooms(ctx: &egui::Context) -> Option<Pending<Vec<Listing>>> {
     Some(fetch_json(ctx, ehttp::Request::get(format!("{relay}/rooms")), |l: Listings| l.rooms))
 }
 
+/// Official Weekly League catalog (`GET /official/catalog`).
+pub fn official_catalog(ctx: &egui::Context) -> Option<Pending<OfficialCatalog>> {
+    let relay = relay_url()?;
+    Some(fetch_json(ctx, ehttp::Request::get(format!("{relay}/official/catalog")), |c: OfficialCatalog| c))
+}
+
+/// Official global leaderboard (`GET /official/ranking`).
+pub fn official_ranking(ctx: &egui::Context) -> Option<Pending<Vec<LeaderboardRow>>> {
+    let relay = relay_url()?;
+    Some(fetch_json(ctx, ehttp::Request::get(format!("{relay}/official/ranking")), |r: LeaderboardReply| r.rankings))
+}
+
+/// Authenticated player profile & active official rooms (`GET /official/me`).
+pub fn official_profile(ctx: &egui::Context, token: &str) -> Option<Pending<OfficialProfile>> {
+    let relay = relay_url()?;
+    let mut req = ehttp::Request::get(format!("{relay}/official/me"));
+    req.headers.insert("authorization", format!("Bearer {token}"));
+    Some(fetch_json(ctx, req, |p: OfficialProfile| p))
+}
+
+/// Joins or spawns an official room slot for a given format (`"daily"` or `"lightning"`).
+pub fn join_official(ctx: &egui::Context, token: &str, format: &str, create_own_club: bool) -> Result<Pending<String>, String> {
+    let relay = relay_url().ok_or_else(|| "relay".to_owned())?;
+    let body = serde_json::to_vec(&serde_json::json!({ "format": format, "create_own_club": create_own_club })).map_err(|e| e.to_string())?;
+    let mut req = ehttp::Request::post(format!("{relay}/official/join"), body);
+    req.headers.insert("content-type", "application/json");
+    req.headers.insert("authorization", format!("Bearer {token}"));
+    Ok(fetch_json(ctx, req, |c: Created| c.code))
+}
+
+/// Lightweight email/password login or signup for Official Accounts (`POST /auth/email`).
+pub fn auth_email(ctx: &egui::Context, email: &str, password: &str, handle: &str, register: bool) -> Result<Pending<AuthReply>, String> {
+    let relay = relay_url().ok_or_else(|| "relay".to_owned())?;
+    let body = serde_json::to_vec(&serde_json::json!({ "email": email, "password": password, "handle": handle, "register": register })).map_err(|e| e.to_string())?;
+    let mut req = ehttp::Request::post(format!("{relay}/auth/email"), body);
+    req.headers.insert("content-type", "application/json");
+    Ok(fetch_json(ctx, req, |a: AuthReply| a))
+}
+
+/// URL to start Discord OAuth login in the user's browser.
+pub fn discord_auth_url(key: &str) -> Option<String> {
+    let relay = relay_url()?;
+    Some(format!("{relay}/auth/discord?key={}", encode_query(key)))
+}
+
 /// The settings of a room the host opens.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct RoomRequest {
@@ -223,6 +352,12 @@ pub struct RoomRequest {
     pub listed: bool,
     pub password: String,
     pub version: String,
+    #[serde(default)]
+    pub max_coaches: u32,
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub rules_json: String,
 }
 
 /// Asks the relay for a room; the answer is its code.

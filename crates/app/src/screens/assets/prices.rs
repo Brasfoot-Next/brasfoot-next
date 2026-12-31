@@ -14,7 +14,8 @@ use super::{AssetsState, MAX_PRICE, SECTORS};
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::modkit::{GOLD, GREEN};
-use crate::screens::{controls, menu, widgets};
+use crate::screens::widgets::{self, ClubPicture};
+use crate::screens::{controls, menu};
 use crate::theme;
 
 /// The national league, whose price is the stadium's own.
@@ -152,16 +153,20 @@ pub(super) fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId
             let [crowd_at, income_at, check_at] = [764.0, 842.0, 926.0].map(|x| table.left() + x);
             let head = Rect::from_min_size(table.min, vec2(table.width(), 28.0));
             ui.painter().rect_filled(head, 6.0, theme::HEADER);
-            let title = |ui: &egui::Ui, x: f32, key: &str| {
-                line(ui, pos2(x, head.center().y), Align2::CENTER_CENTER, 110.0, &t.text(key, None), theme::bold(12.0), GOLD);
+            let paint = |ui: &egui::Ui, x: f32, picture: ClubPicture| widgets::paint_club_picture(ui, Rect::from_center_size(pos2(x, head.center().y), vec2(22.0, 22.0)), picture, true);
+            // the text stays over its column, the picture before it
+            let title = |ui: &egui::Ui, x: f32, picture: ClubPicture, key: &str| {
+                let width = line(ui, pos2(x, head.center().y), Align2::CENTER_CENTER, 110.0, &t.text(key, None), theme::bold(12.0), GOLD);
+                paint(ui, x - width / 2.0 - 14.0, picture);
             };
-            line(ui, pos2(head.left() + 12.0, head.center().y), Align2::LEFT_CENTER, 180.0, &t.text("assets-prices-competition", None), theme::bold(12.0), GOLD);
+            let name = head.left() + if paint(ui, head.left() + 22.0, ClubPicture::Competition) { 38.0 } else { 12.0 };
+            line(ui, pos2(name, head.center().y), Align2::LEFT_CENTER, 180.0, &t.text("assets-prices-competition", None), theme::bold(12.0), GOLD);
             for (i, key) in SECTORS.iter().enumerate() {
-                title(ui, price_column(i), key);
+                title(ui, price_column(i), ClubPicture::Sector(i), key);
             }
-            title(ui, crowd_at, "assets-prices-crowd");
-            title(ui, income_at, "assets-prices-income");
-            title(ui, check_at, "assets-prices-column-suggested");
+            title(ui, crowd_at, ClubPicture::Crowd, "assets-prices-crowd");
+            title(ui, income_at, ClubPicture::Income, "assets-prices-income");
+            title(ui, check_at, ClubPicture::Suggested, "assets-prices-column-suggested");
             for (n, r) in rows.iter_mut().enumerate() {
                 let row = Rect::from_min_size(table.min + vec2(0.0, 32.0 + n as f32 * ROW), vec2(table.width(), ROW));
                 if n % 2 == 1 {

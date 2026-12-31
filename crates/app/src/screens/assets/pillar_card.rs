@@ -8,12 +8,13 @@ use neofoot_model::mods::Pillar;
 use neofoot_systems::assets::{LEVEL_COST, MAX_LEVEL};
 use eframe::egui::{self, Align2, Rect, pos2, vec2};
 
-use super::stadium_tab::{card, line, place, split, steps, title};
+use super::price_button::{self, Offer};
+use super::stadium_tab::{card, line, split, steps, title};
 use super::{Action, AssetsState, act, pillar_key, upkeep};
 use crate::screens::career::CareerScreen;
 use crate::screens::modkit::{GOLD, GREEN};
-use crate::screens::{controls, widgets};
-use crate::{format, glyphs, theme};
+use crate::screens::widgets;
+use crate::{format, theme};
 
 /// The heights inside the card, but for the drawing's, which takes what is left.
 const ROW: f32 = 26.0;
@@ -27,16 +28,6 @@ pub(super) struct Gain {
     pub now: String,
     pub next: String,
     pub better: bool,
-}
-
-/// In the place of the button, why the level can't be built yet: brighter than a button off, as
-/// it is there to be read.
-fn locked(ui: &egui::Ui, rect: Rect, text: &str) {
-    ui.painter().rect(rect, 8.0, theme::PANEL, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::bold(13.0), GOLD);
-    let left = rect.center().x - (galley.size().x + 22.0) / 2.0;
-    widgets::paint_icon(ui.painter(), Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(16.0, 16.0)), glyphs::LOCK, GOLD);
-    ui.painter().galley(pos2(left + 22.0, rect.center().y - galley.size().y / 2.0), galley, GOLD);
 }
 
 /// The level beside the club's in the table: the one looked at, or the next one to build.
@@ -116,15 +107,16 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &
         };
         let mut width = next_row.width();
         if other > level {
-            let side = if ready { 150.0 } else { 205.0 };
-            let button = Rect::from_min_size(pos2(next_row.right() - side, next_row.center().y - 16.0), vec2(side, 32.0));
-            if ready {
-                let label = t.text("assets-arena-button", Some(&cost));
-                upgrade = place(ui, button, true, |ui| controls::wide_button(ui, &label, controls::Kind::Primary, true).clicked());
+            let offer = if ready {
+                Offer::Open(t.text("assets-button-upgrade", None))
             } else {
-                locked(ui, button, &t.text("assets-pillar-needs", Some(&args([("level", other - 1)]))));
-            }
-            width -= side + 10.0;
+                Offer::Locked(t.text("assets-pillar-needs", Some(&args([("level", other - 1)]))))
+            };
+            let words = ui.painter().layout_no_wrap(name(other), theme::bold(13.0), theme::TEXT).size().x;
+            let bill = ready.then_some((LEVEL_COST[other as usize], s.career.world.club(club).cash));
+            let (button, clicked) = price_button::show(ui, key, next_row.right_center(), (width - words - 10.0, 38.0), offer, bill, t);
+            upgrade = clicked;
+            width -= button.width() + 10.0;
         }
         line(ui, next_row.left_center() - vec2(0.0, 10.0), Align2::LEFT_CENTER, width, &caption, theme::regular(11.0), color);
         line(ui, next_row.left_center() + vec2(0.0, 8.0), Align2::LEFT_CENTER, width, &name(other), theme::bold(13.0), theme::TEXT);

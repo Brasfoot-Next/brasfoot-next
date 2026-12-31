@@ -9,6 +9,7 @@ use neofoot_model::mods::{ClubAssets, Pillar};
 use neofoot_systems::assets::{self as sys, LEVEL_COST, MAX_LEVEL, NamingOffer};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Stroke, pos2, vec2};
 
+use super::price_button::{self, Offer};
 use super::{Action, AssetsState, MAX_PRICE, Pending, SECTORS, act, pillar_key, upkeep};
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
@@ -349,9 +350,11 @@ fn arena_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut A
     ui.interact(hover, ui.scope_id().with("arena-next"), egui::Sense::hover()).on_hover_text(t.text(&format!("assets-pillar-arena-effect-{next}"), None));
     let row = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 32.0), inner.max);
     let cost = t.text("assets-arena-upkeep", Some(&args([("upkeep", format::mi(t, upkeep(Pillar::Arena, next)))])));
-    line(ui, pos2(left, row.center().y), Align2::LEFT_CENTER, 260.0_f32.min(row.right() - left - 150.0), &cost, theme::regular(12.0), theme::MUTED);
-    let label = t.text("assets-arena-button", Some(&args([("cost", format::mi(t, LEVEL_COST[next as usize]))])));
-    if place(ui, row, true, |ui| controls::button(ui, &label, controls::Kind::Primary, true).clicked()) {
+    let offer = Offer::Open(t.text("assets-button-upgrade", None));
+    let bill = (LEVEL_COST[next as usize], s.career.world.club(club).cash);
+    let (button, clicked) = price_button::show(ui, "arena", row.right_center(), (row.right() - left, 38.0), offer, Some(bill), t);
+    line(ui, pos2(left, row.center().y), Align2::LEFT_CENTER, button.left() - left - 8.0, &cost, theme::regular(12.0), theme::MUTED);
+    if clicked {
         act(s, state, club, t, t.text(pillar_key(Pillar::Arena), None), Action::Upgrade(Pillar::Arena), |m| m.upgrade_pillar(club, Pillar::Arena));
     }
 }

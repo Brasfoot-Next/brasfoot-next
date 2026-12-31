@@ -23,6 +23,7 @@ use crate::screens::{controls, widgets};
 mod infra_tab;
 mod marketing_tab;
 mod pillar_card;
+mod price_button;
 mod prices;
 mod ranking;
 mod stadium_tab;

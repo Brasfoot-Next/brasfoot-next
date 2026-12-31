@@ -130,7 +130,7 @@ online-closed-full = A sala está cheia.
 online-closed-version = A sala é de outra versão do jogo. Atualize o jogo para entrar.
 online-closed-banned = O anfitrião não deixa você entrar nesta sala.
 online-closed-kicked = O anfitrião tirou você da sala.
-online-closed-account = Entre com sua conta Discord ou e-mail para jogar nas Salas Oficiais.
+online-closed-account = Entre com sua conta Discord para jogar nas Salas Oficiais.
 online-closed-finished = Esta sala já foi encerrada.
 online-closed-mid-season = Esta sala não aceita mais novos técnicos nesta altura da temporada.
 
@@ -140,7 +140,7 @@ online-phase-finished = Temporada concluída! Confira o pódio final.
 online-finished-podium = Ver pódio final
 
 online-hub-official = Salas Oficiais
-online-hub-private = Salas Privadas
+online-hub-private = Comunidade
 online-hub-mine = Minhas Salas
 online-hub-ranking = Ranking Oficial
 online-hub-weekly-badge = LIGA DA SEMANA
@@ -150,10 +150,10 @@ online-hub-lightning-title = Sala Relâmpago (1 noite)
 online-hub-lightning-desc = Rodadas a cada 3 minutos com substituições ao vivo. Fecha a temporada na mesma sessão.
 online-hub-create-club-badge = Criar próprio time
 online-hub-join-official = Entrar na sala oficial
-online-hub-login-required = Entre com sua conta para jogar Salas Oficiais e pontuar no Ranking.
+online-hub-login-required = Entre com sua conta Discord para jogar Salas Oficiais (entra automaticamente no servidor oficial do NeoFoot).
 online-hub-account-connected = Conta conectada: { $handle }
 online-hub-login-discord = Entrar com Discord
-online-hub-login-email = Entrar com e-mail
+online-hub-discord-waiting = Aguardando login no Discord... conclua no navegador.
 online-hub-logout = Sair da conta
 online-hub-active-limit = Salas oficiais ativas: { $count }/4
 

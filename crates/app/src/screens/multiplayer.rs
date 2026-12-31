@@ -19,7 +19,7 @@ use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::layout::{self, Layout};
 use crate::online::identity::{Identity, OfficialAccount};
-use crate::online::net::{self, AuthReply, Connection, LeaderboardRow, Listing, OfficialCatalog, OfficialProfile, Pending};
+use crate::online::net::{self, Connection, DiscordPollReply, LeaderboardRow, Listing, OfficialCatalog, OfficialProfile, Pending};
 use crate::online::{Happening, Online, unix_now};
 use crate::screens::controls::{self, Kind};
 use crate::screens::menu;
@@ -90,14 +90,10 @@ pub struct MultiplayerScreen {
     profile_pending: Option<Pending<OfficialProfile>>,
     profile: Option<OfficialProfile>,
     profile_loaded: bool,
-    /// Lightweight account auth modal state
-    auth_open: bool,
-    auth_register: bool,
-    auth_email: String,
-    auth_password: String,
-    auth_handle: String,
-    auth_pending: Option<Pending<AuthReply>>,
-    auth_error: Option<String>,
+    /// Discord OAuth browser flow polling state
+    discord_waiting_until: f64,
+    discord_next_poll: f64,
+    discord_poll_pending: Option<Pending<DiscordPollReply>>,
     /// Public private rooms
     rooms: Option<Pending<Vec<Listing>>>,
     listings: Vec<Listing>,
@@ -171,13 +167,9 @@ impl MultiplayerScreen {
             profile_pending: None,
             profile: None,
             profile_loaded: false,
-            auth_open: false,
-            auth_register: false,
-            auth_email: String::new(),
-            auth_password: String::new(),
-            auth_handle: identity.name.clone(),
-            auth_pending: None,
-            auth_error: None,
+            discord_waiting_until: 0.0,
+            discord_next_poll: 0.0,
+            discord_poll_pending: None,
             rooms: None,
             listings: Vec::new(),
             public_loaded: false,
@@ -272,48 +264,70 @@ impl MultiplayerScreen {
                 self.profile = Some(prof);
             }
         }
-        if let Some(pending) = &self.auth_pending
+        if let Some(pending) = &self.discord_poll_pending
             && let Some(result) = net::take(pending)
         {
-            self.auth_pending = None;
-            match result {
-                Ok(reply) => {
-                    self.identity.account = Some(OfficialAccount {
-                        id: reply.account_id,
-                        handle: reply.handle.clone(),
-                        provider: reply.provider,
-                        token: reply.token,
-                    });
-                    if self.identity.name.trim().is_empty() {
-                        self.identity.name = reply.handle;
-                    }
-                    self.identity.save();
-                    self.auth_open = false;
-                    self.auth_error = None;
-                    self.profile_loaded = false;
+            self.discord_poll_pending = None;
+            if let Ok(reply) = result
+                && !reply.pending
+                && !reply.token.is_empty()
+            {
+                self.identity.account = Some(OfficialAccount {
+                    id: reply.account_id,
+                    handle: reply.handle.clone(),
+                    provider: if reply.provider.is_empty() { "discord".to_owned() } else { reply.provider },
+                    token: reply.token,
+                });
+                if self.identity.name.trim().is_empty() {
+                    self.identity.name = reply.handle;
                 }
-                Err(e) => self.auth_error = Some(e),
+                self.identity.save();
+                self.discord_waiting_until = 0.0;
+                self.profile_loaded = false;
             }
+        }
+    }
+
+    fn start_discord_login(&mut self, ctx: &egui::Context) {
+        if let Some(url) = net::discord_auth_url(&self.identity.key) {
+            ctx.open_url(egui::OpenUrl::new_tab(url));
+            let now = crate::online::clock();
+            self.discord_waiting_until = now + 180.0;
+            self.discord_next_poll = now + 1.5;
+            self.discord_poll_pending = None;
+        }
+    }
+
+    fn tick_discord_poll(&mut self, ctx: &egui::Context) {
+        if self.identity.account.is_some() || self.discord_waiting_until <= 0.0 {
+            return;
+        }
+        let now = crate::online::clock();
+        if now >= self.discord_waiting_until {
+            self.discord_waiting_until = 0.0;
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        if self.discord_poll_pending.is_none() && now >= self.discord_next_poll {
+            self.discord_next_poll = now + 1.5;
+            self.discord_poll_pending = net::poll_discord_auth(ctx, &self.identity.key);
         }
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
         let mut navigation = Navigation::Stay;
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            if self.auth_open {
-                self.auth_open = false;
-            } else {
-                match self.step {
-                    Step::Menu => return Navigation::Opening,
-                    Step::Settings(_) => self.step = Step::Menu,
-                    Step::Creating(..) | Step::JoiningOfficial(..) | Step::Hosting(..) | Step::Joining(..) => {
-                        self.cancel_wait();
-                    }
+            match self.step {
+                Step::Menu => return Navigation::Opening,
+                Step::Settings(_) => self.step = Step::Menu,
+                Step::Creating(..) | Step::JoiningOfficial(..) | Step::Hosting(..) | Step::Joining(..) => {
+                    self.cancel_wait();
                 }
             }
         }
 
         self.poll_async(t);
+        self.tick_discord_poll(ui.ctx());
 
         let ctx = ui.ctx().clone();
         let step = std::mem::replace(&mut self.step, Step::Menu);
@@ -483,10 +497,6 @@ impl MultiplayerScreen {
             ui.add_space(28.0);
         });
 
-        if self.auth_open {
-            self.auth_modal(&ctx, t);
-        }
-
         navigation
     }
 
@@ -543,17 +553,16 @@ impl MultiplayerScreen {
                                 self.identity.save();
                                 self.profile = None;
                             }
-                        } else {
-                            if controls::compact_button(ui, &t.text("online-hub-login-email", None), Kind::Secondary, true).clicked() {
-                                self.auth_open = true;
-                                self.auth_handle = self.identity.name.clone();
-                                self.auth_error = None;
+                        } else if self.discord_waiting_until > 0.0 {
+                            if controls::compact_button(ui, &t.text("cancel", None), Kind::Secondary, true).clicked() {
+                                self.discord_waiting_until = 0.0;
+                                self.discord_poll_pending = None;
                             }
-                            if let Some(url) = net::discord_auth_url(&self.identity.key)
-                                && controls::compact_button(ui, &t.text("online-hub-login-discord", None), Kind::Primary, true).clicked()
-                            {
-                                ctx.open_url(egui::OpenUrl::new_tab(url));
-                            }
+                            pill(ui, &t.text("online-hub-discord-waiting", None), GOLD);
+                        } else if net::discord_auth_url(&self.identity.key).is_some()
+                            && controls::compact_button(ui, &t.text("online-hub-login-discord", None), Kind::Primary, true).clicked()
+                        {
+                            self.start_discord_login(ctx);
                         }
                         let edit = egui::TextEdit::singleline(&mut self.identity.name)
                             .desired_width(170.0)
@@ -849,50 +858,6 @@ impl MultiplayerScreen {
                     ui.add_space(4.0);
                 }
             });
-        }
-    }
-
-    fn auth_modal(&mut self, ctx: &egui::Context, t: &Translator) {
-        let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
-        let mut open = self.auth_open;
-        let mut submit = false;
-        crate::motion::dialog(ctx, "official-auth-modal", &mut open, vec2(420.0, 310.0), frame, |ui, _| {
-            ui.label(RichText::new(if self.auth_register { "Criar conta oficial" } else { "Entrar na conta oficial" }).font(theme::bold(17.0)).color(GOLD));
-            ui.label(RichText::new("Usada para reconectar de qualquer dispositivo nas Salas Oficiais e salvar seu ranking.").font(theme::regular(12.0)).color(theme::MUTED));
-            ui.add_space(10.0);
-            if let Some(err) = &self.auth_error {
-                ui.label(RichText::new(err).font(theme::regular(12.0)).color(theme::TEXT_RED));
-                ui.add_space(4.0);
-            }
-            if self.auth_register {
-                menu::field_label(ui, "Apelido de técnico");
-                ui.add(egui::TextEdit::singleline(&mut self.auth_handle).desired_width(360.0).char_limit(24));
-                ui.add_space(6.0);
-            }
-            menu::field_label(ui, "E-mail");
-            ui.add(egui::TextEdit::singleline(&mut self.auth_email).desired_width(360.0).char_limit(80));
-            ui.add_space(6.0);
-            menu::field_label(ui, "Senha");
-            ui.add(egui::TextEdit::singleline(&mut self.auth_password).desired_width(360.0).password(true).char_limit(64));
-            ui.add_space(12.0);
-            let ready = !self.auth_email.trim().is_empty() && self.auth_password.len() >= 6 && self.auth_pending.is_none();
-            ui.horizontal(|ui| {
-                if controls::button(ui, if self.auth_register { "Criar conta" } else { "Entrar" }, Kind::Primary, ready).clicked() {
-                    submit = true;
-                }
-                if controls::button(ui, if self.auth_register { "Já tenho conta" } else { "Criar nova conta" }, Kind::Secondary, true).clicked() {
-                    self.auth_register = !self.auth_register;
-                    self.auth_error = None;
-                }
-            });
-            let _ = t;
-        });
-        self.auth_open = open;
-        if submit {
-            match net::auth_email(ctx, self.auth_email.trim(), &self.auth_password, self.auth_handle.trim(), self.auth_register) {
-                Ok(p) => self.auth_pending = Some(p),
-                Err(e) => self.auth_error = Some(e),
-            }
         }
     }
 

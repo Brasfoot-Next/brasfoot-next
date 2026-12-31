@@ -18,6 +18,8 @@ export interface Env {
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
   DISCORD_REDIRECT_URI?: string;
+  DISCORD_BOT_TOKEN?: string;
+  DISCORD_GUILD_ID?: string;
   DISCORD_WEBHOOK_URL?: string;
   WEB_PLAY_URL?: string;
 }
@@ -140,6 +142,146 @@ async function postDiscordWebhook(env: Env, title: string, description: string, 
   }
 }
 
+const NEOFOOT_DISCORD_INVITE = "https://discord.gg/Hf6BXCdGzK";
+const DEFAULT_GUILD_ID = "1579016574839562360";
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c);
+}
+
+function htmlPage(title: string, body: string, ok: boolean, playUrl: string, extraButton?: { label: string; href: string }): Response {
+  const accent = ok ? "#4cc38a" : "#e5484d";
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(title)} | NeoFoot</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b111c; color: #eef3fb; font-family: system-ui, -apple-system, sans-serif; padding: 24px; }
+  .card { max-width: 460px; width: 100%; background: #141d2e; border: 1px solid #263552; border-radius: 14px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: ${accent}22; color: ${accent}; margin-bottom: 12px; }
+  h1 { margin: 0 0 10px; font-size: 22px; }
+  p { margin: 0 0 20px; color: #9eb0cc; line-height: 1.5; font-size: 14px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  a.btn { display: inline-block; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 14px; }
+  a.primary { background: #f5c542; color: #0b111c; }
+  a.secondary { background: #1e2c45; color: #eef3fb; border: 1px solid #304569; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${ok ? "NeoFoot Multiplayer" : "Atenção"}</div>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(body)}</p>
+    <div class="actions">
+      <a class="btn primary" href="${escapeHtml(playUrl)}">Voltar ao NeoFoot</a>
+      ${extraButton ? `<a class="btn secondary" href="${escapeHtml(extraButton.href)}" target="_blank" rel="noopener">${escapeHtml(extraButton.label)}</a>` : ""}
+    </div>
+  </div>
+</body>
+</html>`;
+  return new Response(html, { status: ok ? 200 : 400, headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+async function handleDiscordCallback(url: URL, env: Env): Promise<Response> {
+  const playUrl = env.WEB_PLAY_URL || "https://play.neofoot.app";
+  if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DISCORD_REDIRECT_URI) {
+    return htmlPage("Discord OAuth não configurado", "Faltam credenciais do Discord OAuth neste ambiente.", false, playUrl);
+  }
+  const code = url.searchParams.get("code")?.trim() || "";
+  const state = clean(url.searchParams.get("state"), 64);
+  if (!code || state.length < 8) {
+    return htmlPage("Login cancelado", "Não recebemos a autorização do Discord. Tente clicar em Entrar com Discord novamente no jogo.", false, playUrl);
+  }
+
+  // 1. Exchange authorization code for access_token
+  const tokenRes = await fetch("https://discord.com/api/v10/oauth2/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.DISCORD_CLIENT_ID,
+      client_secret: env.DISCORD_CLIENT_SECRET,
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: env.DISCORD_REDIRECT_URI,
+    }).toString(),
+  });
+  if (!tokenRes.ok) {
+    return htmlPage("Erro ao autenticar", "Não foi possível validar o código com o Discord. Tente novamente pelo jogo.", false, playUrl);
+  }
+  const tokenData = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenData.access_token) {
+    return htmlPage("Erro ao autenticar", "Token de acesso ausente na resposta do Discord.", false, playUrl);
+  }
+
+  // 2. Fetch Discord user identity
+  const meRes = await fetch("https://discord.com/api/v10/users/@me", {
+    headers: { authorization: `Bearer ${tokenData.access_token}` },
+  });
+  if (!meRes.ok) {
+    return htmlPage("Erro ao ler perfil", "Não conseguimos consultar seu usuário no Discord.", false, playUrl);
+  }
+  const user = (await meRes.json()) as { id?: string; username?: string; global_name?: string | null };
+  if (!user.id) {
+    return htmlPage("Erro ao ler perfil", "Usuário do Discord inválido.", false, playUrl);
+  }
+  const handle = clean(user.global_name || user.username || "Técnico", 24) || "Técnico";
+
+  // 3. Automatically add the user to the official NeoFoot Discord server (or verify membership)
+  const guildId = env.DISCORD_GUILD_ID || DEFAULT_GUILD_ID;
+  let inGuild = false;
+  let joinedNow = false;
+  if (env.DISCORD_BOT_TOKEN) {
+    const joinRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}/members/${user.id}`, {
+      method: "PUT",
+      headers: {
+        authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ access_token: tokenData.access_token }),
+    });
+    if (joinRes.status === 201) {
+      inGuild = true;
+      joinedNow = true;
+    } else if (joinRes.status === 204) {
+      inGuild = true;
+    } else {
+      // Fallback check if user is already in the guild
+      const checkRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}/members/${user.id}`, {
+        headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+      });
+      if (checkRes.ok) inGuild = true;
+    }
+  }
+
+  if (!inGuild) {
+    return htmlPage(
+      "Entre no servidor do Discord do NeoFoot",
+      "Para jogar nas Salas Oficiais é obrigatório fazer parte do servidor oficial do NeoFoot no Discord. Entre pelo botão abaixo e depois clique em Entrar com Discord novamente no jogo.",
+      false,
+      playUrl,
+      { label: "Entrar no Discord do NeoFoot", href: NEOFOOT_DISCORD_INVITE },
+    );
+  }
+
+  // 4. Complete session in OfficialHub so the game picks up the login automatically via poll
+  await officialStub(env).fetch("https://official/auth/discord/complete", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ state, discord_id: user.id, handle }),
+  });
+
+  const msg = joinedNow
+    ? `Bem-vindo, ${handle}! Você entrou automaticamente no servidor oficial do NeoFoot no Discord e sua conta já foi conectada no jogo. Pode fechar esta aba.`
+    : `Tudo certo, ${handle}! Sua conta do Discord já foi conectada no jogo. Pode fechar esta aba e voltar para o NeoFoot.`;
+
+  return htmlPage("Conta conectada com sucesso!", msg, true, playUrl, {
+    label: "Abrir Discord do NeoFoot",
+    href: NEOFOOT_DISCORD_INVITE,
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -154,29 +296,36 @@ export default {
     }
     const parts = url.pathname.split("/").filter(Boolean);
 
-    // Official Accounts Auth (/auth/*)
+    // Official Accounts Auth (/auth/*) - Discord only with automatic server join (`identify guilds.join`)
     if (parts[0] === "auth") {
       if (parts[1] === "email" && request.method === "POST") {
-        return officialStub(env).fetch("https://official/auth/email", {
-          method: "POST",
-          body: await request.text(),
-          headers: { "content-type": "application/json" },
-        });
+        return json({ error: "O acesso às Salas Oficiais é exclusivo via Discord." }, 410);
       }
-      if (parts[1] === "discord" && request.method === "GET") {
-        if (!env.DISCORD_CLIENT_ID || !env.DISCORD_REDIRECT_URI) {
-          return json({ error: "Discord OAuth não configurado neste ambiente" }, 501);
+      if (parts[1] === "discord" && parts.length === 2 && request.method === "GET") {
+        if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DISCORD_REDIRECT_URI) {
+          return htmlPage(
+            "Discord OAuth pendente",
+            "O login com Discord ainda está aguardando a configuração do Client Secret no servidor.",
+            false,
+            env.WEB_PLAY_URL || "https://play.neofoot.app",
+          );
         }
-        const state = clean(url.searchParams.get("key"), 64);
+        const state = clean(url.searchParams.get("key") || url.searchParams.get("state"), 64);
+        if (state.length < 8) {
+          return json({ error: "Chave de sessão inválida." }, 400);
+        }
         const redirect = new URL("https://discord.com/api/oauth2/authorize");
         redirect.searchParams.set("client_id", env.DISCORD_CLIENT_ID);
         redirect.searchParams.set("redirect_uri", env.DISCORD_REDIRECT_URI);
         redirect.searchParams.set("response_type", "code");
-        redirect.searchParams.set("scope", "identify");
+        redirect.searchParams.set("scope", "identify guilds.join");
         redirect.searchParams.set("state", state);
         return Response.redirect(redirect.toString(), 302);
       }
       if (parts[1] === "discord" && parts[2] === "callback" && request.method === "GET") {
+        return handleDiscordCallback(url, env);
+      }
+      if (parts[1] === "discord" && parts[2] === "poll" && request.method === "GET") {
         return officialStub(env).fetch(request);
       }
       return json({ error: "not found" }, 404);
@@ -966,6 +1115,61 @@ export class OfficialHub {
       sessions[token] = account.id;
       await this.state.storage.put("sessions", sessions);
       return json({ account_id: account.id, handle: account.handle, provider: account.provider, token });
+    }
+
+    // POST /auth/discord/complete (internal: called after Discord OAuth2 + guilds.join)
+    if (path === "/auth/discord/complete" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as { state?: string; discord_id?: string; handle?: string };
+      const state = clean(body.state, 64);
+      const discordId = clean(body.discord_id, 32);
+      const handle = clean(body.handle, 24) || "Técnico";
+      if (!state || !discordId) return json({ error: "invalid" }, 400);
+
+      const accounts = await this.accounts();
+      const id = `discord:${discordId}`;
+      accounts[id] = {
+        id,
+        email: "",
+        password_hash: "",
+        handle,
+        provider: "discord",
+        created_at: accounts[id]?.created_at ?? Math.floor(Date.now() / 1000),
+      };
+      await this.state.storage.put("accounts", accounts);
+
+      const token = randomHex(24);
+      const sessions = await this.sessions();
+      sessions[token] = id;
+      await this.state.storage.put("sessions", sessions);
+
+      const pending = (await this.state.storage.get<Record<string, { account_id: string; handle: string; provider: string; token: string; at: number }>>("oauth_pending")) ?? {};
+      const now = Date.now();
+      for (const [k, v] of Object.entries(pending)) {
+        if (now - v.at > 5 * 60_000) delete pending[k];
+      }
+      pending[state] = { account_id: id, handle, provider: "discord", token, at: now };
+      await this.state.storage.put("oauth_pending", pending);
+      return json({ ok: true });
+    }
+
+    // GET /auth/discord/poll?key=<state> (polled by desktop/web client after opening browser OAuth)
+    if (path === "/auth/discord/poll" && request.method === "GET") {
+      const state = clean(url.searchParams.get("key") || url.searchParams.get("state"), 64);
+      if (!state) return json({ pending: true });
+      const pending = (await this.state.storage.get<Record<string, { account_id: string; handle: string; provider: string; token: string; at: number }>>("oauth_pending")) ?? {};
+      const hit = pending[state];
+      if (!hit || Date.now() - hit.at > 5 * 60_000) {
+        return json({ pending: true });
+      }
+      delete pending[state];
+      await this.state.storage.put("oauth_pending", pending);
+      return json({
+        pending: false,
+        account_id: hit.account_id,
+        handle: hit.handle,
+        provider: hit.provider,
+        token: hit.token,
+      });
     }
 
     // GET /official/catalog

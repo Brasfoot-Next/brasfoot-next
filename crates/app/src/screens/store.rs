@@ -461,19 +461,21 @@ fn details(ctx: &egui::Context, state: &mut StoreState, catalog: &Catalog, offer
         let cart = offer.cart(t, catalog, &taken);
         ui.painter().rect(side, 12.0, theme::CARD, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(side.shrink(MARGIN)));
-        let ui = &mut child;
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let rows = ui.available_height() - 92.0;
-        egui::ScrollArea::vertical().id_salt("store-taken").max_height(rows).auto_shrink([false, false]).show(ui, |ui| item_rows(ui, t, &taken));
-        ui.add_space(8.0);
-        total_row(ui, t, cart.cents, sum(&taken));
-        ui.add_space(ui.available_height() - 34.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let left = taken.iter().any(|g| !owned(&g.id));
-            if controls::button(ui, &t.text("store-button-pay", None), Button::Primary, left).clicked() {
-                state.cart = Some(cart);
-            }
-        });
+        {
+            let ui = &mut child;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let rows = ui.available_height() - 92.0;
+            egui::ScrollArea::vertical().id_salt("store-taken").max_height(rows).auto_shrink([false, false]).show(ui, |ui| item_rows(ui, t, &taken));
+            ui.add_space(8.0);
+            total_row(ui, t, cart.cents, sum(&taken));
+            ui.add_space(ui.available_height() - 34.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let left = taken.iter().any(|g| !owned(&g.id));
+                if controls::button(ui, &t.text("store-button-pay", None), Button::Primary, left).clicked() {
+                    state.cart = Some(cart);
+                }
+            });
+        }
         if state.cart.is_some() && behind(ui) {
             state.cart = None;
         }

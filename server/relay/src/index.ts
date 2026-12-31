@@ -333,7 +333,12 @@ export default {
 
     // Official Weekly League Hub (/official/*)
     if (parts[0] === "official") {
-      return officialStub(env).fetch(request);
+      // only what the game and the bot use: the hub's other routes belong to the rooms
+      const open =
+        request.method === "GET"
+          ? ["catalog", "me", "ranking", "room"].includes(parts[1])
+          : request.method === "POST" && parts[1] === "join";
+      return open ? officialStub(env).fetch(request) : json({ error: "not found" }, 404);
     }
 
     // Private & Official Room Relay (/rooms/*)
@@ -415,6 +420,8 @@ interface Attachment {
   key: string;
   name: string;
   host: boolean;
+  /** The official account whose token this connection showed. */
+  account?: string;
 }
 
 const VIRTUAL_HOST_PEER = 1;
@@ -764,7 +771,7 @@ export class Room {
           const nextDeadline = settings.format === "daily" ? null : Math.floor(Date.now() / 1000) + 180;
           const res = handleOfficialEvent(
             state,
-            { kind: "PeerMessage", peer: me.peer, next_deadline_unix: nextDeadline },
+            { kind: "PeerMessage", peer: me.peer, next_deadline_unix: nextDeadline, account: me.account ?? null },
             bytes,
           );
           this.saveOfficialStateToSql(res.state);
@@ -807,6 +814,22 @@ export class Room {
     if (!settings) return;
     if (control.t === "ping") {
       ws.send(JSON.stringify({ t: "pong" }));
+      return;
+    }
+    if (control.t === "auth") {
+      if (!settings.official) return;
+      // the hello comes right behind: it waits for the account
+      await this.state.blockConcurrencyWhile(async () => {
+        try {
+          const res = await officialStub(this.env).fetch("https://official/internal/account", {
+            headers: { authorization: `Bearer ${clean(control.token, 128)}` },
+          });
+          me.account = res.ok ? ((await res.json()) as { id: string }).id : undefined;
+        } catch {
+          me.account = undefined;
+        }
+        ws.serializeAttachment(me);
+      });
       return;
     }
     if (control.t === "claim" && !me.host && !this.host()) {
@@ -1338,6 +1361,12 @@ export class OfficialHub {
       target.members.push(acc.id);
       await this.state.storage.put("official_rooms", rooms);
       return json({ code: target.code });
+    }
+
+    // GET /internal/account (a room asks whose token this is; not reachable from outside)
+    if (path === "/internal/account") {
+      const acc = await this.authAccount(request);
+      return acc ? json({ id: acc.id }) : json({ error: "unauthorized" }, 401);
     }
 
     // GET /official/me

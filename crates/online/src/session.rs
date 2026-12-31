@@ -286,6 +286,21 @@ impl Host {
             if self.banned.contains(&key) {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Banned))], None);
             }
+            if self.room.rules.official {
+                // the account is who he is; the key is no secret, every player of the room gets it
+                let Some(account) = account_id.clone().filter(|s| !s.is_empty()) else {
+                    return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::AccountRequired))], None);
+                };
+                if let Some(m) = self.room.member_mut(&key)
+                    && m.account_id.as_ref() != Some(&account)
+                {
+                    if m.online {
+                        return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::AccountRequired))], None);
+                    }
+                    // another account on the same computer: the first gets its place by account
+                    m.key = format!("{key}~{}", m.account_id.as_deref().unwrap_or_default());
+                }
+            }
             // Re-attach by official account_id if the player logged in from another device/browser
             // with a different local key, preserving their club & coach automatically!
             if self.room.member(&key).is_none()

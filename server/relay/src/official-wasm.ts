@@ -172,7 +172,7 @@ export function createOfficialRoomState(params: CreateRoomParams): Uint8Array {
 
 export function handleOfficialEvent(
   stateBytes: Uint8Array,
-  header: { kind: "PeerMessage" | "PeerLeave" | "RoundAlarm" | "Schedule"; week?: { now: number; end: number } | null; peer?: number; seed?: number; next_deadline_unix?: number | null },
+  header: { kind: "PeerMessage" | "PeerLeave" | "RoundAlarm" | "Schedule"; week?: { now: number; end: number } | null; peer?: number; account?: string | null; seed?: number; next_deadline_unix?: number | null },
   frameBytes?: Uint8Array,
 ): KernelResult {
   const wasm = getWasm();
@@ -180,6 +180,7 @@ export function handleOfficialEvent(
     JSON.stringify({
       kind: header.kind,
       peer: header.peer ?? 0,
+      account: header.account ?? null,
       seed: header.seed ?? Math.floor(Date.now() % 1_000_000_000),
       next_deadline_unix: header.next_deadline_unix ?? null,
       week: header.week ?? null,

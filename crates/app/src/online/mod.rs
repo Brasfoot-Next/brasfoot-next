@@ -642,6 +642,10 @@ impl Online {
             let id = c.online.as_ref()?.career_id.clone();
             Some((id, neofoot_online::sync::Snapshot::of(&c.world).digest()))
         });
+        if let Some(account) = &self.identity.account {
+            // the relay checks who he is before the hello reaches the room
+            self.conn.control(serde_json::json!({ "t": "auth", "token": account.token }));
+        }
         let hello = p.hello(env!("CARGO_PKG_VERSION"), copy);
         self.conn.to_host(&hello);
     }

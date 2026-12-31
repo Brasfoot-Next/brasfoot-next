@@ -258,7 +258,10 @@ pub fn create_official_room_state(datapack_zip: &[u8], req: &CreateRoomRequest) 
 /// Processes a single WebSocket or Alarm event against a persisted Official Room state,
 /// returning the updated compressed state, all binary protocol frames to send back to peers,
 /// and a lightweight summary for Cloudflare Lobby / OfficialHub / Discord.
-pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<KernelResponse, String> {
+///
+/// `account` is the one the relay checked for the message's sender. What his hello says he is
+/// counts for nothing: anyone can write another player's id there.
+pub fn handle_event(state_bytes: &[u8], event: KernelEvent, account: Option<String>) -> Result<KernelResponse, String> {
     let persisted: PersistedOfficialRoom = wire_decode(state_bytes)?;
     let (meta, mut world): (SaveMeta, World) =
         decode_save(persisted.save_bytes.as_slice()).map_err(|e| format!("decode_save: {e:?}"))?;
@@ -293,7 +296,10 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
         KernelEvent::PeerMessage { peer, frame, seed, next_deadline_unix } => {
             let decoded: Option<Result<ToHost, String>> =
                 ASSEMBLER.with(|a| a.borrow_mut().push::<ToHost>(peer, &frame));
-            if let Some(Ok(msg)) = decoded {
+            if let Some(Ok(mut msg)) = decoded {
+                if let ToHost::Hello { account_id, .. } = &mut msg {
+                    *account_id = account;
+                }
                 let (outs, host_event) = host.receive(&mut world, peer, msg, |w| {
                     let bytes = encode_save(&meta, w).unwrap_or_default();
                     let cfg = official_config().to_text();
@@ -798,6 +804,8 @@ struct WasmEventHeader {
     next_deadline_unix: Option<i64>,
     #[serde(default)]
     week: Option<Week>,
+    #[serde(default)]
+    account: Option<String>,
 }
 
 /// Processes a `WasmEventHeader` (JSON) + optional raw binary `frame` against a persisted room state.
@@ -844,7 +852,7 @@ pub unsafe extern "C" fn wasm_handle_event(
             return 1;
         }
     };
-    match handle_official_event(state, event).and_then(|resp| encode_kernel_response_bin(&resp)) {
+    match handle_event(state, event, hdr.account).and_then(|resp| encode_kernel_response_bin(&resp)) {
         Ok(bin) => {
             store_result(bin);
             0
@@ -854,6 +862,19 @@ pub unsafe extern "C" fn wasm_handle_event(
             1
         }
     }
+}
+
+/// The tests' relay: every account it hears is a checked one.
+#[cfg(test)]
+fn handle_official_event(state: &[u8], event: KernelEvent) -> Result<KernelResponse, String> {
+    let account = match &event {
+        KernelEvent::PeerMessage { frame, .. } => match Assembler::default().push::<ToHost>(0, frame) {
+            Some(Ok(ToHost::Hello { account_id, .. })) => account_id,
+            _ => None,
+        },
+        _ => None,
+    };
+    handle_event(state, event, account)
 }
 
 #[cfg(test)]
@@ -1046,6 +1067,40 @@ mod tests {
         let results = |w: &World| w.matches.iter().filter(|g| g.played).count();
         assert!(results(&world) > 0, "the results of every club come with the career");
         println!("after the round: day={} human match today={} pre_season={}", world.game.day, today_has_human_match(&world), world.mods.pre_season.is_some());
+    }
+
+    #[test]
+    fn nobody_enters_as_someone_else() {
+        let Some(zip) = load_test_official_db() else { return };
+        let req: CreateRoomRequest = serde_json::from_str(r#"{"code":"ABCDEF","title":"Liga","week_id":"w","country":3,"division":1,"format":"daily","next_round_unix":null}"#).unwrap();
+        let hello = |key: &str, claims: &str| ToHost::Hello { key: key.into(), name: "X".into(), protocol: neofoot_online::protocol::PROTOCOL, app_version: "0.3.0".into(), copy: None, account_id: Some(claims.into()) };
+        let send = |state: &[u8], peer: PeerId, msg: &ToHost, account: Option<&str>| {
+            let frame = wire_frames(msg, 1).pop().unwrap();
+            handle_event(state, KernelEvent::PeerMessage { peer, frame, seed: 1, next_deadline_unix: None }, account.map(str::to_owned)).unwrap()
+        };
+        let state = create_official_room_state(&zip, &req).unwrap();
+        let ana = send(&state, 2, &hello("ana-key-0123456789", "discord:1"), Some("discord:1"));
+        let ana = send(&ana.state, 2, &ToHost::TakeClub { club: None, coach_name: "Ana".into(), nationality: 29, custom_club: None }, Some("discord:1"));
+        assert_eq!(ana.summary.coaches, 1);
+        let owner = |r: &KernelResponse| r.summary.members.iter().find(|m| m.has_club).map(|m| (m.key.clone(), m.account_id.clone())).unwrap();
+        let hers = ("ana-key-0123456789".to_owned(), Some("discord:1".to_owned()));
+
+        // her id with no token, her id with another account's token, and her key (every player
+        // of the room sees it) with another account's token
+        for (key, account) in [("thief-key-012345678", None), ("thief-key-012345678", Some("discord:2")), ("ana-key-0123456789", None), ("ana-key-0123456789", Some("discord:2"))] {
+            let r = send(&ana.state, 3, &hello(key, "discord:1"), account);
+            assert_eq!(owner(&r), hers, "{key} {account:?}");
+            let r = send(&r.state, 3, &ToHost::Ready(true), account);
+            assert!(!r.summary.members.iter().any(|m| m.has_club && m.ready), "{key} {account:?} plays for her");
+        }
+
+        // someone else on her computer, with her away: his own place, and hers waits for her
+        let away = handle_event(&ana.state, KernelEvent::PeerLeave { peer: 2 }, None).unwrap();
+        let other = send(&away.state, 3, &hello("ana-key-0123456789", "discord:2"), Some("discord:2"));
+        assert_eq!(other.summary.members.len(), 2);
+        assert_eq!(owner(&other).1, hers.1);
+        let back = send(&other.state, 4, &hello("new-key-0123456789", "discord:1"), Some("discord:1"));
+        assert_eq!(owner(&back), ("new-key-0123456789".to_owned(), hers.1.clone()));
     }
 
     #[test]

@@ -94,7 +94,7 @@ pub struct CareerScreen {
     pub save_toast: Option<super::save_toast::SaveToast>,
     /// The window "Atualizações e versões".
     #[cfg(not(target_arch = "wasm32"))]
-    pub updates_open: bool,
+    pub updates: super::updates::Updates,
     pub awards: Option<awards::AwardsState>,
     /// The season's summary at its end (not in the game).
     pub summary: Option<season_summary::SummaryState>,
@@ -200,7 +200,7 @@ impl CareerScreen {
             status: None,
             save_toast: None,
             #[cfg(not(target_arch = "wasm32"))]
-            updates_open: false,
+            updates: super::updates::Updates::default(),
             awards: None,
             summary: None,
             friendly: None,
@@ -302,7 +302,7 @@ impl CareerScreen {
         let ctx = ui.ctx().clone();
         // the restart of an update: the career is saved first
         #[cfg(not(target_arch = "wasm32"))]
-        if super::updates::window(&ctx, t, &mut self.updates_open) {
+        if self.updates.window(&ctx, t, files) {
             match self.career.save(None) {
                 Ok(()) => crate::updater::restart(&ctx),
                 Err(e) => self.save_toast = Some(super::save_toast::SaveToast::started(&ctx, Err(e))),
@@ -921,7 +921,7 @@ impl CareerScreen {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if widgets::menu_entry(ui, &t.text("options-updates", None), true, "") {
-                    self.updates_open = true;
+                    self.updates.open = true;
                     ui.close();
                 }
                 if widgets::menu_entry(ui, &t.text("options-credits", None), true, "") {
@@ -940,7 +940,7 @@ impl CareerScreen {
                 {
                     ui.add_space(12.0);
                     if super::updates::toolbar_pill(ui, t) {
-                        self.updates_open = true;
+                        self.updates.open = true;
                     }
                 }
                 ui.max_rect().right() - ui.cursor().right()

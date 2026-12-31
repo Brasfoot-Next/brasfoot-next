@@ -11,8 +11,8 @@ use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions, loa
 
 use crate::layout::{self, Layout};
 
-/// Crests drawn smaller than this keep the plain picture: the volume would not be seen.
-const MIN_SIZE: f32 = 28.0;
+/// Crests drawn smaller than this are the ones in the rows of a table.
+const SMALL: f32 = 28.0;
 /// The largest side made, in pixels; a bigger crest is scaled from it.
 const MAX_SIDE: usize = 256;
 /// Past this many crests, the ones no longer on the screen go; they are made again when shown.
@@ -73,19 +73,12 @@ impl Cache {
 /// in every layout: the graphics card reads only some of the picture's pixels, and the crest of
 /// a list came out jagged.
 pub fn image(ctx: &egui::Context, uri: String, size: f32) -> egui::Image<'static> {
-    let volume = layout::current() == Layout::Modern && size >= MIN_SIZE;
-    if volume || size < MIN_SIZE {
-        let side = ((size * ctx.pixels_per_point()).round() as usize).clamp(1, MAX_SIDE);
-        if let Some(texture) = texture(ctx, &uri, side, if volume { Look::Volume } else { Look::Plain }) {
-            return egui::Image::from_texture(egui::load::SizedTexture::from_handle(&texture));
-        }
-    }
-    egui::Image::new(uri)
-}
-
-/// The crest at `uri` in the row of a table, where the modern layout wants volume too.
-pub fn small(ctx: &egui::Context, uri: String, size: f32) -> egui::Image<'static> {
-    let look = if layout::current() == Layout::Modern { Look::SmallVolume } else { Look::Plain };
+    let look = match (layout::current() == Layout::Modern, size < SMALL) {
+        (true, true) => Look::SmallVolume,
+        (true, false) => Look::Volume,
+        (false, true) => Look::Plain,
+        (false, false) => return egui::Image::new(uri),
+    };
     let side = ((size * ctx.pixels_per_point()).round() as usize).clamp(1, MAX_SIDE);
     match texture(ctx, &uri, side, look) {
         Some(texture) => egui::Image::from_texture(egui::load::SizedTexture::from_handle(&texture)),

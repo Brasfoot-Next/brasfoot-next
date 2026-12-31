@@ -404,7 +404,7 @@ impl Table<'_> {
                 }
                 Column::Club => {
                     let crest = Rect::from_min_size(pos2(left, middle - 11.0), vec2(22.0, 22.0));
-                    widgets::paint_row_badge(ui, self.files, self.world, r.club, crest);
+                    widgets::paint_club_badge(ui, self.files, self.world, r.club, crest);
                     text(left + 29.0, Align2::LEFT_CENTER, w - 37.0, &r.name, mine, theme::TEXT);
                 }
                 Column::Stadium => {

@@ -258,9 +258,15 @@ fn show_banner(ui: &mut egui::Ui, catalog: &Catalog, t: &Translator, kind: Kind,
         paint_good(ui, &good.id, Rect::from_center_size(pos2(x, room.center().y), vec2(side, side)));
     }
     let button = Rect::from_min_size(rect.left_top() + vec2(28.0, 126.0), vec2(120.0, 34.0));
-    let clicked = ui.put(button, |ui: &mut egui::Ui| controls::button(ui, &t.text("store-button-pick", None), Button::Primary, true)).clicked();
+    let clicked = button_at(ui, button, &t.text("store-button-pick", None));
     ui.add_space(GAP);
     clicked
+}
+
+/// A main button over what is already drawn, as wide as `rect`: it takes no room of the page.
+fn button_at(ui: &mut egui::Ui, rect: Rect, text: &str) -> bool {
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    controls::wide_button(&mut child, text, Button::Primary, true).clicked()
 }
 
 fn card(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Translator, item: &Item, width: f32) {
@@ -305,10 +311,7 @@ fn card(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
     let alone = goods.len() == 1 || matches!(item, Item::Bundle(_));
     let key = if alone { "store-button-buy" } else { "store-button-pick" };
     let button = Rect::from_min_max(pos2(rect.right() - 108.0, bottom - 16.0), pos2(rect.right() - 12.0, bottom + 16.0));
-    let clicked = ui
-        .scope_builder(egui::UiBuilder::new().max_rect(button).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| controls::compact_button(ui, &t.text(key, None), Button::Primary, true).clicked())
-        .inner;
-    if !clicked {
+    if !button_at(ui, button, &t.text(key, None)) {
         return;
     }
     match item {
@@ -326,11 +329,13 @@ fn pick(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
     let list = ui.available_width() - SIDE - GAP;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
-        ui.allocate_ui(vec2(list, height), |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(list);
             egui::ScrollArea::vertical().id_salt("store-goods").auto_shrink([false, false]).show(ui, |ui| {
                 let size = vec2(((list - 2.0 * GAP) / 3.0).floor(), ((height - GAP) / 2.0).floor());
                 for row in goods.chunks(3) {
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = GAP;
                         for good in row {
                             let has = owned(&good.id);
                             let on = state.picked.contains(&good.id);

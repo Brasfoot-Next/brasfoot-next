@@ -701,7 +701,6 @@ impl MultiplayerScreen {
             lightning_rooms: Vec::new(),
         });
 
-        let flag_uri = files.jar_image(ctx, &format!("aflags/{}.png", catalog.country));
         let crests = featured_league_crests(ctx, files, catalog.country);
 
         // Editorial Weekly Featured League Hero Card
@@ -716,16 +715,7 @@ impl MultiplayerScreen {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            if let Some(uri) = &flag_uri {
-                                let (flag_rect, _) = ui.allocate_exact_size(vec2(28.0, 19.0), egui::Sense::hover());
-                                egui::Image::new(uri.as_str()).corner_radius(3).paint_at(ui, flag_rect);
-                                ui.add_space(4.0);
-                            }
-                            ui.label(
-                                RichText::new(t.text("online-hub-weekly-badge", None))
-                                    .font(theme::bold(11.0))
-                                    .color(GOLD),
-                            );
+                            icon_pill(ui, glyphs::TROPHY, &t.text("online-hub-weekly-badge", None), GOLD);
                         });
                         ui.add_space(4.0);
                         ui.label(RichText::new(&catalog.league_name).font(theme::bold(23.0)).color(Color32::WHITE));

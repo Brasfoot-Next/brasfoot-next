@@ -1622,7 +1622,7 @@ fn official_rules_guide(ui: &mut egui::Ui) {
                     guide_item(
                         ui,
                         "Liga Semanal (Segunda a Domingo)",
-                        "Toda segunda 00h (BRT) começa uma nova liga destaque. São 6 rodadas por dia nos horários fixos 10h, 13h, 16h, 19h, 21h e 23h (BRT). Você escala quando puder e pode fechar o jogo: o servidor oficial simula sozinho no horário. Libera o clube após 5 rodadas AFK.",
+                        "Toda segunda 00h (BRT) começa uma nova liga destaque. São 6 rodadas por dia nos horários fixos 10h, 13h, 16h, 19h, 21h e 23h (BRT). Você escala quando puder e pode fechar o jogo: seu time entra na fila e a rodada roda sozinha no horário. Se ninguém escalar, a rodada não acontece. Libera o clube após 5 rodadas AFK.",
                     );
                     ui.add_space(6.0);
                     guide_item(

@@ -46,6 +46,16 @@ No Planejamento cada um escala, negocia e clica Pronto (`Ready` só vai depois q
 
 O anfitrião roda a rodada na tela dele e manda um `RoundFrame` por minuto: a `LiveRound` (CBOR) e a diferença das partidas, clubes e jogadores do dia. O participante mostra a rodada a partir disso, sem simular. Uma substituição de um participante pausa a rodada para todos (`RoundMove::Pause`), por até 30 s e 3 vezes por time por jogo; as trocas vão como `RoundMove::Swap` e o fim como `Done`. No intervalo todos mexem.
 
+### Liga Semanal (horários fixos)
+
+Nas salas com horários fixos (`RoomRules::is_scheduled_daily`), Pronto quer dizer "time escalado, na fila":
+
+- A rodada só roda no horário (`RoundAlarm` do servidor), nunca antes, mesmo com todos prontos (`RoomState::advances_when_ready`).
+- Se ninguém escalou, o horário passa sem rodada e sem contar AFK (`RoomState::plays_on_time`). Se alguém escalou, a rodada roda para todos, e quem não escalou joga com o assistente.
+- Quem escala e fecha o jogo continua na fila (`Host::left` mantém o `ready`).
+
+O save dessas salas mora no servidor (SQLite do Durable Object). Quem entra de outro aparelho com a mesma conta recebe a carreira inteira e o clube de volta.
+
 ## Rede
 
 ### Relay (`server/relay`)

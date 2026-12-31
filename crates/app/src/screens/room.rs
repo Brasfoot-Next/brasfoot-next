@@ -37,7 +37,7 @@ pub struct RoomPanelState {
     /// Counter-offer fee text input.
     pub counter_fee_text: String,
     #[cfg(not(target_arch = "wasm32"))]
-    dev_done: [bool; 3],
+    dev_done: [bool; 4],
 }
 
 impl Default for RoomPanelState {
@@ -57,7 +57,7 @@ impl Default for RoomPanelState {
             custom_seed: 1,
             counter_fee_text: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
-            dev_done: [false; 3],
+            dev_done: [false; 4],
         }
     }
 }
@@ -80,6 +80,11 @@ pub fn play_button(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _fil
     let waiting = s.career.human_waiting().is_some();
     let (ready_count, coaches) = online.room().map(|r| (r.coaches_online().filter(|m| m.ready).count(), r.coaches_online().count())).unwrap_or((0, 0));
     let connected = online.closed.is_none();
+    // fixed hours: ready is a team set and queued, and who closed the game counts too
+    let scheduled = online.rules().is_scheduled_daily() && has_club;
+    let sending = ready && !online.ready();
+    let has_match = s.career.human_club().is_some_and(|c| crate::view::next_match(&s.career.world, c).is_some());
+    let (set_count, all_coaches) = online.room().map_or((0, 0), |r| (r.ready_count(), r.coach_count()));
     let width = ui.available_width();
     let countdown = phase.deadline_unix().map(format_countdown);
 
@@ -89,7 +94,9 @@ pub fn play_button(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _fil
         Phase::Simulating { .. } => (t.text("online-simulating", None), false, Kind::Secondary),
         Phase::Round => (t.text("online-live-round", None), true, Kind::Primary),
         Phase::Planning { .. } if !has_club => (t.text("online-pick-club", None), !online.is_host(), Kind::Primary),
-        Phase::Planning { .. } if waiting && !ready => (t.text("home-pick-team", None), true, Kind::Primary),
+        Phase::Planning { .. } if scheduled && sending => (t.text("online-lineup-sending", None), false, Kind::Secondary),
+        Phase::Planning { .. } if scheduled && ready => (t.text("online-lineup-set", None), true, Kind::Done),
+        Phase::Planning { .. } if waiting && !ready || scheduled && has_match => (t.text("home-pick-team", None), true, Kind::Primary),
         Phase::Planning { .. } if ready => (t.text("online-not-ready", None), true, Kind::Secondary),
         Phase::Planning { .. } => (t.text("online-ready", None), true, Kind::Primary),
     };
@@ -112,7 +119,7 @@ pub fn play_button(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _fil
                 }
                 Phase::Round => s.round_open = s.round_state.is_some(),
                 Phase::Planning { .. } if !has_club => s.room_state.dismissed = false,
-                Phase::Planning { .. } if waiting && !ready => {
+                Phase::Planning { .. } if waiting && !ready || scheduled && has_match => {
                     s.lineup_state = None;
                     s.lineup_open = true;
                 }
@@ -131,6 +138,9 @@ pub fn play_button(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _fil
         Phase::Finished { .. } => t.text("online-phase-finished", None),
         Phase::Simulating { .. } => t.text("online-simulating-detail", None),
         Phase::Round => t.text("online-live-round-detail", None),
+        Phase::Planning { .. } if scheduled => {
+            t.text("online-lineup-count", Some(&args([("ready", set_count.to_string()), ("total", all_coaches.to_string())])))
+        }
         Phase::Planning { .. } => {
             let base = t.text("online-ready-count", Some(&args([("ready", ready_count.to_string()), ("total", coaches.to_string())])));
             match countdown {
@@ -155,6 +165,18 @@ pub fn play_button(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, _fil
             });
         }
     });
+    if scheduled && phase.is_planning() && !sending {
+        ui.add(egui::Label::new(RichText::new(t.text(lineup_hint(ready, set_count), None)).font(theme::regular(11.0)).color(if ready { theme::GOOD } else { theme::MUTED })).wrap());
+    }
+}
+
+/// What happens at the next hour of a league with fixed hours, for this coach.
+fn lineup_hint(ready: bool, set_count: usize) -> &'static str {
+    match (ready, set_count) {
+        (true, _) => "online-lineup-queued",
+        (false, 0) => "online-lineup-nobody",
+        (false, _) => "online-lineup-missing",
+    }
 }
 
 /// The room's panel, in a corner over the career, plus Lobby, Club Picker, Offers and Podium.
@@ -348,6 +370,25 @@ fn status(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
                     online.reconnect(&ctx);
                 }
             });
+        return;
+    }
+    if online.rules().is_scheduled_daily()
+        && let Some(room) = online.room()
+        && let Phase::Planning { deadline_unix } = room.phase
+    {
+        let (set, total) = (room.ready_count(), room.coach_count());
+        let ready = online.ready();
+        ui.horizontal(|ui| {
+            let color = if set > 0 { theme::GOOD } else { theme::MUTED };
+            small_badge(ui, &t.text("online-lineup-count", Some(&args([("ready", set.to_string()), ("total", total.to_string())]))), color);
+            if let Some(d) = deadline_unix {
+                small_badge(ui, &t.text("online-next-round", Some(&args([("time", format_countdown(d))]))), theme::ACCENT);
+            }
+        });
+        if s.career.human_club().is_some() {
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(t.text(lineup_hint(ready, set), None)).font(theme::regular(11.5)).color(theme::MUTED)).wrap());
+        }
         return;
     }
     let text = match online.phase() {
@@ -990,6 +1031,18 @@ fn dev_actions(s: &mut CareerScreen) {
         done[1] = true;
         online.chat_input = text;
         online.send_chat();
+    }
+    if !done[3]
+        && std::env::var_os("BF_ONLINE_LINEUP").is_some()
+        && let Some(club) = s.career.human_club()
+        && let Some(m) = crate::view::next_match(&s.career.world, club)
+    {
+        done[3] = true;
+        let lineup = neofoot_simulation::human::lineup::LineupScreen::open(&mut s.career.world, club, m);
+        if lineup.confirm(&mut s.career.world).is_ok() {
+            online.set_ready(true);
+        }
+        return;
     }
     if !done[2]
         && let Ok(amount) = std::env::var("BF_ONLINE_OFFER")

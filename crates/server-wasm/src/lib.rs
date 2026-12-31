@@ -255,6 +255,10 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
         persisted.app_version.clone(),
         persisted.draw_counter,
     );
+    if host.room.rules.is_scheduled_daily() {
+        // rooms opened before the league was renamed
+        host.room.name = host.room.name.replace(" Diária", " Semanal");
+    }
     let mut next_frame_num = persisted.next_frame_num.max(1);
     let mut out_msgs: Vec<Out> = Vec::new();
     let mut evicted_keys: Vec<String> = Vec::new();
@@ -284,17 +288,11 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
                     handle_host_event(&mut world, &mut host, ev, seed, &mut out_msgs);
                 }
 
-                // Advance early only when EVERY registered human coach is ready (for Daily,
-                // prevents 1 night-owl from advancing past sleeping offline coaches; for
-                // Lightning, checks online coaches since everyone plays live together).
-                let all_coaches_ready = if host.room.rules.is_scheduled_daily() {
-                    host.room.members.iter().filter(|m| m.coach.is_some()).all(|m| m.ready)
-                } else {
-                    host.room.coaches_online().count() >= 1 && host.room.all_ready()
-                };
+                // Lightning plays as soon as everyone online is ready; the weekly league only on
+                // its hours (`RoundAlarm`), no matter who is ready.
                 if host.room.phase.is_planning()
-                    && host.room.coach_count() >= 1
-                    && all_coaches_ready
+                    && host.room.coaches_online().count() >= 1
+                    && host.room.advances_when_ready()
                 {
                     let (evicted, fin, pod) =
                         run_round_on_host(&mut world, &mut host, seed, next_deadline_unix, &mut out_msgs);
@@ -308,7 +306,7 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
         }
         KernelEvent::RoundAlarm { seed, next_deadline_unix } => {
             if !host.room.phase.is_finished() {
-                if host.room.coach_count() >= 1 {
+                if host.room.coach_count() >= 1 && host.room.plays_on_time() {
                     let (evicted, fin, pod) =
                         run_round_on_host(&mut world, &mut host, seed, next_deadline_unix, &mut out_msgs);
                     evicted_keys.extend(evicted);
@@ -317,7 +315,8 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
                         podium = pod;
                     }
                 } else {
-                    // No coaches joined yet: refresh deadline so countdown stays accurate
+                    // No coaches joined yet, or nobody set a team for this hour: the round waits
+                    // for the next one, and nobody counts as AFK for it.
                     out_msgs.extend(host.set_phase(Phase::Planning { deadline_unix: next_deadline_unix }));
                 }
             }
@@ -904,7 +903,12 @@ mod tests {
         .expect("handle take club");
         assert_eq!(res2.summary.coaches, 1);
 
-        // 3. Player clicks Ready -> since all online coaches (1/1) are ready, round advances!
+        // 3. The hour comes with no team set: the round is not played and nobody is AFK
+        let skipped = handle_official_event(&res2.state, KernelEvent::RoundAlarm { seed: 7, next_deadline_unix: Some(1_800_021_600) }).expect("empty hour");
+        assert_eq!(skipped.summary.round_number, 0);
+        assert_eq!(skipped.summary.coaches, 1);
+
+        // 4. The only coach sets his team: queued, but nothing is played before the hour
         let ready = ToHost::Ready(true);
         let ready_frame = wire_frames(&ready, 3).pop().unwrap();
         let res3 = handle_official_event(
@@ -917,8 +921,43 @@ mod tests {
             },
         )
         .expect("handle ready");
-        assert_eq!(res3.summary.round_number, 1);
-        assert!(!res3.out_frames.is_empty());
+        assert_eq!(res3.summary.round_number, 0, "a ready coach must not play before the hour");
+        assert!(res3.summary.members[0].ready);
+
+        // 5. He closes the game and stays queued; the hour plays the round and empties the queue
+        let away = handle_official_event(&res3.state, KernelEvent::PeerLeave { peer: 2 }).expect("leave");
+        assert!(away.summary.members[0].ready && !away.summary.members[0].online);
+        let played = handle_official_event(&away.state, KernelEvent::RoundAlarm { seed: 103, next_deadline_unix: Some(1_800_032_400) }).expect("the hour");
+        assert_eq!(played.summary.round_number, 1);
+        assert!(!played.summary.members[0].ready);
+
+        // 6. Another device, another key, the same account: the club and the whole career
+        let hello = ToHost::Hello {
+            key: "another-device-key-0001".into(),
+            name: "Pedro".into(),
+            protocol: neofoot_online::protocol::PROTOCOL,
+            app_version: "0.3.1".into(),
+            copy: None,
+            account_id: Some("email:abc12345".into()),
+        };
+        let back = handle_official_event(
+            &played.state,
+            KernelEvent::PeerMessage { peer: 3, frame: wire_frames(&hello, 1).pop().unwrap(), seed: 104, next_deadline_unix: None },
+        )
+        .expect("hello again");
+        assert_eq!(back.summary.coaches, 1);
+        let mut asm = Assembler::default();
+        let world = back
+            .out_frames
+            .iter()
+            .filter_map(|f| asm.push::<ToPeer>(1, &f.bytes))
+            .find_map(|m| if let Ok(ToPeer::World { save, .. }) = m { Some(decode_save::<World>(save.as_slice()).unwrap().1) } else { None })
+            .expect("the whole career");
+        let member = back.summary.members.iter().find(|m| m.key == "another-device-key-0001").expect("the same member");
+        assert!(member.has_club);
+        let results = |w: &World| w.matches.iter().filter(|g| g.played).count();
+        assert!(results(&world) > 0, "the results of every club come with the career");
+        println!("after the round: day={} human match today={} pre_season={}", world.game.day, today_has_human_match(&world), world.mods.pre_season.is_some());
     }
 
     #[test]
@@ -998,9 +1037,10 @@ mod tests {
         let mut rounds = 0;
         let mut finished = false;
         for step in 1..=80 {
-            // Every 4th round send Ready(true) for all 20 coaches so nobody gets AFK-evicted
-            if step % 4 == 1 {
-                for i in 0..n_coaches {
+            // Someone sets his team every round, or it is not played; every 4th round all 20
+            // do, so nobody gets AFK-evicted
+            {
+                for i in 0..(if step % 4 == 1 { n_coaches } else { 1 }) {
                     let peer = (i as u32) + 2;
                     let ready = ToHost::Ready(true);
                     let r = handle_official_event(
@@ -1014,17 +1054,8 @@ mod tests {
                     )
                     .expect("ready");
                     state = r.state;
-                    if r.summary.finished {
-                        finished = true;
-                        rounds = r.summary.round_number;
-                        max_kb = max_kb.max(state.len() / 1024);
-                        break;
-                    }
+                    assert_eq!(r.summary.round_number, rounds, "ready played a round before the hour");
                 }
-                if finished {
-                    break;
-                }
-                continue;
             }
             let t0 = Instant::now();
             let res = handle_official_event(

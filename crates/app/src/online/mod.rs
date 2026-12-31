@@ -881,7 +881,12 @@ fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: 
             if timed_out {
                 ctx.request_repaint();
             }
-            if !(online.force || timed_out || online.room().is_some_and(RoomState::all_ready)) || s.round_open {
+            if !(online.force || timed_out || online.room().is_some_and(RoomState::advances_when_ready)) || s.round_open {
+                return;
+            }
+            if !online.force && !online.room().is_some_and(RoomState::plays_on_time) {
+                // nobody set a team for this hour: the round waits for the next one
+                stop_days(s, online);
                 return;
             }
             let was_forced_or_timed = online.force || timed_out;

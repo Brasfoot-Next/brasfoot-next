@@ -521,11 +521,13 @@ impl Host {
     pub fn left(&mut self, peer: PeerId) -> Vec<Out> {
         let Some(key) = self.peers.remove(&peer) else { return Vec::new() };
         // the same player may be connected again already
+        let keeps_ready = self.room.rules.is_scheduled_daily();
         if !self.peers.values().any(|k| *k == key)
             && let Some(m) = self.room.member_mut(&key)
         {
             m.online = false;
-            m.ready = false;
+            // with fixed hours he sets his team, closes the game and the round is played later
+            m.ready &= keeps_ready;
         }
         vec![self.room_out()]
     }
@@ -919,6 +921,25 @@ mod tests {
         assert!(!host.room.all_ready());
         host.left(1);
         assert!(host.room.all_ready());
+    }
+
+    #[test]
+    fn a_league_with_fixed_hours_keeps_the_team_of_who_left_and_waits_for_the_hour() {
+        let mut hw = world();
+        let rules = RoomRules::official_daily(29, 1, "2027-W01-BRA".into());
+        let mut host = Host::new_dedicated(&hw, "c1".into(), "Liga".into(), "1.0".into(), rules, Phase::Planning { deadline_unix: None });
+        let mut a = Player::new("a".into(), "Ana".into()).with_account(Some("discord:1".into()));
+        let _aw = join(&mut host, &mut hw, &mut a, 2);
+        host.assign(&hw, "a", CoachId(0));
+        assert!(!host.room.plays_on_time(), "nobody set a team");
+
+        host.receive(&mut hw, 2, ToHost::Ready(true), |_| unreachable!());
+        assert!(host.room.all_ready() && !host.room.advances_when_ready());
+        host.left(2);
+        let ana = host.room.member("a").unwrap();
+        assert!(!ana.online && ana.ready);
+        assert!(host.room.plays_on_time());
+        assert_eq!(host.room.ready_count(), 1);
     }
 
     #[test]

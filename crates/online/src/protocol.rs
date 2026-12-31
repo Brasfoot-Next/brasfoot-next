@@ -118,6 +118,23 @@ impl RoomState {
     pub fn all_ready(&self) -> bool {
         self.coaches_online().all(|m| m.ready)
     }
+
+    /// The coaches whose team is set for the next round, connected or not.
+    pub fn ready_count(&self) -> usize {
+        self.members.iter().filter(|m| m.coach.is_some() && m.ready).count()
+    }
+
+    /// Whether everyone being ready plays the round at once. Never in a league with fixed
+    /// hours: there, ready means queued for the next hour.
+    pub fn advances_when_ready(&self) -> bool {
+        !self.rules.is_scheduled_daily() && self.all_ready()
+    }
+
+    /// Whether the round is played when its time comes. A league with fixed hours skips the
+    /// hour when no coach set his team.
+    pub fn plays_on_time(&self) -> bool {
+        !self.rules.is_scheduled_daily() || self.ready_count() > 0
+    }
 }
 
 /// A peer to the host.

@@ -218,9 +218,16 @@ pub fn window(s: &mut CareerScreen, opt_state: &mut Option<RoundState>, ctx: &eg
 
 /// The penalties' windows over the round's; an answer moves the round on.
 fn penalties(s: &mut CareerScreen, state: &mut RoundState, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
-    use crate::screens::penalties::Done;
+    use crate::screens::penalties::{Board, Done};
     let asks = !crate::online::round_is_remote(s);
-    let Some(done) = state.penalties.show(ctx, t, files, &s.career.world, &state.round, asks) else { return };
+    if !state.penalties.holds(&state.round) {
+        return;
+    }
+    let world = &s.career.world;
+    let now = ctx.input(|i| i.time);
+    let goals = state.round.rows().iter().filter(|r| r.human).filter_map(|r| r.game_match.map(|m| (m, state.shown_goals(world, m, r.goals, now)))).collect();
+    let board = Board { time: time_text(t, state), goals };
+    let Some(done) = state.penalties.show(ctx, t, files, world, &state.round, &board, asks) else { return };
     let asked = match done {
         Done::Taker(taker) => s.career.answer_penalty_taker(&mut state.round, taker),
         Done::Order(order) => s.career.answer_shootout_order(&mut state.round, order),

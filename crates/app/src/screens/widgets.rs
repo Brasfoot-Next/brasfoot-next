@@ -340,10 +340,17 @@ pub fn traits_pictures_room() -> f32 {
 /// A player's traits in the cell of a table: one under the other's in every row, each after its
 /// picture; the abbreviations alone in the classic layout and in a cell without the room.
 pub fn paint_traits_cell(painter: &egui::Painter, t: &Translator, cell: egui::Rect, traits: [i32; 2], font: egui::FontId, color: egui::Color32) {
+    paint_traits_marked(painter, t, cell, traits, font, color, None);
+}
+
+/// [`paint_traits_cell`] with the trait that matters there, `marked`, in the color of the stars.
+pub fn paint_traits_marked(painter: &egui::Painter, t: &Translator, cell: egui::Rect, traits: [i32; 2], font: egui::FontId, color: egui::Color32, marked: Option<i32>) {
+    let color_of = |id: i32| if marked == Some(id) { theme::STAR } else { color };
     const PICTURE: f32 = 16.0;
     const STEP: f32 = 47.0;
     if layout::current() != Layout::Modern || cell.width() < TRAITS_WITH_PICTURES - 1.0 {
         let text = format!("{}/{}", trait_short(t, traits[0]), trait_short(t, traits[1]));
+        let color = traits.into_iter().find(|&id| marked == Some(id)).map_or(color, color_of);
         painter.text(cell.center(), egui::Align2::CENTER_CENTER, text, font, color);
         return;
     }
@@ -351,7 +358,14 @@ pub fn paint_traits_cell(painter: &egui::Painter, t: &Translator, cell: egui::Re
     for (i, id) in traits.into_iter().enumerate() {
         let x = left + STEP * i as f32;
         menu::modern_picture(painter, egui::Rect::from_center_size(egui::pos2(x + PICTURE / 2.0, cell.center().y), egui::Vec2::splat(PICTURE)), trait_picture(id), true);
-        painter.text(egui::pos2(x + PICTURE + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, trait_short(t, id), font.clone(), color);
+        painter.text(egui::pos2(x + PICTURE + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, trait_short(t, id), font.clone(), color_of(id));
+    }
+}
+
+/// The ball of the drawn scenes.
+pub fn paint_ball(painter: &egui::Painter, rect: egui::Rect) {
+    if !menu::modern_picture(painter, rect, Some(("bytes://opening/ball.png", &include_bytes!("../../assets/opening/ball.png")[..])), true) {
+        paint_icon(painter, rect, crate::glyphs::SOCCER_BALL, egui::Color32::WHITE);
     }
 }
 

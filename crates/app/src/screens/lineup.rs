@@ -224,7 +224,7 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
                 let club = s.career.world.club_mut(human_club);
                 // the bought kit shows in the third's place even while another is worn
                 #[cfg(feature = "store")]
-                let kits = super::store::with_bought_kit(ui.ctx(), kits, &club.file_ref);
+                let kits = super::store::kits_to_choose(ui.ctx(), files, &club.file_ref);
                 if let Some(kit) = kit_choice(ui, t, &kits, club.kit) {
                     // with bought kits, the third is picked among them
                     #[cfg(feature = "store")]

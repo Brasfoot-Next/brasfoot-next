@@ -28,6 +28,9 @@ pub struct Good {
     /// The club's folder in the data packs (`bra/vila-exemplo`).
     pub club: String,
     pub name: String,
+    /// What tells it from the others, under the name ("Terceira 2022").
+    #[serde(default)]
+    pub detail: Option<String>,
     pub cents: u32,
     /// The year it is from, to put the newest first.
     #[serde(default)]
@@ -37,6 +40,32 @@ pub struct Good {
     /// A kit at the size of the data packs' ones, for the pitch; the picture without it.
     #[serde(default)]
     pub worn: Option<String>,
+    /// The goalkeeper's kit of the same collection, sold with it, as the two pictures above;
+    /// without one he plays in the team's.
+    #[serde(default)]
+    pub keeper: Option<String>,
+    #[serde(default)]
+    pub keeper_worn: Option<String>,
+}
+
+/// One of the pictures of a good.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Shelf,
+    Worn,
+    Keeper,
+    KeeperWorn,
+}
+
+impl Good {
+    fn file(&self, look: Look) -> Option<&String> {
+        match look {
+            Look::Shelf => Some(&self.picture),
+            Look::Worn => self.worn.as_ref().or(Some(&self.picture)),
+            Look::Keeper => self.keeper.as_ref(),
+            Look::KeeperWorn => self.keeper_worn.as_ref().or(self.keeper.as_ref()),
+        }
+    }
 }
 
 /// Goods sold together for less.
@@ -179,10 +208,9 @@ impl Store {
         }
     }
 
-    /// A good's picture as an egui URI, registered on first use.
-    pub fn picture(&mut self, ctx: &egui::Context, id: &str, worn: bool) -> Option<String> {
-        let good = self.catalog.good(id)?;
-        let file = good.worn.as_ref().filter(|_| worn).unwrap_or(&good.picture);
+    /// A good's picture as an egui URI, registered on first use; `None` when it has none.
+    pub fn picture(&mut self, ctx: &egui::Context, id: &str, look: Look) -> Option<String> {
+        let file = self.catalog.good(id)?.file(look)?;
         let uri = format!("bytes://store/{file}");
         if self.pictures.contains(&uri) {
             return Some(uri);
@@ -213,18 +241,23 @@ pub fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
 
 /// The bought crest a club uses, as an egui URI.
 pub fn crest(ctx: &egui::Context, club: &str) -> Option<String> {
-    used(ctx, Kind::Crest, club)
+    used(ctx, Kind::Crest, club, Look::Shelf)
 }
 
 /// The bought kit that takes the place of a club's third, as an egui URI.
 pub fn third_kit(ctx: &egui::Context, club: &str) -> Option<String> {
-    used(ctx, Kind::Kit, club)
+    used(ctx, Kind::Kit, club, Look::Worn)
 }
 
-fn used(ctx: &egui::Context, kind: Kind, club: &str) -> Option<String> {
+/// The goalkeeper's kit when the club plays in the bought one: the team's when it has none.
+pub fn keeper_kit(ctx: &egui::Context, club: &str) -> Option<String> {
+    used(ctx, Kind::Kit, club, Look::KeeperWorn).or_else(|| third_kit(ctx, club))
+}
+
+fn used(ctx: &egui::Context, kind: Kind, club: &str, look: Look) -> Option<String> {
     with(|store| {
         let id = store.in_use(kind, club)?.to_owned();
-        store.picture(ctx, &id, true)
+        store.picture(ctx, &id, look)
     })
 }
 
@@ -236,7 +269,8 @@ mod tests {
         "clubs": { "bra/vila-exemplo": "Vila Exemplo" },
         "goods": [
             { "id": "old-crest", "kind": "crest", "club": "bra/vila-exemplo", "name": "1910", "cents": 100, "picture": "a.png" },
-            { "id": "old-kit", "kind": "kit", "club": "bra/vila-exemplo", "name": "1950", "cents": 100, "picture": "b.png", "worn": "b-small.png" }
+            { "id": "old-kit", "kind": "kit", "club": "bra/vila-exemplo", "name": "1950", "cents": 100, "picture": "b.png", "worn": "b-small.png" },
+            { "id": "older-kit", "kind": "kit", "club": "bra/vila-exemplo", "name": "1930", "cents": 100, "picture": "c.png", "keeper": "c-keeper.png" }
         ],
         "bundles": [{ "name": "Tudo", "goods": ["old-crest", "old-kit"], "cents": 150 }]
     }"#;
@@ -276,6 +310,16 @@ mod tests {
         assert_eq!(store.in_use(Kind::Crest, CLUB), Some("old-crest"));
         store.put_in_use(Kind::Crest, CLUB, None);
         assert_eq!(store.in_use(Kind::Crest, CLUB), None);
+    }
+
+    #[test]
+    fn a_kit_comes_with_the_goalkeepers_when_there_is_one() {
+        let (_dir, store) = store();
+        let file = |id: &str, look| store.catalog.good(id).unwrap().file(look).map(String::as_str);
+        assert_eq!(file("old-kit", Look::Worn), Some("b-small.png"));
+        assert_eq!(file("old-kit", Look::KeeperWorn), None);
+        assert_eq!(file("older-kit", Look::Worn), Some("c.png"));
+        assert_eq!(file("older-kit", Look::KeeperWorn), Some("c-keeper.png"));
     }
 
     #[test]

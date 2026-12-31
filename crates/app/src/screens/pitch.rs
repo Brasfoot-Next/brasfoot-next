@@ -135,9 +135,14 @@ pub fn kits(ctx: &egui::Context, files: &GameFiles, world: &World, club: ClubId)
         let club = world.club(club);
         let uri = files.kit(ctx, &club.file_ref, i);
         // a bought kit takes the place of the third only while it is worn: else the goalkeeper
-        // would play in it
+        // would play in it. His own then takes the place of the second, the one `worn` gives him
         #[cfg(feature = "store")]
-        let uri = (i == 2 && club.kit == 2).then(|| crate::store::third_kit(ctx, &club.file_ref)).flatten().or(uri);
+        let uri = match i {
+            1 if club.kit == 2 => crate::store::keeper_kit(ctx, &club.file_ref),
+            2 if club.kit == 2 => crate::store::third_kit(ctx, &club.file_ref),
+            _ => None,
+        }
+        .or(uri);
         kit_texture(ctx, uri?)
     })
 }

@@ -14,7 +14,7 @@ use crate::screens::career::CareerScreen;
 use crate::screens::controls::{self, Kind as Button};
 use crate::screens::pitch::{Kits, kit_texture};
 use crate::screens::{crest_volume, form, menu, widgets};
-use crate::store::{self, Catalog, Good, Kind};
+use crate::store::{self, Catalog, Good, Kind, Look};
 use crate::{format, glyphs, motion, theme};
 
 const GAP: f32 = 14.0;
@@ -77,16 +77,12 @@ fn sum(goods: &[&Good]) -> u32 {
     goods.iter().map(|g| g.cents).sum()
 }
 
-/// "Escudo de 1920", "Camisa preta lisa": a good's name away from its page.
+/// "Escudo de 1920": a good's name away from its page.
 fn full_name(t: &Translator, good: &Good) -> String {
-    let (key, name) = match good.kind {
-        Kind::Crest => ("store-item-crest", good.name.clone()),
-        Kind::Kit => {
-            let mut letters = good.name.chars();
-            ("store-item-kit", letters.next().map(|c| c.to_lowercase().chain(letters).collect()).unwrap_or_default())
-        }
-    };
-    t.text(key, Some(&args([("name", name)])))
+    match good.kind {
+        Kind::Crest => t.text("store-item-crest", Some(&args([("name", good.name.clone())]))),
+        Kind::Kit => good.name.clone(),
+    }
 }
 
 /// What a card of the page sells.
@@ -172,9 +168,20 @@ fn owned(id: &str) -> bool {
 
 /// A good's picture in the middle of `rect`, as large as fits.
 fn paint_good(ui: &egui::Ui, id: &str, rect: Rect) {
-    if let Some(uri) = store::with(|s| s.picture(ui.ctx(), id, false)) {
+    if let Some(uri) = store::with(|s| s.picture(ui.ctx(), id, Look::Shelf)) {
         paint_picture(ui, &uri, rect);
     }
+}
+
+/// `paint_good` with the goalkeeper's kit, when it has one, behind the team's and as large.
+fn paint_set(ui: &egui::Ui, id: &str, rect: Rect) {
+    let Some(keeper) = store::with(|s| s.picture(ui.ctx(), id, Look::Keeper)) else { return paint_good(ui, id, rect) };
+    // how far the one behind comes out, of a kit's side
+    const OUT: f32 = 0.3;
+    let side = rect.height().min(rect.width() / (1.0 + OUT));
+    let at = |x: f32| Rect::from_center_size(rect.center() + vec2(x * side * OUT / 2.0, 0.0), vec2(side, side));
+    paint_picture(ui, &keeper, at(1.0));
+    paint_good(ui, id, at(-1.0));
 }
 
 fn paint_picture(ui: &egui::Ui, uri: &str, rect: Rect) {
@@ -410,10 +417,22 @@ fn item_rows(ui: &mut egui::Ui, t: &Translator, goods: &[&Good]) {
     ui.spacing_mut().item_spacing.y = 0.0;
     for good in goods {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ITEM_HEIGHT), egui::Sense::hover());
-        paint_good(ui, &good.id, Rect::from_center_size(pos2(rect.left() + 15.0, rect.center().y), vec2(30.0, 30.0)));
+        let kit = good.kind == Kind::Kit;
+        let picture = if kit { vec2(48.0, 38.0) } else { vec2(30.0, 30.0) };
+        paint_set(ui, &good.id, Rect::from_center_size(pos2(rect.left() + picture.x / 2.0, rect.center().y), picture));
         let cost = ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, price(t, good.cents), theme::bold(13.0), theme::TEXT);
-        let name = widgets::fit_text(ui.painter(), &full_name(t, good), theme::regular(13.0), cost.left() - rect.left() - 52.0);
-        ui.painter().text(pos2(rect.left() + 42.0, rect.center().y), Align2::LEFT_CENTER, name, theme::regular(13.0), theme::TEXT);
+        let left = rect.left() + picture.x + 12.0;
+        let line = |y: f32, text: &str, size: f32, color| {
+            let text = widgets::fit_text(ui.painter(), text, theme::regular(size), cost.left() - left - 10.0);
+            ui.painter().text(pos2(left, rect.center().y + y), Align2::LEFT_CENTER, text, theme::regular(size), color);
+        };
+        match &good.detail {
+            Some(detail) => {
+                line(-7.5, &full_name(t, good), 13.0, theme::TEXT);
+                line(8.5, detail, 11.5, theme::MUTED);
+            }
+            None => line(0.0, &full_name(t, good), 13.0, theme::TEXT),
+        }
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::BORDER));
     }
 }
@@ -497,16 +516,24 @@ fn tile(ui: &mut egui::Ui, t: &Translator, good: &Good, size: egui::Vec2, has: b
     let hover = motion::toward(ui.ctx(), response.id, response.hovered() && !still, motion::HOVER);
     let fill = if on { theme::SELECTION } else { motion::mix(theme::CARD, theme::HOVER, hover) };
     ui.painter().rect(rect, 11.0, fill, Stroke::new(1.0, if on { theme::ACCENT } else { theme::BORDER }), StrokeKind::Inside);
+    if !ui.is_rect_visible(rect) {
+        return response.clicked();
+    }
     // the picture and the texts under it, in the middle of the tile
     let priced = has || !fixed;
-    let texts = if priced { 58.0 } else { 34.0 };
+    let detail = if good.detail.is_some() { 20.0 } else { 0.0 };
+    let texts = detail + if priced { 58.0 } else { 34.0 };
     let side = (size.y - texts - 24.0).min(size.x - 40.0).min(320.0);
     let top = rect.center().y - (side + texts) / 2.0;
-    paint_good(ui, &good.id, Rect::from_center_size(pos2(rect.center().x, top + side / 2.0), vec2(side, side)));
-    ui.painter().text(pos2(rect.center().x, top + side + 22.0), Align2::CENTER_CENTER, &good.name, theme::bold(15.0), theme::STAR);
+    paint_set(ui, &good.id, Rect::from_center_size(pos2(rect.center().x, top + side / 2.0), vec2(size.x - 12.0, side)));
+    let name = widgets::fit_text(ui.painter(), &good.name, theme::bold(15.0), size.x - 12.0);
+    ui.painter().text(pos2(rect.center().x, top + side + 22.0), Align2::CENTER_CENTER, name, theme::bold(15.0), theme::STAR);
+    if let Some(text) = &good.detail {
+        ui.painter().text(pos2(rect.center().x, top + side + 43.0), Align2::CENTER_CENTER, text, theme::regular(12.0), theme::MUTED);
+    }
     if priced {
         let (text, color) = if has { (t.text("store-owned", None), theme::GOOD) } else { (price(t, good.cents), theme::TEXT) };
-        ui.painter().text(pos2(rect.center().x, top + side + 46.0), Align2::CENTER_CENTER, text, theme::regular(13.5), color);
+        ui.painter().text(pos2(rect.center().x, top + side + 46.0 + detail), Align2::CENTER_CENTER, text, theme::regular(13.5), color);
     }
     if !still {
         let mark = Rect::from_min_size(rect.right_top() + vec2(-32.0, 12.0), vec2(20.0, 20.0));
@@ -593,15 +620,16 @@ fn rehearsal_code(painter: &egui::Painter, rect: Rect, text: &str) {
 
 /// What was bought: each club's crests and kits, and which one is in use.
 fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, files: &GameFiles) {
-    const ROW: f32 = 104.0;
     let mut any = false;
     for (kind, club) in catalog.groups() {
         let goods: Vec<(&Good, i64)> = catalog.of(kind, &club).filter_map(|g| Some((g, store::with(|s| s.bought(&g.id))?))).collect();
         let Some(last) = goods.iter().map(|(_, day)| *day).max() else { continue };
         any = true;
+        // a kit has its season under the name
+        let row = if kind == Kind::Kit { 126.0 } else { 104.0 };
         menu::panel().fill(theme::CARD).inner_margin(egui::Margin::symmetric(16, 9)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.set_height(ROW - 18.0);
+            ui.set_height(row - 18.0);
             ui.horizontal_centered(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(290.0, 60.0), egui::Sense::hover());
                 let name = widgets::fit_text(ui.painter(), &group_name(t, catalog, kind, &club), theme::bold(15.0), rect.width());
@@ -619,7 +647,7 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
                             Kind::Crest => files.season_crest(ui.ctx(), &club),
                             Kind::Kit => files.kit(ui.ctx(), &club, 2),
                         };
-                        if let Some(choice) = choices(ui, t, &goods, own, used.as_deref(), vec2(114.0, 84.0)) {
+                        if let Some(choice) = choices(ui, t, &goods, own, used.as_deref(), if kind == Kind::Kit { vec2(138.0, 106.0) } else { vec2(114.0, 84.0) }) {
                             store::with(|s| s.put_in_use(kind, &club, choice.as_deref()));
                         }
                     });
@@ -637,31 +665,41 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
 fn choices(ui: &mut egui::Ui, t: &Translator, goods: &[&Good], own: Option<String>, used: Option<&str>, size: egui::Vec2) -> Option<Option<String>> {
     let mut picked = None;
     ui.spacing_mut().item_spacing.x = 8.0;
-    if choice(ui, &t.text("store-season-own", None), own.as_deref(), used.is_none(), size) {
+    let bought = goods.iter().any(|g| g.detail.is_some());
+    if choice(ui, &t.text("store-season-own", None), bought.then_some(""), used.is_none(), size, |ui, rect| own.iter().for_each(|uri| paint_picture(ui, uri, rect))) {
         picked = Some(None);
     }
     for good in goods {
-        let uri = store::with(|s| s.picture(ui.ctx(), &good.id, false));
-        if choice(ui, &good.name, uri.as_deref(), used == Some(good.id.as_str()), size) {
+        if choice(ui, &good.name, good.detail.as_deref(), used == Some(good.id.as_str()), size, |ui, rect| paint_set(ui, &good.id, rect)) {
             picked = Some(Some(good.id.clone()));
         }
     }
     picked
 }
 
-fn choice(ui: &mut egui::Ui, name: &str, uri: Option<&str>, on: bool, size: egui::Vec2) -> bool {
+/// One of [`choices`], its picture painted by `paint`; `detail` goes under the name.
+fn choice(ui: &mut egui::Ui, name: &str, detail: Option<&str>, on: bool, size: egui::Vec2, paint: impl FnOnce(&egui::Ui, Rect)) -> bool {
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
+    if !ui.is_rect_visible(rect) {
+        return response.clicked();
+    }
     let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
     let fill = if on { theme::SELECTION } else { motion::mix(theme::PANEL, theme::HOVER, hover) };
     ui.painter().rect(rect, 9.0, fill, Stroke::new(if on { 1.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::BORDER }), StrokeKind::Inside);
-    let side = (size.y - 28.0).min(size.x - 8.0);
-    if let Some(uri) = uri {
-        paint_picture(ui, uri, Rect::from_center_size(pos2(rect.center().x, rect.top() + 4.0 + side / 2.0), vec2(side, side)));
+    // the larger ones of the wardrobe have larger texts
+    let (font, line) = if size.y > 150.0 { (13.5, 20.0) } else { (11.0, 15.0) };
+    let texts = 9.0 + line * if detail.is_some() { 2.0 } else { 1.0 };
+    paint(ui, Rect::from_min_max(rect.min + vec2(4.0, 4.0), rect.max - vec2(4.0, texts + 2.0)));
+    let text = |y: f32, text: &str, font: egui::FontId, color| {
+        let text = widgets::fit_text(ui.painter(), text, font.clone(), size.x - 8.0);
+        ui.painter().text(pos2(rect.center().x, rect.bottom() - y), Align2::CENTER_CENTER, text, font, color);
+    };
+    let bold = if on || size.y > 150.0 { theme::bold(font) } else { theme::regular(font) };
+    text(texts - line / 2.0 - 2.0, name, bold, theme::TEXT);
+    if let Some(detail) = detail {
+        text(line / 2.0 + 6.0, detail, theme::regular(font - 1.0), theme::MUTED);
     }
-    let font = if on { theme::bold(11.0) } else { theme::regular(11.0) };
-    let name = widgets::fit_text(ui.painter(), name, font.clone(), size.x - 6.0);
-    ui.painter().text(pos2(rect.center().x, rect.bottom() - 12.0), Align2::CENTER_CENTER, name, font, theme::TEXT);
     response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
@@ -678,8 +716,9 @@ impl Wardrobe {
     }
 }
 
-/// A club's kits with the bought one in the third's place.
-pub fn with_bought_kit(ctx: &egui::Context, mut kits: Kits, club: &str) -> Kits {
+/// A club's kits to choose from: the season's, with the bought one in the third's place.
+pub fn kits_to_choose(ctx: &egui::Context, files: &GameFiles, club: &str) -> Kits {
+    let mut kits: Kits = std::array::from_fn(|i| kit_texture(ctx, files.kit(ctx, club, i)?));
     if let Some(uri) = store::third_kit(ctx, club) {
         kits[2] = kit_texture(ctx, uri).or(kits[2]);
     }
@@ -692,14 +731,19 @@ pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files
     let mut goods: Vec<&Good> = catalog.of(Kind::Kit, club).filter(|g| owned(&g.id)).collect();
     newest_first(&mut goods);
     let mut wear = false;
-    motion::dialog(ctx, "wardrobe", open, vec2(580.0, 296.0), form::frame(), |ui, open| {
+    // four in a row, two rows seen at a time
+    const TILE: egui::Vec2 = vec2(230.0, 226.0);
+    let columns = (goods.len() + 1).clamp(3, 4);
+    let rows = (goods.len() + 1).div_ceil(columns).min(2) as f32;
+    let size = vec2(columns as f32 * (TILE.x + 8.0) + 4.0, rows * (TILE.y + 8.0) + 92.0);
+    motion::dialog(ctx, "wardrobe", open, size, form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::TEAMS), &t.text("store-wardrobe-title", None)) {
             *open = false;
         }
         egui::ScrollArea::vertical().id_salt("wardrobe").max_height(ui.available_height() - 48.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                if let Some(choice) = choices(ui, t, &goods, files.kit(ui.ctx(), club, 2), state.picked.as_deref(), vec2(136.0, 176.0)) {
+                if let Some(choice) = choices(ui, t, &goods, files.kit(ui.ctx(), club, 2), state.picked.as_deref(), TILE) {
                     state.picked = choice;
                 }
             });

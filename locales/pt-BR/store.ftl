@@ -26,7 +26,6 @@ store-bought-on = Comprado em { $date }
 store-season-own = Atual
 store-total = Total
 store-item-crest = Escudo de { $name }
-store-item-kit = Camisa { $name }
 store-pay-title = Pagar com Pix
 store-pay-rehearsal = PAGAMENTO DE TESTE
 store-wardrobe-title = Terceira camisa

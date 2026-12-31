@@ -8,12 +8,12 @@ use neofoot_model::ids::{ClubId, MatchId, PlayerId};
 use neofoot_model::world::World;
 use neofoot_simulation::human::round::{LiveRound, PenaltyKick, RoundQuestion, Shootout};
 use neofoot_simulation::human::substitutions::{FIRST_MATCH_BENCH, match_grid};
-use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, pos2, vec2};
 
 use crate::game_files::GameFiles;
 use crate::screens::controls::{self, Kind};
 use crate::layout::{self, Layout};
-use crate::screens::pitch;
+use crate::screens::{penalty_scene, pitch};
 use crate::screens::widgets;
 use crate::{glyphs, motion, theme};
 
@@ -217,7 +217,7 @@ fn kits_of(ctx: &egui::Context, files: &GameFiles, world: &World, club: ClubId) 
 }
 
 /// A kit turned around its center, with its shadow; a disc in the position's color without one.
-fn paint_kit(painter: &egui::Painter, kit: Option<egui::TextureId>, position: i32, center: Pos2, side: f32, degrees: f32, opacity: f32) {
+pub(super) fn paint_kit(painter: &egui::Painter, kit: Option<egui::TextureId>, position: i32, center: Pos2, side: f32, degrees: f32, opacity: f32) {
     let Some(kit) = kit else {
         painter.circle_filled(center, side * 0.32, theme::position_color(position).gamma_multiply(opacity));
         return;
@@ -458,90 +458,18 @@ fn order_window(ctx: &egui::Context, t: &Translator, files: &GameFiles, world: &
     done
 }
 
-/// The size of the drawing of the kick, and how long the ball flies before the last line.
-const SCENE: egui::Vec2 = vec2(460.0, 206.0);
-const FLIGHT: f64 = 0.45;
-
-/// Where the ball ends and where the goalkeeper goes, on the drawing of the kick.
-struct Shot {
-    ball: Pos2,
-    keeper: Pos2,
-    /// How much he turns as he dives.
-    turn: f32,
+/// Not in the original: the strike and the end are drawn apart, and a chip could end as "um chute
+/// forte". Only the line changes, never how it ended.
+fn strike_told(kick: &PenaltyKick) -> i32 {
+    if kick.strike == 4 && kick.scored && kick.outcome == 1 { 0 } else { kick.strike }
 }
 
-/// The end of a kick as its last line tells it (`gb.nO()`): nothing is drawn by lot.
-fn shot(scored: bool, outcome: i32) -> Shot {
-    // the goal is from 98 to 362, its bar at 34 and the ground at 118; the ball, then the goalkeeper
-    let (ball, keeper, turn) = match (scored, outcome) {
-        (true, 0) => ((322.0, 92.0), (160.0, 98.0), -62.0),
-        (true, 1) => ((248.0, 50.0), (165.0, 98.0), -62.0),
-        (true, 2) => ((130.0, 88.0), (300.0, 98.0), 62.0),
-        (true, 3) => ((318.0, 66.0), (160.0, 98.0), -62.0),
-        (true, 4) => ((122.0, 52.0), (300.0, 98.0), 62.0),
-        (true, 5) => ((338.0, 58.0), (270.0, 92.0), 50.0),
-        (true, _) => ((120.0, 98.0), (300.0, 98.0), 62.0),
-        // saved
-        (false, 0) => ((146.0, 72.0), (172.0, 90.0), -55.0),
-        (false, 3) => ((314.0, 72.0), (288.0, 90.0), 55.0),
-        // the post; wide
-        (false, 1) => ((364.0, 64.0), (170.0, 98.0), -62.0),
-        (false, 2) => ((420.0, 70.0), (290.0, 95.0), 55.0),
-        // he slips; off the post and the goalkeeper; over the bar
-        (false, 4) => ((62.0, 108.0), (230.0, 88.0), 0.0),
-        (false, 5) => ((78.0, 102.0), (160.0, 94.0), -55.0),
-        (false, _) => ((262.0, 11.0), (230.0, 86.0), 0.0),
-    };
-    Shot { ball: Pos2::from(ball), keeper: Pos2::from(keeper), turn }
-}
-
-/// The goal, the goalkeeper, the taker and the ball; `flight` is how far the ball went.
-fn paint_scene(painter: &egui::Painter, rect: Rect, taker_kit: Option<egui::TextureId>, keeper_kit: Option<Option<egui::TextureId>>, taker_position: i32, shot: &Shot, flight: f32) {
-    let scale = rect.width() / SCENE.x;
-    let at = |x: f32, y: f32| rect.min + vec2(x, y) * scale;
-    let line = |a: Pos2, b: Pos2, width: f32, color: Color32| {
-        painter.line_segment([a, b], Stroke::new(width, color));
-    };
-    let chalk = Color32::from_white_alpha(120);
-    let round = |top: u8, bottom: u8| egui::CornerRadius { nw: top, ne: top, sw: bottom, se: bottom };
-    painter.rect_filled(Rect::from_min_max(rect.min, at(460.0, 118.0)), round(10, 0), theme::HEADER);
-    painter.rect_filled(Rect::from_min_max(at(0.0, 118.0), rect.max), round(0, 10), theme::PITCH_LIGHT);
-    painter.rect_filled(Rect::from_min_max(at(0.0, 142.0), at(460.0, 170.0)), 0.0, theme::PITCH_DARK);
-    // the net, the posts and the bar, the lines of the area and the spot
-    let net = theme::MUTED.gamma_multiply(0.45);
-    for i in 1..22 {
-        let x = 98.0 + 12.0 * i as f32;
-        line(at(x, 34.0), at(x, 118.0), 0.7, net);
-    }
-    for i in 1..7 {
-        let y = 34.0 + 12.0 * i as f32;
-        line(at(98.0, y), at(362.0, y), 0.7, net);
-    }
-    line(at(0.0, 118.0), at(460.0, 118.0), 1.4, chalk);
-    line(at(40.0, 118.0), at(12.0, 205.0), 1.2, chalk);
-    line(at(420.0, 118.0), at(448.0, 205.0), 1.2, chalk);
-    let post = 5.0 * scale;
-    for x in [98.0, 362.0] {
-        painter.rect_filled(Rect::from_min_max(at(x, 32.0) - vec2(post / 2.0, 0.0), at(x, 119.0) + vec2(post / 2.0, 0.0)), 1.5, Color32::WHITE);
-    }
-    painter.rect_filled(Rect::from_min_max(at(98.0, 32.0) - vec2(post / 2.0, 0.0), at(362.0, 32.0) + vec2(post / 2.0, post)), 1.5, Color32::WHITE);
-    let spot = at(230.0, 184.0);
-    painter.circle_filled(spot, 2.5 * scale, Color32::from_white_alpha(190));
-
-    if let Some(kit) = keeper_kit {
-        let center = pos2(230.0, 88.0).lerp(shot.keeper, flight);
-        paint_kit(painter, kit, 0, at(center.x, center.y), 62.0 * scale, shot.turn * flight, 1.0);
-    }
-    if flight < 1.0 {
-        paint_kit(painter, taker_kit, taker_position, at(196.0, 170.0), 58.0 * scale, 0.0, 1.0 - flight);
-    }
-    let ball = at(230.0, 180.0).lerp(at(shot.ball.x, shot.ball.y), flight);
-    if flight >= 1.0 {
-        painter.extend(egui::Shape::dashed_line(&[spot, ball], Stroke::new(1.5, Color32::from_white_alpha(110)), 3.0, 6.0));
-    }
-    // smaller as it goes away
-    let size = egui::lerp(20.0..=15.0, flight) * scale;
-    widgets::paint_ball(painter, Rect::from_center_size(ball, vec2(size, size)));
+/// The colors of a club, the darker for the shorts and the lighter for the socks.
+fn colors_of(world: &World, club: ClubId) -> [Color32; 2] {
+    let c = world.club(club);
+    let mut colors = [(&c.color1, theme::HEADER), (&c.color2, Color32::WHITE)].map(|(hex, other)| super::editor::graphics::parse_hex_color(hex).unwrap_or(other));
+    colors.sort_by_key(|c| c.r() as u32 + c.g() as u32 + c.b() as u32);
+    colors
 }
 
 /// `a.gb`: "<club> tem um penalty", the taker getting ready, the kick and how it ended, a line
@@ -553,19 +481,16 @@ fn kick_window(ctx: &egui::Context, t: &Translator, files: &GameFiles, world: &W
         return false;
     }
     let drawn = layout::current() == Layout::Modern;
-    let kicked_at = KICK_STEP * RESULT_LINE as f64 - FLIGHT;
-    let flight = ((elapsed - kicked_at) / FLIGHT).clamp(0.0, 1.0) as f32;
-    let next = if drawn && elapsed < kicked_at { (KICK_STEP * (step + 1) as f64).min(kicked_at) } else { KICK_STEP * (step + 1) as f64 };
-    if drawn && flight > 0.0 && flight < 1.0 {
+    if drawn {
         ctx.request_repaint();
     } else {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64((next - elapsed).max(0.05)));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64((KICK_STEP * (step + 1) as f64 - elapsed).max(0.05)));
     }
     let taker = world.player(kick.taker).name.clone();
     let lines = [
         t.text("penalty-kick-announce", Some(&args([("club", world.club(kick.club).name.clone())]))),
         t.text(&format!("penalty-kick-prepare-{}", kick.preparation + 1), Some(&args([("taker", taker.clone())]))),
-        t.text(&format!("penalty-kick-strike-{}", kick.strike + 1), None),
+        t.text(&format!("penalty-kick-strike-{}", strike_told(kick) + 1), None),
         if kick.scored {
             t.text(&format!("penalty-kick-goal-{}", kick.outcome + 1), Some(&args([("taker", taker.clone())])))
         } else {
@@ -576,16 +501,20 @@ fn kick_window(ctx: &egui::Context, t: &Translator, files: &GameFiles, world: &W
     let mut open = true;
     let mut skip = false;
     if drawn {
-        motion::dialog(ctx, "penalty-kick", &mut open, vec2(SCENE.x, 330.0), frame(), |ui, _| {
+        motion::dialog(ctx, "penalty-kick", &mut open, vec2(penalty_scene::SIZE.x, 330.0), frame(), |ui, _| {
             title_line(ui, t, files, world, board, kick.game_match);
             ui.add_space(8.0);
             let width = ui.available_width();
-            let (scene, _) = ui.allocate_exact_size(vec2(width, width * SCENE.y / SCENE.x), egui::Sense::hover());
+            let (scene, _) = ui.allocate_exact_size(vec2(width, width * penalty_scene::SIZE.y / penalty_scene::SIZE.x), egui::Sense::hover());
             let g = world.game_match(kick.game_match);
             let rival = if g.home == Some(kick.club) { g.away } else { g.home };
             let [taker_kit, _] = kits_of(ctx, files, world, kick.club);
             let keeper_kit = kick.keeper.map(|_| rival.and_then(|c| kits_of(ctx, files, world, c)[1]));
-            paint_scene(ui.painter(), scene, taker_kit, keeper_kit, world.player(kick.taker).position, &shot(kick.scored, kick.outcome), flight);
+            let cast = penalty_scene::Cast { taker_kit, keeper_kit, taker_position: world.player(kick.taker).position, colors: colors_of(world, kick.club) };
+            let told = penalty_scene::Lines { preparation: kick.preparation, strike: strike_told(kick), scored: kick.scored, outcome: kick.outcome };
+            let at = |line: usize| (KICK_STEP * line as f64) as f32;
+            let times = penalty_scene::Times { preparation: at(1), strike: at(2), end: at(RESULT_LINE) };
+            penalty_scene::paint(ui.painter(), scene, &cast, told, times, elapsed as f32);
             ui.add_space(8.0);
             let (color, size) = match (step == RESULT_LINE, kick.scored) {
                 (false, _) => (theme::TEXT, 16.0),
@@ -774,14 +703,11 @@ mod tests {
     }
 
     #[test]
-    fn the_ball_ends_in_the_goal_only_when_it_is_a_goal() {
-        let goal = Rect::from_min_max(pos2(101.0, 37.0), pos2(359.0, 118.0));
-        for outcome in 0..7 {
-            assert!(goal.contains(shot(true, outcome).ball), "goal {outcome}");
-            // the ones the goalkeeper holds stay with him, in front of the line
-            let held = shot(false, outcome);
-            assert_eq!(goal.contains(held.ball), [0, 3].contains(&outcome), "miss {outcome}");
-            assert!(![0, 3].contains(&outcome) || held.ball.distance(held.keeper) < 36.0);
-        }
+    fn a_chip_never_ends_as_a_strong_kick() {
+        let kick = |strike: i32, scored: bool, outcome: i32| PenaltyKick { game_match: MatchId(0), club: ClubId(0), taker: PlayerId(0), keeper: None, scored, preparation: 0, strike, outcome };
+        assert_eq!(strike_told(&kick(4, true, 1)), 0);
+        assert_eq!(strike_told(&kick(4, true, 2)), 4);
+        assert_eq!(strike_told(&kick(4, false, 1)), 4);
+        assert_eq!(strike_told(&kick(3, true, 1)), 3);
     }
 }

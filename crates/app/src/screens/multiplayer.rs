@@ -548,7 +548,7 @@ impl MultiplayerScreen {
                                 self.profile = None;
                             }
                         } else if self.discord_waiting_until > 0.0 {
-                            if controls::compact_button(ui, &t.text("cancel", None), Kind::Secondary, true).clicked() {
+                            if controls::compact_button(ui, &t.text("dialog-cancel", None), Kind::Secondary, true).clicked() {
                                 self.discord_waiting_until = 0.0;
                                 self.discord_poll_pending = None;
                             }

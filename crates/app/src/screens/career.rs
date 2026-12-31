@@ -81,6 +81,8 @@ pub struct CareerScreen {
     pub viewed_club: Option<ClubId>,
     /// The competition whose cards the teams window shows, worked out once per club while it is open.
     pub teams_next_competition: Option<(ClubId, Option<CompetitionId>)>,
+    /// The average crowd of the club in the teams window, worked out once per club while it is open.
+    pub teams_crowd: Option<(ClubId, Option<i32>)>,
     pub teams_selected_player: Option<PlayerId>,
     pub teams_player_tab: usize,
     pub teams_search: String,
@@ -188,6 +190,7 @@ impl CareerScreen {
             coach_trophies: None,
             viewed_club: None,
             teams_next_competition: None,
+            teams_crowd: None,
             teams_selected_player: None,
             teams_player_tab: 0,
             teams_search: String::new(),

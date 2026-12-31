@@ -22,7 +22,7 @@ pub struct OpeningScreen {
     error: Option<String>,
     /// The window "Atualizações e versões".
     #[cfg(not(target_arch = "wasm32"))]
-    updates_open: bool,
+    updates: crate::screens::updates::Updates,
 }
 
 impl OpeningScreen {
@@ -31,14 +31,16 @@ impl OpeningScreen {
             latest: own_saves().into_iter().next(),
             error: None,
             #[cfg(not(target_arch = "wasm32"))]
-            updates_open: false,
+            updates: crate::screens::updates::Updates::default(),
         }
     }
 
     /// Development (`BF_SCREEN=updates`): the window of the updates already open.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn with_updates_open() -> Self {
-        OpeningScreen { updates_open: true, ..OpeningScreen::new() }
+        let mut screen = OpeningScreen::new();
+        screen.updates.open = true;
+        screen
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
@@ -51,7 +53,7 @@ impl OpeningScreen {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let asked = crate::screens::updates::banner(ui, t);
-                self.updates_open |= asked.open_window;
+                self.updates.open |= asked.open_window;
                 if asked.restart {
                     crate::updater::restart(ui.ctx());
                 }
@@ -94,7 +96,7 @@ impl OpeningScreen {
             {
                 let detail = t.text("opening-updates-detail", Some(&args([("version", env!("CARGO_PKG_VERSION").to_owned())])));
                 if menu::row(ui, Glyph::Import, &t.text("opening-updates", None), &detail, false, true).clicked() {
-                    self.updates_open = true;
+                    self.updates.open = true;
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -108,7 +110,7 @@ impl OpeningScreen {
             });
         });
         #[cfg(not(target_arch = "wasm32"))]
-        if crate::screens::updates::window(&ui.ctx().clone(), t, &mut self.updates_open) {
+        if self.updates.window(&ui.ctx().clone(), t, files) {
             crate::updater::restart(ui.ctx());
         }
         navigation

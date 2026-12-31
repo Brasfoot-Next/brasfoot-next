@@ -104,6 +104,62 @@ impl Host {
         }
     }
 
+    /// Creates a dedicated headless server host (e.g. Cloudflare Durable Object WASM) with no
+    /// fake human host member in `room.members`.
+    pub fn new_dedicated(
+        world: &World,
+        career_id: String,
+        room_name: String,
+        app_version: String,
+        rules: RoomRules,
+        initial_phase: Phase,
+    ) -> Self {
+        Host {
+            room: RoomState { name: room_name, members: Vec::new(), phase: initial_phase, rules, round_number: 0 },
+            key: "official-server".to_owned(),
+            career_id,
+            snapshot: Snapshot::of(world),
+            version: 0,
+            peers: BTreeMap::new(),
+            banned: Vec::new(),
+            app_version,
+            draw_counter: 1,
+        }
+    }
+
+    /// Restores a dedicated headless host from persisted Durable Object state.
+    #[allow(clippy::too_many_arguments)]
+    pub fn restore_dedicated(
+        world: &World,
+        room: RoomState,
+        career_id: String,
+        version: u64,
+        peers: BTreeMap<PeerId, PlayerKey>,
+        banned: Vec<PlayerKey>,
+        app_version: String,
+        draw_counter: u64,
+    ) -> Self {
+        Host {
+            room,
+            key: "official-server".to_owned(),
+            career_id,
+            snapshot: Snapshot::of(world),
+            version,
+            peers,
+            banned,
+            app_version,
+            draw_counter,
+        }
+    }
+
+    pub fn peers(&self) -> &BTreeMap<PeerId, PlayerKey> {
+        &self.peers
+    }
+
+    pub fn draw_counter(&self) -> u64 {
+        self.draw_counter
+    }
+
     pub fn peer_key(&self, peer: PeerId) -> Option<&PlayerKey> {
         self.peers.get(&peer)
     }
@@ -224,7 +280,7 @@ impl Host {
     pub fn receive(&mut self, world: &mut World, peer: PeerId, message: ToHost, save: impl FnOnce(&World) -> (Vec<u8>, String)) -> (Vec<Out>, Option<HostEvent>) {
         let mut out = Vec::new();
         if let ToHost::Hello { key, name, protocol, app_version, copy, account_id } = message {
-            if protocol != PROTOCOL || app_version != self.app_version {
+            if protocol != PROTOCOL || (!self.room.rules.official && app_version != self.app_version) {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Version))], None);
             }
             if self.banned.contains(&key) {

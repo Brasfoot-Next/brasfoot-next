@@ -29,3 +29,12 @@ opt-level = 3
 # The packages of a release: no debug symbols (the Linux binary goes from 54 MB to a fraction)
 [profile.release]
 strip = true
+
+# Compact WASM profile for Cloudflare Workers Durable Objects (fits comfortably under 3 MB gzip)
+[profile.wasm-server]
+inherits = "release"
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

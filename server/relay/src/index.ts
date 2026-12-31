@@ -7,6 +7,8 @@
 //    - Enforces max 4 concurrent official rooms per account
 //    - Expectation-weighted global leaderboard, trophy cabinet, and Discord webhook announcements
 
+import { createOfficialRoomState, handleOfficialEvent, type KernelSummary, type OutFrame } from "./official-wasm";
+
 export interface Env {
   ROOMS: DurableObjectNamespace;
   LOBBY: DurableObjectNamespace;
@@ -248,6 +250,12 @@ interface Settings {
   create_own_club: boolean;
   rules_json: string;
   next_round_unix?: number;
+  week_id?: string;
+  league_name?: string;
+  country?: number;
+  division?: number;
+  season?: number;
+  phase?: string;
   claimedAt: number;
 }
 
@@ -258,10 +266,127 @@ interface Attachment {
   host: boolean;
 }
 
+const VIRTUAL_HOST_PEER = 1;
+
 export class Room {
   private settings: Settings | null = null;
+  private officialState: Uint8Array | null = null;
 
   constructor(private state: DurableObjectState, private env: Env) {}
+
+  private loadOfficialStateFromSql(): Uint8Array | null {
+    if (this.officialState) return this.officialState;
+    this.state.storage.sql.exec("CREATE TABLE IF NOT EXISTS official_state (id INTEGER PRIMARY KEY, data BLOB NOT NULL)");
+    const rows = [...this.state.storage.sql.exec("SELECT data FROM official_state WHERE id = 1")];
+    if (!rows.length) return null;
+    const raw = rows[0].data as ArrayBuffer | Uint8Array;
+    this.officialState = raw instanceof Uint8Array ? new Uint8Array(raw) : new Uint8Array(raw);
+    return this.officialState;
+  }
+
+  private saveOfficialStateToSql(bytes: Uint8Array) {
+    this.officialState = bytes;
+    this.state.storage.sql.exec("CREATE TABLE IF NOT EXISTS official_state (id INTEGER PRIMARY KEY, data BLOB NOT NULL)");
+    this.state.storage.sql.exec("INSERT OR REPLACE INTO official_state (id, data) VALUES (1, ?)", bytes);
+  }
+
+  private async ensureOfficialState(settings: Settings): Promise<Uint8Array> {
+    const existing = this.loadOfficialStateFromSql();
+    if (existing) return existing;
+    const weekly = currentWeeklyLeague();
+    const nextRound = settings.next_round_unix ?? (settings.format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180);
+    const created = createOfficialRoomState({
+      code: settings.code,
+      title: settings.title,
+      week_id: settings.week_id || weekly.week_id,
+      country: settings.country ?? weekly.country,
+      division: settings.division ?? weekly.division,
+      format: settings.format === "lightning" ? "lightning" : "daily",
+      create_own_club: settings.create_own_club,
+      year: 2027,
+      next_round_unix: nextRound,
+    });
+    this.saveOfficialStateToSql(created);
+    settings.phase = "planning";
+    settings.season = 1;
+    settings.next_round_unix = nextRound;
+    await this.save(settings);
+    return created;
+  }
+
+  private dispatchOfficialFrames(frames: OutFrame[]) {
+    if (frames.length === 0) return;
+    const sockets = this.sockets();
+    for (const f of frames) {
+      if (f.target === 0) {
+        for (const s of sockets) {
+          try {
+            s.ws.send(f.bytes);
+          } catch {}
+        }
+      } else {
+        const dst = sockets.find((s) => s.a.peer === f.target);
+        if (dst) {
+          try {
+            dst.ws.send(f.bytes);
+          } catch {}
+        }
+      }
+    }
+  }
+
+  private async syncOfficialSummary(settings: Settings, summary: KernelSummary) {
+    settings.coaches = summary.coaches;
+    settings.phase = summary.phase;
+    settings.season = summary.season;
+    await this.save(settings);
+    await this.list();
+
+    const hub = officialStub(this.env);
+    await hub
+      .fetch("https://official/official/sync-room", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          code: settings.code,
+          coaches: summary.coaches,
+          phase: summary.phase,
+          season: summary.season,
+          next_round_unix: settings.next_round_unix ?? null,
+          members: summary.members.filter((m) => m.has_club).map((m) => ({
+            account_id: m.account_id || m.key,
+            handle: m.name,
+          })),
+        }),
+      })
+      .catch(() => {});
+
+    if (summary.finished && summary.podium) {
+      const weekly = currentWeeklyLeague();
+      await hub
+        .fetch("https://official/official/podium", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            room_code: settings.code,
+            week_id: settings.week_id || weekly.week_id,
+            league_name: settings.league_name || weekly.name,
+            champion_club: summary.podium.champion_club,
+            champion_coach: summary.podium.champion_coach ?? undefined,
+            entries: summary.podium.rows.map((r) => ({
+              account_id: r.account_id || `coach:${r.coach_name}`,
+              handle: r.coach_name,
+              club_name: r.club_name,
+              position: r.position,
+              expected_position: r.expected_position,
+              score: r.weighted_score,
+              is_champion: r.is_champion,
+            })),
+          }),
+        })
+        .catch(() => {});
+    }
+  }
 
   private async load(): Promise<Settings | null> {
     if (!this.settings) this.settings = (await this.state.storage.get<Settings>("settings")) ?? null;
@@ -293,9 +418,10 @@ export class Room {
 
   private async initOfficial(request: Request): Promise<Response> {
     const body = (await request.json()) as Record<string, unknown>;
+    const weekly = currentWeeklyLeague();
     const format = clean(body.format, 16) || "daily";
     const nextRound = format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
-    await this.save({
+    const settings: Settings = {
       code: clean(body.code, 6),
       owner: "official-server",
       cohosts: [],
@@ -311,8 +437,17 @@ export class Room {
       create_own_club: Boolean(body.create_own_club),
       rules_json: clean(body.rules_json, 4096),
       next_round_unix: nextRound,
+      week_id: clean(body.week_id, 32) || weekly.week_id,
+      league_name: clean(body.league_name, 48) || weekly.name,
+      country: Number(body.country) || weekly.country,
+      division: Number(body.division) || weekly.division,
+      season: 1,
+      phase: "planning",
       claimedAt: Date.now(),
-    });
+    };
+    await this.save(settings);
+    await this.ensureOfficialState(settings);
+    await this.list();
     await this.state.storage.setAlarm(nextRound * 1000);
     return json({ ok: true, next_round_unix: nextRound });
   }
@@ -374,21 +509,28 @@ export class Room {
       const given = clean(url.searchParams.get("password"), 64);
       if ((await sha256(given)) !== settings.password) return json({ error: "password" }, 401);
     }
-    const next = ((await this.state.storage.get<number>("next")) ?? 0) + 1;
+    const prevNext = (await this.state.storage.get<number>("next")) ?? (settings.official ? VIRTUAL_HOST_PEER : 0);
+    const next = Math.max(settings.official ? VIRTUAL_HOST_PEER + 1 : 1, prevNext + 1);
     await this.state.storage.put("next", next);
+    if (settings.official) {
+      await this.ensureOfficialState(settings);
+    }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server);
-    const me: Attachment = { peer: next, key, name, host: asHost };
+    const me: Attachment = { peer: next, key, name, host: !settings.official && asHost };
     server.serializeAttachment(me);
-    server.send(JSON.stringify({ t: "welcome", peer: next, host: asHost ? next : host?.a.peer ?? 0, code: settings.code }));
-    if (asHost) {
-      this.broadcast(JSON.stringify({ t: "host", peer: next }), server);
-      for (const s of this.sockets()) {
-        if (s.ws !== server) server.send(JSON.stringify({ t: "join", peer: s.a.peer, key: s.a.key, name: s.a.name }));
+    const hostPeer = settings.official ? VIRTUAL_HOST_PEER : asHost ? next : host?.a.peer ?? 0;
+    server.send(JSON.stringify({ t: "welcome", peer: next, host: hostPeer, code: settings.code }));
+    if (!settings.official) {
+      if (asHost) {
+        this.broadcast(JSON.stringify({ t: "host", peer: next }), server);
+        for (const s of this.sockets()) {
+          if (s.ws !== server) server.send(JSON.stringify({ t: "join", peer: s.a.peer, key: s.a.key, name: s.a.name }));
+        }
+      } else if (host) {
+        host.ws.send(JSON.stringify({ t: "join", peer: next, key, name }));
       }
-    } else if (host) {
-      host.ws.send(JSON.stringify({ t: "join", peer: next, key, name }));
     }
     await this.list();
     if (!settings.official) {
@@ -410,7 +552,26 @@ export class Room {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     const me = ws.deserializeAttachment() as Attachment;
     if (typeof message !== "string") {
+      const settings = await this.load();
       const bytes = new Uint8Array(message);
+      if (settings?.official) {
+        try {
+          const state = await this.ensureOfficialState(settings);
+          const nextDeadline =
+            settings.format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
+          const res = handleOfficialEvent(
+            state,
+            { kind: "PeerMessage", peer: me.peer, next_deadline_unix: nextDeadline },
+            bytes,
+          );
+          this.saveOfficialStateToSql(res.state);
+          this.dispatchOfficialFrames(res.outFrames);
+          await this.syncOfficialSummary(settings, res.summary);
+        } catch (err) {
+          console.error(`[official room ${settings.code}] wasm message error:`, err);
+        }
+        return;
+      }
       if (me.host) {
         if (bytes.length < 4) return;
         const target = new DataView(message).getUint32(0);
@@ -488,6 +649,22 @@ export class Room {
   private async gone(ws: WebSocket) {
     const me = ws.deserializeAttachment() as Attachment;
     if (!me) return;
+    const settings = await this.load();
+    if (settings?.official) {
+      const state = this.loadOfficialStateFromSql();
+      if (state) {
+        try {
+          const res = handleOfficialEvent(state, { kind: "PeerLeave", peer: me.peer });
+          this.saveOfficialStateToSql(res.state);
+          this.dispatchOfficialFrames(res.outFrames);
+          await this.syncOfficialSummary(settings, res.summary);
+        } catch (err) {
+          console.error(`[official room ${settings.code}] wasm leave error:`, err);
+        }
+      }
+      await this.list(ws);
+      return;
+    }
     if (me.host) {
       this.broadcast(JSON.stringify({ t: "host", peer: 0 }), ws);
     } else {
@@ -503,8 +680,19 @@ export class Room {
       const nextRound = settings.format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
       settings.next_round_unix = nextRound;
       await this.save(settings);
-      this.broadcast(JSON.stringify({ t: "round_alarm", next_round_unix: nextRound }));
-      await this.state.storage.setAlarm(nextRound * 1000);
+      try {
+        const state = await this.ensureOfficialState(settings);
+        const res = handleOfficialEvent(state, { kind: "RoundAlarm", next_deadline_unix: nextRound });
+        this.saveOfficialStateToSql(res.state);
+        this.dispatchOfficialFrames(res.outFrames);
+        await this.syncOfficialSummary(settings, res.summary);
+        if (!res.summary.finished) {
+          await this.state.storage.setAlarm(nextRound * 1000);
+        }
+      } catch (err) {
+        console.error(`[official room ${settings.code}] wasm alarm error:`, err);
+        await this.state.storage.setAlarm(nextRound * 1000);
+      }
       return;
     }
     if (this.sockets().length > 0) {
@@ -699,6 +887,10 @@ export class OfficialHub {
           create_own_club,
           max_coaches: 20,
           version: rec.version,
+          week_id: weekly.week_id,
+          league_name: weekly.name,
+          country: weekly.country,
+          division: weekly.division,
         }),
       });
     };
@@ -843,7 +1035,18 @@ export class OfficialHub {
         rooms.push(target);
         await roomStub(this.env, code).fetch("https://room/init-official", {
           method: "POST",
-          body: JSON.stringify({ code, title, format, create_own_club: createOwn, max_coaches: 20, version: target.version }),
+          body: JSON.stringify({
+            code,
+            title,
+            format,
+            create_own_club: createOwn,
+            max_coaches: 20,
+            version: target.version,
+            week_id: weekly.week_id,
+            league_name: weekly.name,
+            country: weekly.country,
+            division: weekly.division,
+          }),
         });
       }
       target.members.push(acc.id);
@@ -934,6 +1137,49 @@ export class OfficialHub {
         .slice(0, 100)
         .map((r, i) => ({ rank: i + 1, account_id: r.account_id, handle: r.handle, score: r.score, titles: r.titles, rooms_played: r.rooms_played, best_club: r.best_club }));
       return json({ rankings });
+    }
+
+    // POST /official/sync-room (called by Room DO whenever coaches/phase/season updates)
+    if (path === "/official/sync-room" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        code?: string;
+        coaches?: number;
+        phase?: "lobby" | "planning" | "finished";
+        season?: number;
+        next_round_unix?: number | null;
+        members?: Array<{ account_id: string; handle: string }>;
+      };
+      const code = clean(body.code, 6).toUpperCase();
+      const rooms = await this.officialRooms();
+      const room = rooms.find((r) => r.code === code);
+      if (room) {
+        if (body.phase) room.phase = body.phase;
+        if (typeof body.season === "number") room.season = body.season;
+        if (typeof body.next_round_unix === "number") room.next_round_unix = body.next_round_unix;
+        if (Array.isArray(body.members)) {
+          const accounts = await this.accounts();
+          let accChanged = false;
+          for (const m of body.members) {
+            if (!room.members.includes(m.account_id)) {
+              room.members.push(m.account_id);
+            }
+            if (!accounts[m.account_id]) {
+              accounts[m.account_id] = {
+                id: m.account_id,
+                email: "",
+                password_hash: "",
+                handle: clean(m.handle, 24) || "Técnico",
+                provider: "email",
+                created_at: Math.floor(Date.now() / 1000),
+              };
+              accChanged = true;
+            }
+          }
+          if (accChanged) await this.state.storage.put("accounts", accounts);
+        }
+        await this.state.storage.put("official_rooms", rooms);
+      }
+      return json({ ok: true });
     }
 
     // POST /official/podium (record completed room podium + announce on Discord)

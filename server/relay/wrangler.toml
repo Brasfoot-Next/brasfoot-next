@@ -6,6 +6,11 @@ name = "brasfoot-next-relay"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+[[rules]]
+type = "Data"
+globs = ["**/*.zip"]
+fallthrough = true
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"

@@ -161,6 +161,11 @@ fn count(t: &Translator, kind: Kind, n: usize) -> String {
     t.text(key, Some(&args([("count", n)])))
 }
 
+/// The newest first, after the season's own; the ones without a year at the end.
+fn newest_first(goods: &mut [&Good]) {
+    goods.sort_by_key(|g| std::cmp::Reverse(g.year));
+}
+
 fn owned(id: &str) -> bool {
     store::with(|s| s.bought(id).is_some())
 }
@@ -606,7 +611,8 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
                 ui.painter().text(rect.left_center() + vec2(0.0, 12.0), Align2::LEFT_CENTER, day, theme::regular(12.0), theme::MUTED);
                 egui::ScrollArea::horizontal().id_salt(("store-mine", kind == Kind::Kit, &club)).show(ui, |ui| {
                     ui.horizontal_centered(|ui| {
-                        let goods: Vec<&Good> = goods.iter().map(|(g, _)| *g).collect();
+                        let mut goods: Vec<&Good> = goods.iter().map(|(g, _)| *g).collect();
+                        newest_first(&mut goods);
                         let used = store::with(|s| s.in_use(kind, &club).map(str::to_owned));
                         let own = match kind {
                             // `crest` would answer the bought one
@@ -683,7 +689,8 @@ pub fn with_bought_kit(ctx: &egui::Context, mut kits: Kits, club: &str) -> Kits 
 /// True when the club is to play in the kit picked, already the third.
 pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files: &GameFiles, club: &str, open: &mut bool) -> bool {
     let catalog = store::with(|s| s.catalog());
-    let goods: Vec<&Good> = catalog.of(Kind::Kit, club).filter(|g| owned(&g.id)).collect();
+    let mut goods: Vec<&Good> = catalog.of(Kind::Kit, club).filter(|g| owned(&g.id)).collect();
+    newest_first(&mut goods);
     let mut wear = false;
     motion::dialog(ctx, "wardrobe", open, vec2(580.0, 296.0), form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::TEAMS), &t.text("store-wardrobe-title", None)) {

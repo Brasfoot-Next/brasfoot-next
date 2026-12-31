@@ -29,6 +29,9 @@ pub struct Good {
     pub club: String,
     pub name: String,
     pub cents: u32,
+    /// The year it is from, to put the newest first.
+    #[serde(default)]
+    pub year: Option<i32>,
     /// The picture, from the store's folder.
     pub picture: String,
     /// A kit at the size of the data packs' ones, for the pitch; the picture without it.

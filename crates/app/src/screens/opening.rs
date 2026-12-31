@@ -10,14 +10,14 @@ use neofoot_persistence::native::SaveMeta;
 use eframe::egui;
 
 use crate::Navigation;
-use crate::career::{Career, CareerError, own_saves};
+use crate::career::{Career, CareerError, is_own_career, own_saves};
 use crate::format;
 use crate::game_files::GameFiles;
 use crate::screens::menu::{self, Glyph};
 use crate::theme;
 
 pub struct OpeningScreen {
-    /// This app's latest career, read once when the screen opens.
+    /// This app's latest career, not a room's copy, read once when the screen opens.
     latest: Option<(PathBuf, SaveMeta)>,
     error: Option<String>,
     /// The window "Atualizações e versões".
@@ -28,7 +28,7 @@ pub struct OpeningScreen {
 impl OpeningScreen {
     pub fn new() -> Self {
         OpeningScreen {
-            latest: own_saves().into_iter().next(),
+            latest: own_saves().into_iter().find(|(_, meta)| is_own_career(meta)),
             error: None,
             #[cfg(not(target_arch = "wasm32"))]
             updates: crate::screens::updates::Updates::default(),

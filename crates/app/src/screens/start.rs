@@ -8,7 +8,7 @@ use neofoot_persistence::native::SaveMeta;
 use eframe::egui;
 
 use crate::Navigation;
-use crate::career::{Career, CareerError, own_saves};
+use crate::career::{Career, CareerError, is_own_career, own_saves};
 use crate::format;
 use crate::game_files::GameFiles;
 #[cfg(not(target_arch = "wasm32"))]
@@ -69,10 +69,12 @@ impl StartScreen {
             }
 
             menu::section(ui, &t.text("start-own-careers", None));
-            if self.careers.is_empty() {
+            // the copies of rooms stay in `careers` for the browser's backup
+            let own: Vec<_> = self.careers.iter().filter(|(_, meta)| is_own_career(meta)).collect();
+            if own.is_empty() {
                 ui.label(egui::RichText::new(t.text("start-no-careers", None)).color(theme::MUTED));
             }
-            for (i, (path, meta)) in self.careers.iter().enumerate() {
+            for (i, (path, meta)) in own.into_iter().enumerate() {
                 let detail = t.text(
                     "start-career-detail",
                     Some(&args([("coach", meta.coach.clone()), ("season", meta.season.to_string()), ("date", format::iso_date_medium(t, &meta.date))])),

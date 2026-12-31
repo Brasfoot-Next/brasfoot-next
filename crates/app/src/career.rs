@@ -696,7 +696,7 @@ impl Career {
             while let Some((club, m)) = self.any_human_waiting() {
                 self.auto_lineup(club, m);
                 guard += 1;
-                if guard > 8 {
+                if guard > 32 {
                     break;
                 }
             }

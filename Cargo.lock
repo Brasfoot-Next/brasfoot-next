@@ -2567,6 +2567,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "neofoot-server-wasm"
+version = "0.1.0"
+dependencies = [
+ "neofoot-datapack",
+ "neofoot-engine",
+ "neofoot-model",
+ "neofoot-online",
+ "neofoot-persistence",
+ "neofoot-simulation",
+ "neofoot-systems",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "neofoot-simulation"
 version = "0.1.0"
 dependencies = [

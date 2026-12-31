@@ -102,7 +102,7 @@ impl Mod<'_> {
         };
         let mut sponsor = 0;
         if is_human(self.world, club) {
-            if let Some(k) = &self.world.mods.master_sponsor.contract
+            if let Some(k) = &crate::staff::master_sponsor_for(self.world, club).contract
                 && k.years > 0
             {
                 sponsor = k.yearly;
@@ -294,7 +294,7 @@ impl Mod<'_> {
         if is_human(self.world, club) {
             self.inject_human(club, amount);
             let key = crate::cash::today(self.world, &self.runtime.clock) / 100;
-            *self.world.mods.cash_book.borrowed.entry(key).or_insert(0) += amount;
+            *crate::staff::cash_book_for_mut(self.world, club).borrowed.entry(key).or_insert(0) += amount;
         } else {
             let c = self.club(club);
             c.fortune += amount;

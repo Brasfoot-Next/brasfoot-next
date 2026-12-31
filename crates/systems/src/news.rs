@@ -166,12 +166,11 @@ impl Mod<'_> {
         }
     }
 
-    /// `Mensal.tick()`: each month that went by (rounds skip months), the human club's
+    /// `Mensal.tick()`: each month that went by (rounds skip months), every human club's
     /// sponsorship, shares, staff, members, assets and bank.
     pub fn monthly_tick(&mut self) {
-        // Diretor.meuClube(): the first human coach's club
-        let Some(&coach) = self.world.game.human_coaches.first() else { return };
-        if self.world.coach(coach).club_id.is_none() {
+        let clubs = crate::staff::human_clubs(self.world);
+        if clubs.is_empty() {
             return;
         }
         let f = self.runtime.clock.fields(self.world.today_millis());
@@ -187,12 +186,16 @@ impl Mod<'_> {
         let months = (count(month) - count(last)).clamp(1, 12);
         self.world.mods.last_month_paid = Some(month);
         for _ in 0..months {
-            self.pay_master_sponsor_month();
-            self.pay_sponsor_slots_month();
-            self.pay_staff_month();
-            self.pay_youth_staff_month();
-            self.pay_fans_month();
-            self.pay_assets_month();
+            for &club in &clubs {
+                crate::staff::with_club(Some(club), || {
+                    self.pay_master_sponsor_month();
+                    self.pay_sponsor_slots_month();
+                    self.pay_staff_month();
+                    self.pay_youth_staff_month();
+                    self.pay_fans_month();
+                    self.pay_assets_month();
+                });
+            }
             self.pay_bank_month();
             self.pay_ai_month();
         }

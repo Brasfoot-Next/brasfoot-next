@@ -1,12 +1,16 @@
-//! The two sides of a room without the network: the host, whose world is the truth, and a
-//! player, whose world follows it. The app feeds them the messages and sends what they return.
+//! The two sides of a room without the network: the host (or dedicated Cloudflare WASM server),
+//! whose world is the truth, and a player, whose world follows it. The app feeds them the
+//! messages and sends what they return.
 
 use std::collections::BTreeMap;
 
-use neofoot_model::ids::CoachId;
+use neofoot_model::ids::{ClubId, CoachId};
 use neofoot_model::world::World;
 
 use crate::protocol::{MAX_COACHES, Member, Offer, PROTOCOL, PeerId, Phase, PlayerKey, Refusal, Role, RoomState, RoundMove, ToHost, ToPeer};
+use crate::rules::{
+    AutoSubPlan, ClubSelectionMode, CustomClubSpec, OfferRejectReason, RoomPodium, RoomRules, can_join_mid_season, compute_podium, draw_eligible_club, eligible_clubs, validate_offer_fee,
+};
 use crate::sync::{self, Arena, Changes, Conflict, Part, Snapshot};
 
 /// Who gets a message of the host.
@@ -21,8 +25,15 @@ pub type Out = (Target, ToPeer);
 /// What the host's app has to do for a player: the session cannot, it has no game.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostEvent {
-    /// A player takes a club (`Career::add_human_coach`), then [`Host::assign`].
-    TakeClub { key: PlayerKey, club: neofoot_model::ids::ClubId, coach_name: String, nationality: i32 },
+    /// A player takes a club (`Career::add_room_coach`), optionally rebranding it via
+    /// `custom_club`, then [`Host::assign`].
+    TakeClub {
+        key: PlayerKey,
+        club: ClubId,
+        coach_name: String,
+        nationality: i32,
+        custom_club: Option<CustomClubSpec>,
+    },
     /// A player's move in the live round.
     Round { key: PlayerKey, action: RoundMove },
     /// A chat line, to show on the host's screen too.
@@ -31,6 +42,10 @@ pub enum HostEvent {
     Offer(Offer),
     /// The answer to an offer the host made.
     OfferAnswer { offer: Offer, accepted: bool },
+    /// A counter-offer for a player the host tried to buy.
+    CounterOffer { offer: Offer, new_fee: i32 },
+    /// An offer the host tried to make was rejected by room rules.
+    OfferRejected { id: u32, reason: OfferRejectReason },
 }
 
 pub struct Host {
@@ -44,13 +59,40 @@ pub struct Host {
     peers: BTreeMap<PeerId, PlayerKey>,
     pub banned: Vec<PlayerKey>,
     app_version: String,
+    draw_counter: u64,
 }
 
 impl Host {
     pub fn new(world: &World, career_id: String, room_name: String, key: PlayerKey, name: String, coach: Option<CoachId>, app_version: String) -> Self {
-        let me = Member { key: key.clone(), name, role: Role::Host, coach, online: true, ready: false };
+        let mut rules = RoomRules::private_default();
+        rules.use_lobby = false;
+        Self::new_with_rules(world, career_id, room_name, key, name, coach, app_version, rules)
+    }
+
+    pub fn new_with_rules(
+        world: &World,
+        career_id: String,
+        room_name: String,
+        key: PlayerKey,
+        name: String,
+        coach: Option<CoachId>,
+        app_version: String,
+        rules: RoomRules,
+    ) -> Self {
+        let phase = if rules.use_lobby { Phase::Lobby } else { Phase::Planning { deadline_unix: None } };
+        let me = Member {
+            key: key.clone(),
+            name,
+            role: Role::Host,
+            coach,
+            online: true,
+            ready: false,
+            afk_streak: 0,
+            auto_sub: AutoSubPlan::default(),
+            account_id: None,
+        };
         Host {
-            room: RoomState { name: room_name, members: vec![me], phase: Phase::Planning },
+            room: RoomState { name: room_name, members: vec![me], phase, rules, round_number: 0 },
             key,
             career_id,
             snapshot: Snapshot::of(world),
@@ -58,6 +100,7 @@ impl Host {
             peers: BTreeMap::new(),
             banned: Vec::new(),
             app_version,
+            draw_counter: 1,
         }
     }
 
@@ -101,27 +144,128 @@ impl Host {
         (Target::All, ToPeer::Room(self.room.clone()))
     }
 
+    /// Updates room rules while in the pre-game lobby.
+    pub fn update_rules(&mut self, rules: RoomRules) -> Vec<Out> {
+        if !self.room.phase.is_lobby() {
+            return Vec::new();
+        }
+        self.room.rules = rules;
+        vec![self.room_out()]
+    }
+
+    /// Starts the room from `Phase::Lobby` into `Phase::Planning`.
+    pub fn start_room(&mut self, deadline_unix: Option<i64>) -> Vec<Out> {
+        if !self.room.phase.is_lobby() {
+            return Vec::new();
+        }
+        self.set_phase(Phase::Planning { deadline_unix })
+    }
+
+    /// Finishes the room once its season limit is reached, computing the final podium.
+    pub fn finish_room(&mut self, world: &World) -> (RoomPodium, Vec<Out>) {
+        let podium = compute_podium(world, &self.room.members, self.room.rules.official);
+        let mut outs: Vec<Out> = self.flush(world).into_iter().collect();
+        self.room.phase = Phase::Finished { podium: podium.clone() };
+        outs.push(self.room_out());
+        (podium, outs)
+    }
+
+    /// Tracks AFK streaks when a timed or forced round advances. Coaches who missed
+    /// `rules.afk_evict_rounds` consecutive rounds are freed from their club (club returns to AI).
+    /// Returns evicted `(key, member_name, club_id)` tuples plus outgoing messages.
+    pub fn record_round_readiness(&mut self, world: &mut World) -> (Vec<(PlayerKey, String, ClubId)>, Vec<Out>) {
+        self.room.round_number += 1;
+        let limit = self.room.rules.afk_evict_rounds;
+        let mut evicted = Vec::new();
+        let mut outs = Vec::new();
+
+        for m in &mut self.room.members {
+            let Some(coach_id) = m.coach else { continue };
+            if m.ready {
+                m.afk_streak = 0;
+                continue;
+            }
+            if limit == 0 {
+                continue;
+            }
+            m.afk_streak = m.afk_streak.saturating_add(1);
+            if m.afk_streak >= limit && m.role != Role::Host {
+                if let Some(club_id) = world.coaches.get(coach_id.index()).and_then(|c| c.club_id) {
+                    if let Some(c) = world.clubs.get_mut(club_id.index()) {
+                        c.human = false;
+                    }
+                    if let Some(co) = world.coaches.get_mut(coach_id.index()) {
+                        co.human = false;
+                        co.club_id = None;
+                    }
+                    world.game.human_coaches.retain(|&c| c != coach_id);
+                    world.game.human_clubs.retain(|&c| c != club_id);
+                    evicted.push((m.key.clone(), m.name.clone(), club_id));
+                }
+                m.coach = None;
+                m.afk_streak = 0;
+                m.ready = false;
+            }
+        }
+
+        for (key, _, _) in &evicted {
+            if let Some(peer) = self.peer_of(key) {
+                outs.push((Target::Peer(peer), ToPeer::Evicted { reason: format!("AFK por {limit} rodadas consecutivas") }));
+            }
+        }
+        if !evicted.is_empty() {
+            outs.extend(self.flush(world));
+            outs.push(self.room_out());
+        }
+        (evicted, outs)
+    }
+
     /// A message of a peer. `save` makes the career's save file, for a player who needs it.
     pub fn receive(&mut self, world: &mut World, peer: PeerId, message: ToHost, save: impl FnOnce(&World) -> (Vec<u8>, String)) -> (Vec<Out>, Option<HostEvent>) {
         let mut out = Vec::new();
-        if let ToHost::Hello { key, name, protocol, app_version, copy } = message {
+        if let ToHost::Hello { key, name, protocol, app_version, copy, account_id } = message {
             if protocol != PROTOCOL || app_version != self.app_version {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Version))], None);
             }
             if self.banned.contains(&key) {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Banned))], None);
             }
+            let existing = self.room.member(&key).is_some();
+            if !existing {
+                if self.room.rules.official && account_id.as_deref().is_none_or(|s| s.is_empty()) {
+                    return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::AccountRequired))], None);
+                }
+                if self.room.phase.is_finished() {
+                    return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::RoomFinished))], None);
+                }
+                if !self.room.phase.is_lobby() && !can_join_mid_season(world, &self.room.rules) {
+                    return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::ClosedMidSeason))], None);
+                }
+                if self.room.members.len() >= MAX_COACHES * 2 {
+                    return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Full))], None);
+                }
+            }
             let name: String = name.chars().filter(|c| !c.is_control()).take(24).collect();
             match self.room.member_mut(&key) {
                 Some(m) => {
                     m.online = true;
                     m.name = name;
+                    if account_id.is_some() {
+                        m.account_id = account_id;
+                    }
                 }
                 None => {
-                    if self.room.members.len() >= MAX_COACHES * 2 {
-                        return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Full))], None);
-                    }
-                    self.room.members.push(Member { key: key.clone(), name, role: Role::Player, coach: None, online: true, ready: false });
+                    self.room.members.push(Member {
+                        key: key.clone(),
+                        name,
+                        role: Role::Player,
+                        coach: None,
+                        online: true,
+                        ready: false,
+                        afk_streak: 0,
+                        auto_sub: AutoSubPlan::default(),
+                        account_id,
+                    });
                 }
             }
             self.peers.insert(peer, key);
@@ -155,18 +299,42 @@ impl Host {
                 }
                 (out, None)
             }
-            ToHost::TakeClub { club, coach_name, nationality } => {
-                let free = world.clubs.get(club.index()).is_some_and(|c| !c.human);
+            ToHost::TakeClub { club, coach_name, nationality, custom_club } => {
                 let has_club = self.room.member(&key).is_some_and(|m| m.coach.is_some());
-                let coaches = self.room.members.iter().filter(|m| m.coach.is_some()).count();
-                if !free || has_club || coaches >= MAX_COACHES || self.room.phase != Phase::Planning {
+                let coaches = self.room.coach_count();
+                let phase_ok = self.room.phase.is_lobby() || (self.room.phase.is_planning() && can_join_mid_season(world, &self.room.rules));
+                if has_club || coaches >= self.room.rules.coach_cap() || !phase_ok {
                     return (out, None);
                 }
-                (out, Some(HostEvent::TakeClub { key, club, coach_name, nationality }))
+                let pool = eligible_clubs(world, &self.room.rules);
+                let chosen = match (self.room.rules.selection, club) {
+                    (ClubSelectionMode::RandomDraw, _) | (_, None) => {
+                        self.draw_counter = self.draw_counter.wrapping_add(1);
+                        let seed = self.snapshot.digest() ^ self.draw_counter.wrapping_mul(0x517cc1b727220a95);
+                        draw_eligible_club(world, &self.room.rules, seed)
+                    }
+                    (_, Some(cid)) => pool.contains(&cid).then_some(cid),
+                };
+                let Some(club) = chosen else { return (out, None) };
+                let custom_club = match self.room.rules.selection {
+                    ClubSelectionMode::CreateOwnClub { .. } => custom_club.map(|s| s.sanitized()),
+                    _ => None,
+                };
+                (out, Some(HostEvent::TakeClub { key, club, coach_name, nationality, custom_club }))
             }
             ToHost::Ready(ready) => {
                 if let Some(m) = self.room.member_mut(&key) {
                     m.ready = ready;
+                    if ready {
+                        m.afk_streak = 0;
+                    }
+                }
+                out.push(self.room_out());
+                (out, None)
+            }
+            ToHost::SetAutoSub(plan) => {
+                if let Some(m) = self.room.member_mut(&key) {
+                    m.auto_sub = plan;
                 }
                 out.push(self.room_out());
                 (out, None)
@@ -184,9 +352,18 @@ impl Host {
             ToHost::Offer(mut offer) => {
                 offer.from = key.clone();
                 offer.from_name = self.room.member(&key).map(|m| m.name.clone()).unwrap_or_default();
+                if let Err(reason) = validate_offer_fee(world, &self.room.rules, offer.buyer, offer.player, offer.fee) {
+                    return (vec![(Target::Peer(peer), ToPeer::OfferRejected { id: offer.id, reason })], None);
+                }
                 self.route_offer(world, offer)
             }
             ToHost::OfferAnswer { offer, accepted } => self.route_answer(offer, accepted),
+            ToHost::CounterOffer { offer, new_fee } => {
+                if let Err(reason) = validate_offer_fee(world, &self.room.rules, offer.buyer, offer.player, new_fee) {
+                    return (vec![(Target::Peer(peer), ToPeer::OfferRejected { id: offer.id, reason })], None);
+                }
+                self.route_counter(offer, new_fee)
+            }
         }
     }
 
@@ -194,6 +371,9 @@ impl Host {
     pub fn offer(&mut self, world: &World, mut offer: Offer) -> (Vec<Out>, Option<HostEvent>) {
         offer.from = self.key.clone();
         offer.from_name = self.room.member(&self.key).map(|m| m.name.clone()).unwrap_or_default();
+        if let Err(reason) = validate_offer_fee(world, &self.room.rules, offer.buyer, offer.player, offer.fee) {
+            return (Vec::new(), Some(HostEvent::OfferRejected { id: offer.id, reason }));
+        }
         self.route_offer(world, offer)
     }
 
@@ -202,10 +382,24 @@ impl Host {
         self.route_answer(offer, accepted)
     }
 
-    /// An offer to the coach of the player's club; refused at once when he is away.
+    /// The host's counter-offer to an offer he got.
+    pub fn counter_offer(&mut self, world: &World, offer: Offer, new_fee: i32) -> (Vec<Out>, Option<HostEvent>) {
+        if let Err(reason) = validate_offer_fee(world, &self.room.rules, offer.buyer, offer.player, new_fee) {
+            return (Vec::new(), Some(HostEvent::OfferRejected { id: offer.id, reason }));
+        }
+        self.route_counter(offer, new_fee)
+    }
+
+    /// An offer to the coach of the player's club; refused at once when he is away (except in
+    /// Daily League where offers stay pending for async response).
     fn route_offer(&mut self, world: &World, offer: Offer) -> (Vec<Out>, Option<HostEvent>) {
         let club = world.players.get(offer.player.index()).and_then(|p| p.club);
-        let owner = self.room.members.iter().find(|m| m.coach.and_then(|c| world.coaches.get(c.index())).and_then(|c| c.club_id).is_some_and(|c| Some(c) == club)).map(|m| m.key.clone());
+        let owner = self
+            .room
+            .members
+            .iter()
+            .find(|m| m.coach.and_then(|c| world.coaches.get(c.index())).and_then(|c| c.club_id).is_some_and(|c| Some(c) == club))
+            .map(|m| m.key.clone());
         match owner {
             Some(owner) if owner == self.key => (Vec::new(), Some(HostEvent::Offer(offer))),
             Some(owner) if let Some(peer) = self.peer_of(&owner) => (vec![(Target::Peer(peer), ToPeer::Offer(offer))], None),
@@ -223,10 +417,20 @@ impl Host {
         }
     }
 
+    fn route_counter(&mut self, offer: Offer, new_fee: i32) -> (Vec<Out>, Option<HostEvent>) {
+        if offer.from == self.key {
+            return (Vec::new(), Some(HostEvent::CounterOffer { offer, new_fee }));
+        }
+        match self.peer_of(&offer.from) {
+            Some(peer) => (vec![(Target::Peer(peer), ToPeer::CounterOffer { offer, new_fee })], None),
+            None => (Vec::new(), None),
+        }
+    }
+
     /// A player's change set, if it still fits; the world gets it.
     fn take_changes(&mut self, world: &mut World, changes: &Changes) -> Result<(), Conflict> {
-        if self.room.phase == Phase::Round {
-            return Err(Conflict::Malformed("live round".into()));
+        if self.room.phase == Phase::Round || self.room.phase.is_finished() {
+            return Err(Conflict::Malformed("phase locked".into()));
         }
         self.snapshot.check(changes)?;
         let before = world.clone();
@@ -241,6 +445,7 @@ impl Host {
     pub fn assign(&mut self, world: &World, key: &str, coach: CoachId) -> Vec<Out> {
         if let Some(m) = self.room.member_mut(key) {
             m.coach = Some(coach);
+            m.afk_streak = 0;
         }
         let mut out: Vec<Out> = self.flush(world).into_iter().collect();
         out.push(self.room_out());
@@ -264,13 +469,24 @@ impl Host {
         let key = self.key.clone();
         if let Some(m) = self.room.member_mut(&key) {
             m.ready = ready;
+            if ready {
+                m.afk_streak = 0;
+            }
+        }
+        vec![self.room_out()]
+    }
+
+    pub fn set_auto_sub(&mut self, plan: AutoSubPlan) -> Vec<Out> {
+        let key = self.key.clone();
+        if let Some(m) = self.room.member_mut(&key) {
+            m.auto_sub = plan;
         }
         vec![self.room_out()]
     }
 
     /// The room moves on: a new phase, and after the days everyone has to be ready again.
     pub fn set_phase(&mut self, phase: Phase) -> Vec<Out> {
-        if phase == Phase::Planning {
+        if phase.is_planning() {
             for m in &mut self.room.members {
                 m.ready = false;
             }
@@ -330,6 +546,9 @@ pub enum PeerEvent {
     Round(crate::protocol::RoundFrame),
     Offer(Offer),
     OfferAnswer { offer: Offer, accepted: bool },
+    OfferRejected { id: u32, reason: OfferRejectReason },
+    CounterOffer { offer: Offer, new_fee: i32 },
+    Evicted { reason: String },
     /// The world went out of step (a message lost on a reconnection): ask for it again.
     Lost,
 }
@@ -337,6 +556,7 @@ pub enum PeerEvent {
 pub struct Player {
     pub key: PlayerKey,
     pub name: String,
+    pub account_id: Option<String>,
     pub room: Option<RoomState>,
     pub career_id: Option<String>,
     snapshot: Option<Snapshot>,
@@ -347,12 +567,24 @@ pub struct Player {
 
 impl Player {
     pub fn new(key: PlayerKey, name: String) -> Self {
-        Player { key, name, room: None, career_id: None, snapshot: None, version: 0, next_seq: 1, in_flight: None }
+        Player { key, name, account_id: None, room: None, career_id: None, snapshot: None, version: 0, next_seq: 1, in_flight: None }
+    }
+
+    pub fn with_account(mut self, account_id: Option<String>) -> Self {
+        self.account_id = account_id;
+        self
     }
 
     /// The first message; `copy` is the career he has and its digest.
     pub fn hello(&self, app_version: &str, copy: Option<(String, u64)>) -> ToHost {
-        ToHost::Hello { key: self.key.clone(), name: self.name.clone(), protocol: PROTOCOL, app_version: app_version.to_owned(), copy }
+        ToHost::Hello {
+            key: self.key.clone(),
+            name: self.name.clone(),
+            protocol: PROTOCOL,
+            app_version: app_version.to_owned(),
+            copy,
+            account_id: self.account_id.clone(),
+        }
     }
 
     /// The career is open: from here the player's world follows the host's.
@@ -424,6 +656,9 @@ impl Player {
             ToPeer::Round(frame) => Some(PeerEvent::Round(frame)),
             ToPeer::Offer(offer) => Some(PeerEvent::Offer(offer)),
             ToPeer::OfferAnswer { offer, accepted } => Some(PeerEvent::OfferAnswer { offer, accepted }),
+            ToPeer::OfferRejected { id, reason } => Some(PeerEvent::OfferRejected { id, reason }),
+            ToPeer::CounterOffer { offer, new_fee } => Some(PeerEvent::CounterOffer { offer, new_fee }),
+            ToPeer::Evicted { reason } => Some(PeerEvent::Evicted { reason }),
         }
     }
 
@@ -473,8 +708,9 @@ mod tests {
 
     fn world() -> World {
         let mut w = World::default();
-        for name in ["Vila Serena", "Porto Alto", "Rio Claro do Sul"] {
-            w.clubs.push(Club { name: name.into(), cash: 1_000, ..Default::default() });
+        for (i, name) in ["Vila Serena", "Porto Alto", "Rio Claro do Sul"].into_iter().enumerate() {
+            w.clubs.push(Club { id: (i + 1) as i32, name: name.into(), cash: 1_000, country: 29, division: 1, ..Default::default() });
+            w.game.clubs.push(ClubId(i as u32));
         }
         w
     }
@@ -519,7 +755,7 @@ mod tests {
         host.assign(&hw, "a", CoachId(0));
         host.assign(&hw, "b", CoachId(1));
 
-        let offer = Offer { id: 7, from: "forged".into(), from_name: String::new(), player: PlayerId(0), buyer: ClubId(0), fee: 500 };
+        let offer = Offer { id: 7, from: "forged".into(), from_name: String::new(), player: PlayerId(0), buyer: ClubId(0), fee: 500, expires_at_unix: None, counter_of: None };
         let (out, event) = host.receive(&mut hw, 1, ToHost::Offer(offer), |_| unreachable!());
         assert!(event.is_none());
         let [(Target::Peer(2), ToPeer::Offer(got))] = &out[..] else { panic!("to Bia: {out:?}") };
@@ -530,7 +766,7 @@ mod tests {
 
         // with Bia away, the offer is turned down at once
         host.left(2);
-        let offer = Offer { id: 8, from: String::new(), from_name: String::new(), player: PlayerId(0), buyer: ClubId(0), fee: 500 };
+        let offer = Offer { id: 8, from: String::new(), from_name: String::new(), player: PlayerId(0), buyer: ClubId(0), fee: 500, expires_at_unix: None, counter_of: None };
         let (out, _) = host.receive(&mut hw, 1, ToHost::Offer(offer), |_| unreachable!());
         assert!(matches!(&out[..], [(Target::Peer(1), ToPeer::OfferAnswer { accepted: false, .. })]));
     }
@@ -618,5 +854,45 @@ mod tests {
         assert!(!host.room.all_ready());
         host.left(1);
         assert!(host.room.all_ready());
+    }
+
+    #[test]
+    fn official_room_requires_account_and_evicts_afk_coach() {
+        use neofoot_model::saved::Coach;
+        let mut hw = world();
+        hw.clubs[1].human = true;
+        hw.coaches.push(Coach { name: "Bia".into(), human: true, club_id: Some(ClubId(1)), ..Default::default() });
+        hw.game.human_coaches.push(CoachId(0));
+        hw.game.human_clubs.push(ClubId(1));
+
+        let rules = RoomRules::official_lightning(29, 1, "2027-W01-BRA".into());
+        let mut host = Host::new_with_rules(&hw, "c1".into(), "Liga Oficial".into(), "server".into(), "Servidor".into(), None, "1.0".into(), rules);
+        assert!(host.room.phase.is_lobby());
+
+        // Guest without account is refused
+        let guest = Player::new("g".into(), "Guest".into());
+        let (out, _) = host.receive(&mut hw, 1, guest.hello("1.0", None), |_| unreachable!());
+        assert_eq!(out, [(Target::Peer(1), ToPeer::Refused(Refusal::AccountRequired))]);
+
+        // Authenticated player joins in lobby
+        let mut p = Player::new("p1".into(), "Bia".into()).with_account(Some("discord:123".into()));
+        let _pw = join(&mut host, &mut hw, &mut p, 2);
+        host.assign(&hw, "p1", CoachId(0));
+        host.start_room(None);
+        assert!(host.room.phase.is_planning());
+
+        // 3 consecutive AFK rounds evict Bia and return Club 1 to AI
+        for round in 1..=3 {
+            let (evicted, _) = host.record_round_readiness(&mut hw);
+            if round < 3 {
+                assert!(evicted.is_empty());
+                assert!(hw.club(ClubId(1)).human);
+            } else {
+                assert_eq!(evicted.len(), 1);
+                assert_eq!(evicted[0].0, "p1");
+                assert!(!hw.club(ClubId(1)).human);
+                assert!(host.room.member("p1").unwrap().coach.is_none());
+            }
+        }
     }
 }

@@ -2,16 +2,16 @@
 // (components.m) calls it every time the main screen is built, and every periodic system hangs
 // off it, in this order.
 
-use crate::economy::humans;
 use crate::Mod;
+use crate::staff::{human_clubs, with_club};
 
 impl Mod<'_> {
     /// `BolaDeOuro.tick(Object)` without its window parts (`Diagnostico`, `Menu.instalar`).
     pub fn main_screen_tick(&mut self) {
-        let human = !humans(self.world).is_empty();
-        // Taticas.prepararProximo: the automatic tactics of the player's next match
-        if human {
-            self.prepare_next_tactic();
+        let clubs = human_clubs(self.world);
+        // Taticas.prepararProximo: the automatic tactics of every human club's next match
+        for &club in &clubs {
+            with_club(Some(club), || self.prepare_next_tactic());
         }
         self.runtime.checkpoint("mod Estadios");
         self.stadiums_tick();
@@ -23,20 +23,34 @@ impl Mod<'_> {
         self.runtime.checkpoint("mod Economia");
         self.economy_tick();
         self.runtime.checkpoint("mod Olheiros");
-        self.scouts_tick();
+        for &club in &clubs {
+            with_club(Some(club), || self.scouts_tick());
+        }
         self.runtime.checkpoint("mod Torcida");
-        self.fans_tick();
+        for &club in &clubs {
+            with_club(Some(club), || self.fans_tick());
+        }
         self.runtime.checkpoint("mod Mensal");
         self.monthly_tick();
         self.runtime.checkpoint("mod Patrocinio");
-        self.master_sponsor_tick();
+        for &club in &clubs {
+            with_club(Some(club), || self.master_sponsor_tick());
+        }
         self.runtime.checkpoint("mod Investidor");
-        self.investor_tick();
+        for &club in &clubs {
+            with_club(Some(club), || self.investor_tick());
+        }
         self.runtime.checkpoint("mod Cotas");
-        self.sponsor_slots_tick();
-        self.auto_sponsors();
+        for &club in &clubs {
+            with_club(Some(club), || {
+                self.sponsor_slots_tick();
+                self.auto_sponsors();
+            });
+        }
         self.runtime.checkpoint("mod Caixa");
-        self.cash_tick();
+        for &club in &clubs {
+            with_club(Some(club), || self.cash_tick());
+        }
         self.runtime.checkpoint("mod Emprestimos");
         self.loans_tick();
         self.runtime.checkpoint("mod SuperMundial");

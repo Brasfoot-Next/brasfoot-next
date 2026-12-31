@@ -109,6 +109,37 @@ pub struct ModState {
     /// of a club's ground in a competition.
     #[serde(default)]
     pub ticket_prices: Vec<TicketPrices>,
+    /// Per-club state for additional human coaches in multiplayer (keyed by `Club::id`), so up
+    /// to 20 human clubs keep isolated staff, fans, sponsors, investors, scouting, tactics and
+    /// cash history with zero sync conflicts. The primary human club keeps using the top-level
+    /// fields above for full save backwards compatibility.
+    #[serde(default)]
+    pub human_clubs: std::collections::BTreeMap<i32, HumanClubState>,
+    /// Procedural custom crests created for clubs (e.g. "Criar seu próprio time" in multiplayer),
+    /// keyed by `Club::id`. Checked ahead of bundled crests and synced cleanly via CBOR.
+    #[serde(default)]
+    pub custom_crests: std::collections::BTreeMap<i32, CrestDesign>,
+}
+
+/// Isolated per-club mod state for human coaches beyond the primary one in multiplayer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HumanClubState {
+    #[serde(default)]
+    pub own_tactics: bool,
+    #[serde(default)]
+    pub staff: StaffState,
+    #[serde(default)]
+    pub fans: FansState,
+    #[serde(default)]
+    pub master_sponsor: MasterSponsorState,
+    #[serde(default)]
+    pub sponsor_slots: SponsorSlotsState,
+    #[serde(default)]
+    pub investor: InvestorState,
+    #[serde(default)]
+    pub scouting: Vec<ScoutObservation>,
+    #[serde(default)]
+    pub cash_book: CashBook,
 }
 
 /// What a club charges at home in the competitions of a kind.

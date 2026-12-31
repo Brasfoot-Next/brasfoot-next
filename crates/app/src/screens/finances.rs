@@ -245,7 +245,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
     let left = (12.0 - months).max(0.0);
     let cash_now = world.club(me).cash;
     let projection = cash_now + neofoot_model::rng::java_round(left * (recurring - wages - interest - other_costs) as f64);
-    let sponsorship = neofoot_systems::sponsors::slots_yearly(world) + world.mods.master_sponsor.active().map_or(0, |k| k.yearly);
+    let sponsorship = neofoot_systems::sponsors::slots_yearly(world) + neofoot_systems::staff::master_sponsor(world).active().map_or(0, |k| k.yearly);
     let squad_value: i64 = world.club(me).squad.iter().map(|&p| world.player(p).market_value as i64).sum();
     let config = career.systems.config.clone();
     let members = neofoot_systems::fans::monthly_members(world, &config);
@@ -293,7 +293,7 @@ fn summary_tab(ui: &mut egui::Ui, s: &mut CareerScreen, me: ClubId, t: &Translat
     }
     let height = ((ui.available_height() - 12.0) / 2.0).max(120.0);
     let flows = cash::flows(world);
-    let days: Vec<(i32, i64)> = world.mods.cash_book.days.iter().map(|(&d, &v)| (d, v)).collect();
+    let days: Vec<(i32, i64)> = neofoot_systems::staff::cash_book(world).days.iter().map(|(&d, &v)| (d, v)).collect();
     ui.columns(2, |cols| {
         chart_frame(&mut cols[0], height, |ui, rect| cash_chart(ui, rect, t, &days));
         chart_frame(&mut cols[1], height, |ui, rect| months_chart(ui, rect, t, &flows));
@@ -767,7 +767,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     };
     let world = &career.world;
     let config = career.systems.config.clone();
-    let master = world.mods.master_sponsor.active().cloned();
+    let master = neofoot_systems::staff::master_sponsor(world).active().cloned();
     let total = neofoot_systems::sponsors::slots_yearly(world) + master.as_ref().map_or(0, |k| k.yearly);
     let mut action: Option<SponsorAction> = None;
     ui.horizontal(|ui| {
@@ -785,13 +785,13 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     // its own row: next to the total it ran over the text
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let mut auto = world.mods.sponsor_slots.auto;
+        let mut auto = neofoot_systems::staff::sponsor_slots(world).auto;
         if crate::screens::menu::check_row(ui, &mut auto, &t.text("finances-sponsors-auto", None), true) {
             action = Some(SponsorAction::Auto(auto));
         }
     });
     ui.add_space(8.0);
-    let slots = &world.mods.sponsor_slots;
+    let slots = neofoot_systems::staff::sponsor_slots(world);
     let mut cards = vec![Card::Master { contract: master.clone(), market: master_market }];
     for (si, &slot) in SponsorSlot::ALL.iter().enumerate() {
         cards.push(Card::Slot {
@@ -815,7 +815,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     }
     // the offers on the table
     let world = &s.career.world;
-    let offers = world.mods.sponsor_slots.offers.clone();
+    let offers = neofoot_systems::staff::sponsor_slots(world).offers.clone();
     ui.label(egui::RichText::new(t.text("finances-sponsors-table", None)).font(theme::bold(12.0)).color(GOLD));
     ui.add_space(4.0);
     if offers.is_empty() {
@@ -869,7 +869,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
     match action {
         Some(SponsorAction::History) => state.history_open = true,
         Some(SponsorAction::Auto(on)) => {
-            career.world.mods.sponsor_slots.auto = on;
+            neofoot_systems::staff::sponsor_slots_mut(&mut career.world).auto = on;
             if on {
                 career.systems.with(&mut career.world, &mut career.runtime, |m| m.auto_sponsors());
                 career.deliver_sponsor_news();
@@ -879,7 +879,7 @@ fn sponsors_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesSta
             let n = career.systems.with(&mut career.world, &mut career.runtime, |m| {
                 let mut n = 0;
                 for slot in SponsorSlot::ALL {
-                    let st = &m.world.mods.sponsor_slots;
+                    let st = neofoot_systems::staff::sponsor_slots(m.world);
                     let free = !st.deals.iter().any(|k| k.slot == slot) && !st.searches.iter().any(|x| x.0 == slot) && !st.offers.iter().any(|o| o.slot == slot);
                     if free && m.search_sponsor_slot(slot).is_ok() {
                         n += 1;
@@ -1020,8 +1020,8 @@ fn card_base(ui: &mut egui::Ui, slot: &str, brand: &str, taken: bool, height: f3
 fn history_window(s: &CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let world = &s.career.world;
     let millions = |v: i64| format::mi(t, v);
-    let mut lines: Vec<String> = world.mods.master_sponsor.history.iter().map(|n| labels::master_note(t, n, &millions)).collect();
-    lines.extend(world.mods.sponsor_slots.history.iter().map(|n| labels::slot_note(t, n, &millions)));
+    let mut lines: Vec<String> = neofoot_systems::staff::master_sponsor(world).history.iter().map(|n| labels::master_note(t, n, &millions)).collect();
+    lines.extend(neofoot_systems::staff::sponsor_slots(world).history.iter().map(|n| labels::slot_note(t, n, &millions)));
     lines.sort_by(|a, b| b.encode_utf16().cmp(a.encode_utf16()));
     let frame = egui::Frame::new().fill(theme::PANEL);
     motion::dialog(ctx, "sponsor-history", open, vec2(760.0, 460.0), frame, |ui, open| {
@@ -1176,7 +1176,7 @@ fn bank_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut FinancesState, 
         // the owner
         panel(ui, &t.text("finances-bank-owner-title", None), |ui| {
             if b.owner.has_owner {
-                let complaints = world.mods.investor.complaints;
+                let complaints = neofoot_systems::staff::investor_state(world).complaints;
                 ui.label(egui::RichText::new(b.owner.owner_name.map(neofoot_model::brands::owner).unwrap_or_default()).font(theme::bold(16.0)).color(Color32::WHITE));
                 ui.label(egui::RichText::new(t.text("finances-bank-owner-since", Some(&args([("year", b.owner.owner_since.to_string())])))).font(theme::regular(11.0)).color(theme::MUTED));
                 ui.add_space(6.0);

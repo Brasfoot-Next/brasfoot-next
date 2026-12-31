@@ -10,7 +10,7 @@ use neofoot_model::world::World;
 
 use crate::Mod;
 use crate::config::{ModConfig, Switch};
-use crate::staff::{my_club, staff_level};
+use crate::staff::{my_club, own_tactics, own_tactics_for, set_own_tactics, staff_level, staff_level_for};
 
 const DAY_MILLIS: i64 = 86_400_000;
 
@@ -32,10 +32,20 @@ pub fn assistant_ready(world: &World, config: &ModConfig) -> bool {
     config.on(Switch::Tactics) && config.on(Switch::AutoTactics) && staff_level(world, config, StaffRole::Assistant) >= ASSISTANT_LEVEL
 }
 
+/// The assistant coach is good enough for a specific human club.
+pub fn assistant_ready_for(world: &World, config: &ModConfig, club: ClubId) -> bool {
+    config.on(Switch::Tactics) && config.on(Switch::AutoTactics) && staff_level_for(world, config, club, StaffRole::Assistant) >= ASSISTANT_LEVEL
+}
+
 /// `Taticas.automatica()`. Not in the original: the player can keep his own tactics; the mod
 /// always wrote over them when the next match was known.
 pub fn automatic(world: &World, config: &ModConfig) -> bool {
-    config.on(Switch::AutoTactics) && staff_level(world, config, StaffRole::Assistant) >= ASSISTANT_LEVEL && !world.mods.own_tactics
+    config.on(Switch::AutoTactics) && staff_level(world, config, StaffRole::Assistant) >= ASSISTANT_LEVEL && !own_tactics(world)
+}
+
+/// `Taticas.automatica()` for a specific human club.
+pub fn automatic_for(world: &World, config: &ModConfig, club: ClubId) -> bool {
+    config.on(Switch::AutoTactics) && staff_level_for(world, config, club, StaffRole::Assistant) >= ASSISTANT_LEVEL && !own_tactics_for(world, club)
 }
 
 /// `Desempenho.proximo(ah)` as far as the tactics use it: the rival, whether at home, and the
@@ -64,12 +74,15 @@ impl Mod<'_> {
     /// Not in the original: the player lets the assistant coach write the tactics, which he does
     /// at once for the next match, or keeps his own.
     pub fn set_assistant_tactics(&mut self, on: bool) {
-        self.world.mods.own_tactics = !on;
-        self.sys.prepared_tactic = None;
+        set_own_tactics(self.world, !on);
+        if let Some(club) = my_club(self.world) {
+            let id = self.world.club(club).id;
+            self.sys.prepared_tactics.remove(&id);
+        }
         self.prepare_next_tactic();
     }
 
-    /// `Taticas.prepararProximo()`: once per match.
+    /// `Taticas.prepararProximo()`: once per match, for the focused human club.
     pub(crate) fn prepare_next_tactic(&mut self) {
         if !self.sys.config.on(Switch::Tactics) || !automatic(self.world, &self.sys.config) {
             return;
@@ -79,8 +92,9 @@ impl Mod<'_> {
         if self.world.club(rival).human {
             return;
         }
+        let club_id = self.world.club(club).id;
         let (rival_id, day) = (self.world.club(rival).id, date / DAY_MILLIS);
-        if self.sys.prepared_tactic.is_some_and(|p| p.rival == rival_id && p.day == day) {
+        if self.sys.prepared_tactics.get(&club_id).is_some_and(|p| p.rival == rival_id && p.day == day) {
             return;
         }
         let (mine, theirs) = (likely_eleven(self.world, club), likely_eleven(self.world, rival));
@@ -93,7 +107,7 @@ impl Mod<'_> {
             saved.tactics = Some(advice.best);
         }
         let predicted = advice.predicted_rival.map_or(-1, |t| t[0]);
-        self.sys.prepared_tactic = Some(PreparedTactic { rival: rival_id, day, applied: advice.best, predicted });
+        self.sys.prepared_tactics.insert(club_id, PreparedTactic { rival: rival_id, day, applied: advice.best, predicted });
     }
 }
 
@@ -114,17 +128,25 @@ mod tests {
     }
 
     #[test]
-    fn the_assistant_works_for_the_first_coach_only() {
+    fn the_assistant_works_for_every_human_club_independently() {
         use neofoot_engine::hooks::MatchHooks;
         use neofoot_model::ids::CoachId;
         let mut world = World::default();
-        for i in 0..2 {
+        for i in 0..3 {
+            world.clubs.push(neofoot_model::saved::Club { id: (i + 1) as i32, human: true, ..Default::default() });
             world.coaches.push(neofoot_model::saved::Coach { club_id: Some(ClubId(i)), ..Default::default() });
             world.game.human_coaches.push(CoachId(i));
         }
         let mut systems = crate::ModSystems::default();
         systems.config.set(Switch::Staff, false);
         assert!(systems.auto_tactics(&world, ClubId(0)));
+        assert!(systems.auto_tactics(&world, ClubId(1)));
+        assert!(systems.auto_tactics(&world, ClubId(2)));
+        crate::staff::with_club(Some(ClubId(1)), || {
+            set_own_tactics(&mut world, true);
+        });
+        assert!(systems.auto_tactics(&world, ClubId(0)));
         assert!(!systems.auto_tactics(&world, ClubId(1)));
+        assert!(systems.auto_tactics(&world, ClubId(2)));
     }
 }

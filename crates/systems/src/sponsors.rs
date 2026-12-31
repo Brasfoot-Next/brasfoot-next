@@ -15,7 +15,7 @@ use crate::awards::coaches::campaigns;
 use crate::awards::season::Season;
 use crate::config::Switch;
 use crate::economy::{league_weights, year};
-use crate::staff::my_club;
+use crate::staff::{master_sponsor, master_sponsor_mut, my_club, sponsor_slots, sponsor_slots_mut};
 use crate::{Mod, sorte};
 
 /// `Cotas.VALIDADE_DIAS`
@@ -49,7 +49,7 @@ pub fn early_end_fine(yearly: i64, years: i32) -> i64 {
 
 /// `Cotas.totalAnual()`
 pub fn slots_yearly(world: &World) -> i64 {
-    world.mods.sponsor_slots.deals.iter().map(|k| k.yearly).sum()
+    sponsor_slots(world).deals.iter().map(|k| k.yearly).sum()
 }
 
 
@@ -66,9 +66,9 @@ impl Mod<'_> {
         if !self.sys.config.on(Switch::Sponsorship) || my_club(self.world).is_none() {
             return;
         }
-        let state = &self.world.mods.master_sponsor;
+        let state = master_sponsor(self.world);
         if state.active().is_none() && state.offers.is_empty() {
-            self.world.mods.master_sponsor.offers = self.master_offers();
+            master_sponsor_mut(self.world).offers = self.master_offers();
         }
     }
 
@@ -78,9 +78,9 @@ impl Mod<'_> {
         if my_club(self.world).is_none() {
             return;
         }
-        let state = &self.world.mods.master_sponsor;
+        let state = master_sponsor(self.world);
         if state.active().is_none() && state.offers.is_empty() {
-            self.world.mods.master_sponsor.offers = self.master_offers();
+            master_sponsor_mut(self.world).offers = self.master_offers();
         }
     }
 
@@ -114,11 +114,11 @@ impl Mod<'_> {
 
     /// `Patrocinio.assinar(Contrato)`: the player picks one of the offers.
     pub fn sign_master_sponsor(&mut self, offer: usize) {
-        let state = &mut self.world.mods.master_sponsor;
+        let state = master_sponsor_mut(self.world);
         let Some(k) = state.offers.get(offer).cloned() else { return };
         state.offers.clear();
         let year = year(self.world);
-        let state = &mut self.world.mods.master_sponsor;
+        let state = master_sponsor_mut(self.world);
         state.history.push(MasterNote::Signed { year, contract: k.clone() });
         state.contract = Some(k);
         // Jornal.noticia: the news of the signing is not ported
@@ -127,19 +127,19 @@ impl Mod<'_> {
     /// `Patrocinio.rescindir()`: ends the master deal (the club pays the fine); the three new
     /// offers come with the next tick.
     pub fn end_master_sponsor(&mut self) {
-        let Some(k) = self.world.mods.master_sponsor.active().cloned() else { return };
+        let Some(k) = master_sponsor(self.world).active().cloned() else { return };
         let Some(club) = my_club(self.world) else { return };
         let fine = early_end_fine(k.yearly, k.years);
         self.world.club_payment(club, fine.min(i32::MAX as i64) as i32, 8);
         let year = year(self.world);
-        let state = &mut self.world.mods.master_sponsor;
+        let state = master_sponsor_mut(self.world);
         state.history.push(MasterNote::Ended { year, brand: k.brand, fine });
         state.contract = None;
     }
 
     /// `Patrocinio.pagarMes()`: the monthly instalment of the fixed part.
     pub(crate) fn pay_master_sponsor_month(&mut self) {
-        let Some(k) = self.world.mods.master_sponsor.active() else { return };
+        let Some(k) = master_sponsor(self.world).active() else { return };
         let Some(club) = my_club(self.world) else { return };
         if !self.sys.config.on(Switch::Sponsorship) {
             return;
@@ -150,7 +150,7 @@ impl Mod<'_> {
 
     /// `Patrocinio.fimDeTemporada(Temporada)`: the bonuses, and one season less on the contract.
     pub(crate) fn master_sponsor_season_end(&mut self, t: &Season) {
-        let Some(k) = self.world.mods.master_sponsor.active().cloned() else { return };
+        let Some(k) = master_sponsor(self.world).active().cloned() else { return };
         let Some(club) = my_club(self.world) else { return };
         let mut bonus = 0;
         let mut reasons = Vec::new();
@@ -175,9 +175,9 @@ impl Mod<'_> {
             if net > 0 {
                 self.world.club_income(club, net.min(i32::MAX as i64) as i32, 6);
             }
-            self.world.mods.master_sponsor.history.push(MasterNote::Bonus { year: t.year, amount: bonus, reasons });
+            master_sponsor_mut(self.world).history.push(MasterNote::Bonus { year: t.year, amount: bonus, reasons });
         }
-        if let Some(k) = &mut self.world.mods.master_sponsor.contract {
+        if let Some(k) = &mut master_sponsor_mut(self.world).contract {
             k.years -= 1;
         }
         if k.years <= 1 {
@@ -201,7 +201,7 @@ impl Mod<'_> {
         }
         let today = self.today_date();
         let id = self.world.club(club).id;
-        let state = &mut self.world.mods.sponsor_slots;
+        let state = sponsor_slots_mut(self.world);
         let mut expired: Vec<SponsorSlot> = state.offers.iter().filter(|o| o.valid_until < today).map(|o| o.slot).collect();
         expired.dedup();
         state.offers.retain(|o| o.valid_until >= today);
@@ -219,12 +219,12 @@ impl Mod<'_> {
             }
             state.club = id;
         }
-        for (slot, day) in self.world.mods.sponsor_slots.searches.clone() {
+        for (slot, day) in sponsor_slots(self.world).searches.clone() {
             if today >= day {
-                self.world.mods.sponsor_slots.searches.retain(|s| s.0 != slot);
+                sponsor_slots_mut(self.world).searches.retain(|s| s.0 != slot);
                 self.slot_search_result(club, slot);
                 // the automatic sponsors tell what they signed, and search again by themselves
-                let state = &self.world.mods.sponsor_slots;
+                let state = sponsor_slots(self.world);
                 if !state.auto {
                     let count = state.offers.iter().filter(|o| o.slot == slot).count() as i32;
                     self.tell_sponsor_news(if count > 0 { SponsorNews::Offers { slot, count } } else { SponsorNews::Nobody { slot } });
@@ -236,28 +236,28 @@ impl Mod<'_> {
     /// Not in the mod: with the automatic sponsors on, the best paying offer of the master and
     /// of each slot is signed at once, and the free slots are searched.
     pub fn auto_sponsors(&mut self) {
-        if !self.world.mods.sponsor_slots.auto || !self.sys.config.on(Switch::Sponsorship) || my_club(self.world).is_none() {
+        if !sponsor_slots(self.world).auto || !self.sys.config.on(Switch::Sponsorship) || my_club(self.world).is_none() {
             return;
         }
-        let master = &self.world.mods.master_sponsor;
+        let master = master_sponsor(self.world);
         if master.active().is_none()
             && let Some(best) = (0..master.offers.len()).max_by_key(|&i| master.offers[i].yearly)
         {
             self.sign_master_sponsor(best);
-            if let Some(contract) = self.world.mods.master_sponsor.contract.clone() {
+            if let Some(contract) = master_sponsor(self.world).contract.clone() {
                 self.tell_sponsor_news(SponsorNews::MasterSigned { contract });
             }
         }
         for slot in SponsorSlot::ALL {
-            let offers = &self.world.mods.sponsor_slots.offers;
+            let offers = &sponsor_slots(self.world).offers;
             if let Some(best) = (0..offers.len()).filter(|&i| offers[i].slot == slot).max_by_key(|&i| offers[i].yearly) {
                 self.sign_sponsor_slot(best);
-                let signed = self.world.mods.sponsor_slots.deals.iter().find(|k| k.slot == slot).cloned();
+                let signed = sponsor_slots(self.world).deals.iter().find(|k| k.slot == slot).cloned();
                 if let Some(contract) = signed {
                     self.tell_sponsor_news(SponsorNews::Signed { contract });
                 }
             }
-            let st = &self.world.mods.sponsor_slots;
+            let st = sponsor_slots(self.world);
             let free = !st.deals.iter().any(|k| k.slot == slot) && !st.searches.iter().any(|x| x.0 == slot) && !st.offers.iter().any(|o| o.slot == slot);
             if free {
                 let _ = self.search_sponsor_slot(slot);
@@ -270,17 +270,17 @@ impl Mod<'_> {
         if my_club(self.world).is_none() {
             return Err(SearchError::NoClub);
         }
-        let state = &self.world.mods.sponsor_slots;
+        let state = sponsor_slots(self.world);
         if state.deals.iter().any(|k| k.slot == slot) {
             return Err(SearchError::Taken);
         }
         if state.searches.iter().any(|s| s.0 == slot) {
             return Err(SearchError::Searching);
         }
-        self.world.mods.sponsor_slots.offers.retain(|o| o.slot != slot);
+        sponsor_slots_mut(self.world).offers.retain(|o| o.slot != slot);
         let days = 5 + sorte!(self, "Cotas").next_int_bounded(8);
         let day = self.date_in(days);
-        let searches = &mut self.world.mods.sponsor_slots.searches;
+        let searches = &mut sponsor_slots_mut(self.world).searches;
         searches.push((slot, day));
         searches.sort_by_key(|s| s.0);
         Ok(())
@@ -291,7 +291,7 @@ impl Mod<'_> {
         if my_club(self.world).is_none() {
             return;
         }
-        let state = &mut self.world.mods.sponsor_slots;
+        let state = sponsor_slots_mut(self.world);
         let Some(mut k) = state.offers.get(offer).cloned() else { return };
         if state.deals.iter().any(|d| d.slot == k.slot) {
             return;
@@ -301,13 +301,13 @@ impl Mod<'_> {
         k.valid_until = 0;
         state.deals.push(k.clone());
         let year = year(self.world);
-        self.world.mods.sponsor_slots.history.push(SlotNote::Signed { year, contract: k });
+        sponsor_slots_mut(self.world).history.push(SlotNote::Signed { year, contract: k });
         // Jornal.noticia: the news of the signing is not ported
     }
 
     /// `Cotas.recusar(Contrato)`
     pub fn refuse_sponsor_slot(&mut self, offer: usize) {
-        let offers = &mut self.world.mods.sponsor_slots.offers;
+        let offers = &mut sponsor_slots_mut(self.world).offers;
         if offer < offers.len() {
             offers.remove(offer);
         }
@@ -316,7 +316,7 @@ impl Mod<'_> {
     /// `Cotas.rescindir(Contrato)`: the deal at that index ends, the club pays the fine.
     pub fn end_sponsor_slot(&mut self, deal: usize) {
         let Some(club) = my_club(self.world) else { return };
-        let deals = &mut self.world.mods.sponsor_slots.deals;
+        let deals = &mut sponsor_slots_mut(self.world).deals;
         if deal >= deals.len() {
             return;
         }
@@ -324,7 +324,7 @@ impl Mod<'_> {
         let fine = early_end_fine(k.yearly, k.years);
         self.world.club_payment(club, fine.min(i32::MAX as i64) as i32, 8);
         let year = year(self.world);
-        self.world.mods.sponsor_slots.history.push(SlotNote::Ended { year, slot: k.slot, brand: k.brand, fine });
+        sponsor_slots_mut(self.world).history.push(SlotNote::Ended { year, slot: k.slot, brand: k.brand, fine });
     }
 
     /// `Cotas.pagarMes()`
@@ -344,7 +344,7 @@ impl Mod<'_> {
         let Some(club) = my_club(self.world) else { return };
         let title = t.league_champion(self.world, club) || t.continental_champion(self.world, club);
         let mut bonus = 0;
-        let deals = &mut self.world.mods.sponsor_slots.deals;
+        let deals = &mut sponsor_slots_mut(self.world).deals;
         for k in deals.iter_mut() {
             if title && k.bonus > 0 {
                 bonus += k.bonus;
@@ -359,7 +359,7 @@ impl Mod<'_> {
         }
         if bonus > 0 {
             self.world.club_income(club, bonus.min(i32::MAX as i64) as i32, 6);
-            self.world.mods.sponsor_slots.history.push(SlotNote::TitleBonus { year: t.year, amount: bonus });
+            sponsor_slots_mut(self.world).history.push(SlotNote::TitleBonus { year: t.year, amount: bonus });
         }
     }
 
@@ -397,8 +397,8 @@ impl Mod<'_> {
         let value = self.slot_market_value(club, slot);
         let mut kinds = vec![SlotKind::Fixed, SlotKind::Short, SlotKind::WithBonus];
         sorte!(self, "Cotas").shuffle(&mut kinds);
-        let mut taken: HashSet<String> = self.world.mods.sponsor_slots.deals.iter().map(|k| brands::slot_brand(k.brand)).collect();
-        if let Some(k) = self.world.mods.master_sponsor.active() {
+        let mut taken: HashSet<String> = sponsor_slots(self.world).deals.iter().map(|k| brands::slot_brand(k.brand)).collect();
+        if let Some(k) = master_sponsor(self.world).active() {
             taken.insert(brands::MASTER_BRANDS[k.brand as usize].to_owned());
         }
         let valid_until = self.date_in(OFFER_DAYS);
@@ -418,7 +418,7 @@ impl Mod<'_> {
                 SlotKind::WithBonus => (java_round(v * 0.75 * noise), java_round(v * 0.6 * noise), 2),
                 SlotKind::Fixed => (java_round(v * noise), 0, 3),
             };
-            self.world.mods.sponsor_slots.offers.push(SlotContract { slot, brand, kind, yearly, bonus, years, valid_until });
+            sponsor_slots_mut(self.world).offers.push(SlotContract { slot, brand, kind, yearly, bonus, years, valid_until });
         }
         // Jornal.noticia: the offers' news is not ported, a message tells them
     }

@@ -130,6 +130,83 @@ online-closed-full = A sala está cheia.
 online-closed-version = A sala é de outra versão do jogo. Atualize o jogo para entrar.
 online-closed-banned = O anfitrião não deixa você entrar nesta sala.
 online-closed-kicked = O anfitrião tirou você da sala.
+online-closed-account = Entre com sua conta Discord ou e-mail para jogar nas Salas Oficiais.
+online-closed-finished = Esta sala já foi encerrada.
+online-closed-mid-season = Esta sala não aceita mais novos técnicos nesta altura da temporada.
+
+online-phase-lobby = Lobby aberto: aguardando técnicos escolherem seus clubes.
+online-lobby-start = Iniciar temporada
+online-phase-finished = Temporada concluída! Confira o pódio final.
+online-finished-podium = Ver pódio final
+
+online-hub-official = Salas Oficiais
+online-hub-private = Salas Privadas
+online-hub-mine = Minhas Salas
+online-hub-ranking = Ranking Oficial
+online-hub-weekly-badge = LIGA DA SEMANA
+online-hub-daily-title = Liga Diária (7 dias)
+online-hub-daily-desc = 5 a 6 rodadas por dia em horários fixos. Cada turno pula direto para o próximo jogo.
+online-hub-lightning-title = Sala Relâmpago (1 noite)
+online-hub-lightning-desc = Rodadas a cada 3 minutos com substituições ao vivo. Fecha a temporada na mesma sessão.
+online-hub-create-club-badge = Criar próprio time
+online-hub-join-official = Entrar na sala oficial
+online-hub-login-required = Entre com sua conta para jogar Salas Oficiais e pontuar no Ranking.
+online-hub-account-connected = Conta conectada: { $handle }
+online-hub-login-discord = Entrar com Discord
+online-hub-login-email = Entrar com e-mail
+online-hub-logout = Sair da conta
+online-hub-active-limit = Salas oficiais ativas: { $count }/4
+
+online-rules-title = Regras da sala
+online-rules-step-format = 1. Formato e ritmo
+online-rules-step-clubs = 2. Mundo e clubes jogáveis
+online-rules-step-limits = 3. Limites e fair play
+online-rules-step-review = 4. Revisão e abrir
+online-rules-max-coaches = Máximo de técnicos
+online-rules-seasons = Limite de temporadas
+online-rules-seasons-unlimited = Ilimitado
+online-rules-scope-league = Só Liga Nacional (38 rodadas rápidas)
+online-rules-scope-full = Calendário completo (Estaduais, Copas e Continentais)
+online-rules-selection-free = Escolha livre (quem chegar primeiro)
+online-rules-selection-random = Sorteio automático de clubes
+online-rules-selection-custom = Criar próprio time ao entrar
+online-rules-balanced-squad = Elenco e orçamento equilibrados para todos
+online-rules-filter-country = País jogável (mundo continua completo)
+online-rules-filter-division = Divisão jogável
+online-rules-filter-rep = Faixa de reputação (estrelas)
+online-rules-afk = Expulsão por inatividade (AFK)
+online-rules-mid-season = Permitir entrada com temporada em andamento
+
+online-autosub-title = Plano de substituições automáticas
+online-autosub-off = Desligado (apenas lesão/expulsão)
+online-autosub-assistant = Assistente Técnico (automático)
+online-autosub-conservative = Conservador (troca cansados < 55%)
+online-autosub-aggressive = Ofensivo (põe atacantes se estiver perdendo)
+
+online-custom-club-title = Crie seu próprio clube
+online-custom-club-name = Nome do clube
+online-custom-club-short = Sigla (até 4 letras)
+online-custom-club-stadium = Nome do estádio
+online-custom-club-shuffle = Sortear escudo
+
+online-podium-title = Pódio Final da Sala
+online-podium-champion = Campeão
+online-podium-runner-up = Vice-campeão
+online-podium-top-scorer = Artilheiro
+online-podium-best-attack = Melhor ataque
+online-podium-best-defense = Melhor defesa
+online-podium-score = Pontos oficiais
+online-podium-expected = Previsto: #{ $pos }
+
+online-offer-counter = Contra-proposta
+online-offer-expires = Expira em { $time }
+online-evicted-notice = { $reason }
+online-offer-reject-low = Proposta bloqueada: valor abaixo da faixa de mercado da sala oficial.
+online-offer-reject-high = Proposta bloqueada: valor acima da faixa de mercado da sala oficial.
+online-offer-reject-cash = Proposta recusada: caixa insuficiente.
+online-offer-reject-unavailable = Proposta recusada: jogador indisponível.
+online-offer-reject-expired = Proposta expirada.
+online-offer-reject-same-club = Não é possível ofertar por jogador do próprio clube.
 
 online-offer-sent = Proposta enviada a { $coach }. A resposta chega quando ele decidir.
 online-offer-title = Proposta de outro técnico

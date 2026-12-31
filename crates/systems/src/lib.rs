@@ -87,18 +87,18 @@ pub struct ModSystems {
     /// Smart AI: today's market, the players any AI buyer could want with their value
     /// (`market::value`), worked out once a day instead of on every signing.
     smart_market: Option<(i64, std::sync::Arc<Vec<(PlayerId, i32)>>)>,
-    /// `Taticas.preparado` and what was written with it.
-    prepared_tactic: Option<tactics::PreparedTactic>,
+    /// `Taticas.preparado` and what was written with it, per human club game id.
+    prepared_tactics: HashMap<i32, tactics::PreparedTactic>,
     /// `Base.garotos != null`: the academy's state was loaded in this run.
     academy_loaded: bool,
     /// `Base.ultimaVez`
     academy_last_run: Option<(i64, usize, usize)>,
     /// Counts the academy's runs, to notice one inside another.
     academy_generation: u64,
-    /// `Torcida.motivos != null`: the fans' state was loaded in this run.
-    fans_loaded: bool,
-    /// `Investidor.save`: the investor's state was loaded in this run.
-    investor_loaded: bool,
+    /// `Torcida.motivos != null`: the clubs whose fans' state was loaded in this run.
+    fans_loaded: HashSet<i32>,
+    /// `Investidor.save`: the clubs whose investor's state was loaded in this run.
+    investor_loaded: HashSet<i32>,
     /// `Investidor.pedidoDeTeste`
     investor_test_request: bool,
     /// `Patrimonio.estruturas != null`: the assets' state was loaded in this run.
@@ -198,8 +198,8 @@ impl MatchHooks for ModSystems {
     }
 
     fn auto_tactics(&self, world: &World, club: ClubId) -> bool {
-        // the assistant works for the career's first coach only, as on the line-up screen
-        staff::my_club(world) == Some(club) && tactics::automatic(world, &self.config)
+        let is_human = staff::human_clubs(world).contains(&club);
+        is_human && tactics::automatic_for(world, &self.config, club)
     }
 
     fn analyst_level(&self, world: &World) -> i32 {
@@ -230,8 +230,12 @@ impl MatchHooks for ModSystems {
     }
 
     fn prepared_tactic(&self, world: &World, rival: ClubId) -> Option<([i32; 3], i32)> {
-        let p = self.prepared_tactic?;
-        (p.rival == world.club(rival).id && p.day == world.today_millis() / 86_400_000).then_some((p.applied, p.predicted))
+        let rival_id = world.club(rival).id;
+        let today = world.today_millis() / 86_400_000;
+        self.prepared_tactics
+            .values()
+            .find(|p| p.rival == rival_id && p.day == today)
+            .map(|p| (p.applied, p.predicted))
     }
 }
 

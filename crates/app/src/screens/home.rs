@@ -593,7 +593,7 @@ fn fan_tooltip(t: &Translator, world: &neofoot_model::world::World, config: &neo
         t.text("fans-tooltip-header", Some(&args([("value", conf.to_string())]))),
         t.text("fans-tooltip-members", Some(&args([("amount", members)]))),
     ];
-    let reasons = &world.mods.fans.reasons;
+    let reasons = &neofoot_systems::staff::fans_state(world).reasons;
     if !reasons.is_empty() {
         lines.push(String::new());
         lines.push(t.text("fans-tooltip-recent", None));

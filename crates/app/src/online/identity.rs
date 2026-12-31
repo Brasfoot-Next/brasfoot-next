@@ -4,6 +4,15 @@
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfficialAccount {
+    pub id: String,
+    pub handle: String,
+    /// `"discord"` or `"email"`
+    pub provider: String,
+    pub token: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Identity {
     pub key: String,
@@ -11,6 +20,9 @@ pub struct Identity {
     /// The last rooms entered, newest first: code and name.
     #[serde(default)]
     pub recent: Vec<(String, String)>,
+    /// Optional official account (Discord or email/password) for Official Rooms & leaderboard.
+    #[serde(default)]
+    pub account: Option<OfficialAccount>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]

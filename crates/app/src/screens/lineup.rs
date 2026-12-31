@@ -663,12 +663,13 @@ fn checkbox(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool) -> egui::Res
 
 /// Not in the original: whether the assistant coach writes the tactics of every match.
 fn assistant_choice(ui: &mut egui::Ui, t: &Translator, career: &mut Career, club: ClubId) {
-    // he works for the career's first coach only
-    let ready = neofoot_systems::staff::my_club(&career.world) == Some(club) && neofoot_systems::tactics::assistant_ready(&career.world, &career.systems.config);
-    let on = ready && !career.world.mods.own_tactics;
+    let ready = career.world.club(club).human && neofoot_systems::tactics::assistant_ready_for(&career.world, &career.systems.config, club);
+    let on = ready && !neofoot_systems::staff::own_tactics_for(&career.world, club);
     let response = checkbox(ui, &t.text("lineup-assistant-tactics", None), on, ready);
     if response.clicked() {
-        career.systems.with(&mut career.world, &mut career.runtime, |m| m.set_assistant_tactics(!on));
+        neofoot_systems::staff::with_club(Some(club), || {
+            career.systems.with(&mut career.world, &mut career.runtime, |m| m.set_assistant_tactics(!on));
+        });
     }
     let tip = if ready { t.text("lineup-assistant-tactics-tip", None) } else { t.text("lineup-assistant-tactics-level", Some(&args([("level", neofoot_systems::tactics::ASSISTANT_LEVEL)]))) };
     response.on_hover_text(tip);

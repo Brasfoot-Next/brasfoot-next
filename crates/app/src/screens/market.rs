@@ -179,7 +179,7 @@ fn sponsors(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
             .iter()
             .filter_map(|&c| {
                 if neofoot_systems::economy::is_human(m.world, c) {
-                    let k = m.world.mods.master_sponsor.active()?.clone();
+                    let k = neofoot_systems::staff::master_sponsor_for(m.world, c).active()?.clone();
                     return Some(Deal { club: c, brand: neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned(), kind: labels::master_kind(t, k.kind), estimate: k.yearly, until: year + k.years });
                 }
                 let e = m.club(c).clone();

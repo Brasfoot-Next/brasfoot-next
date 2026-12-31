@@ -40,9 +40,14 @@ pub fn season_end(m: &mut Mod) {
     clubs::update_idols(m.world);
     m.stadiums_season_end();
     // Jornal.premiacao: the awards' news is not ported
-    m.master_sponsor_season_end(&t);
-    m.investor_season_end(&t);
-    m.sponsor_slots_season_end(&t);
+    let clubs = crate::staff::human_clubs(m.world);
+    for club in clubs {
+        crate::staff::with_club(Some(club), || {
+            m.master_sponsor_season_end(&t);
+            m.investor_season_end(&t);
+            m.sponsor_slots_season_end(&t);
+        });
+    }
     m.youth_league_season_end();
     m.assets_season_end();
 }

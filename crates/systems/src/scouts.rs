@@ -14,7 +14,7 @@ use neofoot_model::world::World;
 use crate::Mod;
 use crate::awards::season::player_key;
 use crate::economy::is_national_team;
-use crate::staff::my_club;
+use crate::staff::{my_club, scouting, scouting_mut};
 
 /// `MAX_SIMULTANEAS`
 pub const MAX_AT_ONCE: usize = 3;
@@ -26,18 +26,18 @@ const MARGIN: i32 = 5;
 /// `observado(F)`: a scout's report came.
 pub fn watched(world: &World, p: PlayerId) -> bool {
     let key = player_key(world, p);
-    world.mods.scouting.iter().any(|o| o.key == key && o.done)
+    scouting(world).iter().any(|o| o.key == key && o.done)
 }
 
 /// `emObservacao(F)`
 pub fn being_watched(world: &World, p: PlayerId) -> bool {
     let key = player_key(world, p);
-    world.mods.scouting.iter().any(|o| o.key == key && !o.done)
+    scouting(world).iter().any(|o| o.key == key && !o.done)
 }
 
 /// `pendentes()`
 pub fn pending(world: &World) -> usize {
-    world.mods.scouting.iter().filter(|o| !o.done).count()
+    scouting(world).iter().filter(|o| !o.done).count()
 }
 
 /// `margem(F)`: none for the human's own and the watched players, two for the stars.
@@ -151,7 +151,7 @@ impl Mod<'_> {
         self.world.club_expense(mine, cost);
         let key = player_key(self.world, p);
         let since = self.world.today_millis();
-        let list = &mut self.world.mods.scouting;
+        let list = scouting_mut(self.world);
         // LinkedHashMap.put: a key already there keeps its place
         match list.iter_mut().find(|o| o.key == key) {
             Some(o) => {
@@ -169,7 +169,7 @@ impl Mod<'_> {
             return;
         }
         let now = self.world.today_millis();
-        for o in &mut self.world.mods.scouting {
+        for o in scouting_mut(self.world) {
             if o.done || now - o.since < DURATION {
                 continue;
             }

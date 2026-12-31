@@ -465,7 +465,7 @@ fn staff_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementStat
     let mut fire = None;
     ui.columns(3, |cols| {
         for (i, role) in ROLES.iter().enumerate() {
-            let hired = world.mods.staff.hired(*role).cloned();
+            let hired = neofoot_systems::staff::staff_state(world).hired(*role).cloned();
             let level = hired.as_ref().map_or(0, |x| x.level);
             let border = if hired.is_some() { GOLD_DARK } else { theme::BORDER };
             modkit::item(Some(border), None).show(&mut cols[i], |ui| {
@@ -542,7 +542,7 @@ fn staff_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementStat
     if controls::button(ui, &t.text("management-staff-hire", None), controls::Kind::Secondary, true).clicked() {
         match state.candidate.and_then(|i| candidates.get(i).map(|x| (i, x.clone()))) {
             None => state.question = Some(modkit::message(String::new(), t.text("management-staff-pick", None))),
-            Some((i, x)) => match world.mods.staff.hired(x.role) {
+            Some((i, x)) => match neofoot_systems::staff::staff_state(world).hired(x.role) {
                 Some(current) => {
                     let text = t.text(
                         "management-staff-swap",
@@ -790,7 +790,7 @@ fn loans_tab(ui: &mut egui::Ui, s: &mut CareerScreen, _me: ClubId, t: &Translato
 fn sponsorship_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut ManagementState, t: &Translator, files: &GameFiles) {
     let world = &s.career.world;
     let millions = |v: i64| format::mi(t, v);
-    match world.mods.master_sponsor.active() {
+    match neofoot_systems::staff::master_sponsor(world).active() {
         Some(k) => {
             let brand = neofoot_model::brands::MASTER_BRANDS[k.brand as usize].to_owned();
             modkit::strong(ui, &t.text("management-sponsor-master", Some(&args([("brand", brand), ("kind", labels::master_kind(t, k.kind))]))), 16.0, Color32::WHITE);
@@ -805,7 +805,7 @@ fn sponsorship_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Manageme
         state.open_sponsors = true;
     }
     ui.add_space(8.0);
-    let rows: Vec<Vec<Cell>> = world.mods.master_sponsor.history.iter().rev().map(|n| vec![Cell::from(labels::master_note(t, n, &millions))]).collect();
+    let rows: Vec<Vec<Cell>> = neofoot_systems::staff::master_sponsor(world).history.iter().rev().map(|n| vec![Cell::from(labels::master_note(t, n, &millions))]).collect();
     let columns = modkit::columns(t, &[("management-sponsor-history", 900.0)]);
     let mut none = None;
     modkit::select_table(ui, files, "management-sponsor-history", &columns, &rows, &mut none, ui.available_height());
@@ -821,7 +821,7 @@ fn fans_tab(ui: &mut egui::Ui, s: &mut CareerScreen, t: &Translator, files: &Gam
     modkit::text(ui, &t.text("management-fans-members", Some(&args([("amount", format::mi(t, neofoot_systems::fans::monthly_members(world, config)))]))), 13.0, theme::TEXT);
     modkit::text(ui, &t.text("management-fans-note", None), 12.0, theme::MUTED);
     ui.add_space(8.0);
-    let reasons = &world.mods.fans.reasons;
+    let reasons = &neofoot_systems::staff::fans_state(world).reasons;
     if reasons.is_empty() {
         modkit::text(ui, &t.text("management-fans-none", None), 13.0, theme::MUTED);
         return;

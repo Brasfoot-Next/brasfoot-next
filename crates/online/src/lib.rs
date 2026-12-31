@@ -3,5 +3,6 @@
 
 pub mod sync;
 pub mod protocol;
+pub mod rules;
 pub mod session;
 pub mod wire;

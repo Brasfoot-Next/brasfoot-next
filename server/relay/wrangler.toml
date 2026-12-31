@@ -1,5 +1,7 @@
-# The online mode's relay: rooms and the public list of rooms (docs/online.md). It does not
-# know the game and keeps no career: it passes the messages between a room's host and players.
+# NeoFoot Multiplayer v2: Cloudflare Workers Relay + Official Weekly League Server.
+# Uses South America Durable Objects (locationHint: "sam") for 15-30ms Brazil latency,
+# WebSocket hibernation, native DO Alarms for fixed-clock Daily Leagues & Lightning timers,
+# and optional D1/R2 bindings for global accounts, ranking, trophy cabinet and save snapshots.
 name = "brasfoot-next-relay"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
@@ -12,6 +14,28 @@ class_name = "Room"
 name = "LOBBY"
 class_name = "Lobby"
 
+[[durable_objects.bindings]]
+name = "OFFICIAL"
+class_name = "OfficialHub"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Lobby"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["OfficialHub"]
+
+# Every Monday 03:00 UTC (00:00 BRT): rotate the Official Weekly League & announce on Discord.
+[triggers]
+crons = ["0 3 * * 1"]
+
+# Optional production bindings (uncomment after running `wrangler d1 create` / `wrangler r2 bucket create`):
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "neofoot-official"
+# database_id = ""
+#
+# [[r2_buckets]]
+# binding = "SAVES"
+# bucket_name = "neofoot-official-saves"

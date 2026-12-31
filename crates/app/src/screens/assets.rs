@@ -316,7 +316,7 @@ fn marketing_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsStat
             ui.set_width(ui.available_width());
             modkit::title(ui, &t.text("assets-revenue-title", None), 14.0);
             ui.add_space(6.0);
-            let contract = match world.mods.master_sponsor.active() {
+            let contract = match neofoot_systems::staff::master_sponsor_for(world, club).active() {
                 Some(k) => t.text(
                     "assets-revenue-contract",
                     Some(&args([

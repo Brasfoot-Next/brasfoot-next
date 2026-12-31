@@ -93,7 +93,7 @@ fn revenue_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, t
     let cell = tile(ui, at, false);
     caption(ui, cell, ClubPicture::Sponsor, "assets-marketing-sponsor");
     let bonus = sys::sponsorship_factor_now(world, config, club);
-    if let Some(k) = world.mods.master_sponsor.active() {
+    if let Some(k) = neofoot_systems::staff::master_sponsor_for(world, club).active() {
         amount(ui, cell, &format::mi(t, k.yearly), &t.text("assets-marketing-per-year", None), theme::TEXT);
         below(ui, cell, neofoot_model::brands::MASTER_BRANDS[k.brand as usize], bonus);
         ui.interact(at, ui.scope_id().with("master-sponsor"), egui::Sense::hover()).on_hover_text(neofoot_i18n::labels::master_kind(t, k.kind));

@@ -52,9 +52,15 @@ pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: C
     }
 }
 
-/// The crest a satellite's owner designed for it, worn instead of the game's picture.
+/// The procedural crest designed for a club (custom multiplayer club or rebranded satellite),
+/// worn instead of the game's bundled picture.
 pub fn designed_crest(world: &World, club: ClubId) -> Option<&neofoot_model::mods::CrestDesign> {
-    world.mods.satellites.as_ref().and_then(|s| s.management(world.club(club).id)).and_then(|m| m.crest_design.as_ref())
+    let id = world.club(club).id;
+    world
+        .mods
+        .custom_crests
+        .get(&id)
+        .or_else(|| world.mods.satellites.as_ref().and_then(|s| s.management(id)).and_then(|m| m.crest_design.as_ref()))
 }
 
 /// A club's crest, or its initial on the theme's card when the game has no picture.

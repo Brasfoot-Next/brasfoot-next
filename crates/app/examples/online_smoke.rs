@@ -73,7 +73,7 @@ fn main() {
     let league = world.club(near).division;
     let club = world.game.clubs.iter().copied().find(|&c| !world.club(c).human && world.club(c).division == league && world.club(c).country == world.club(near).country).expect("a free club");
     let country = world.club(club).country;
-    player.online.as_mut().unwrap().take_club(club, "Técnico Convidado", country);
+    player.online.as_mut().unwrap().take_club(Some(club), "Técnico Convidado", country, None);
     wait(|| {
         step(&mut host, &mut player, &ctx, &t, &files);
         player.online.as_ref().unwrap().me().and_then(|m| m.coach).and_then(|_| player.career.human_club())
@@ -109,8 +109,8 @@ fn main() {
             if phase == Phase::Round {
                 play_round(&mut host, now());
             }
-            left_planning |= phase != Phase::Planning || (pre_season && host.career.world.mods.pre_season.is_none());
-            (left_planning && phase == Phase::Planning && player.online.as_ref().unwrap().phase() == Phase::Planning).then_some(())
+            left_planning |= !phase.is_planning() || (pre_season && host.career.world.mods.pre_season.is_none());
+            (left_planning && phase.is_planning() && player.online.as_ref().unwrap().phase().is_planning()).then_some(())
         });
         // the player's world catches up with the last changes
         let same = wait_for(|| {
@@ -191,8 +191,8 @@ fn take_over(mut host: CareerScreen, mut player: CareerScreen, player_key: &str,
         if phase == Phase::Round {
             play_round(&mut player, started.elapsed().as_secs_f64());
         }
-        left_planning |= phase != Phase::Planning;
-        (left_planning && phase == Phase::Planning).then_some(())
+        left_planning |= !phase.is_planning();
+        (left_planning && phase.is_planning()).then_some(())
     });
     println!("the new host played day {day} -> {}", player.career.world.game.day);
 }

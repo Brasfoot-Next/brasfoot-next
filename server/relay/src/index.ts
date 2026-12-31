@@ -7,7 +7,7 @@
 //    - Enforces max 4 concurrent official rooms per account
 //    - Expectation-weighted global leaderboard, trophy cabinet, and Discord webhook announcements
 
-import { createOfficialRoomState, handleOfficialEvent, type KernelSummary, type OutFrame } from "./official-wasm";
+import { createOfficialRoomState, handleOfficialEvent, type KernelSummary, type OutFrame, type StandingRow } from "./official-wasm";
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
@@ -561,6 +561,7 @@ export class Room {
             position: m.position ?? null,
             points: m.points ?? null,
           })),
+          standings: summary.standings,
         }),
       })
       .catch(() => {});
@@ -1453,6 +1454,7 @@ export class OfficialHub {
         league_name: room.league_name,
         members,
         podium,
+        standings: (await this.state.storage.get<StandingRow[][]>(`standings:${code}`)) ?? [],
       });
     }
 
@@ -1495,6 +1497,7 @@ export class OfficialHub {
         season?: number;
         next_round_unix?: number | null;
         members?: Array<{ account_id: string; handle: string; club_name?: string; position?: number | null; points?: number | null }>;
+        standings?: StandingRow[][];
       };
       const code = clean(body.code, 6).toUpperCase();
       const rooms = await this.officialRooms();
@@ -1531,6 +1534,8 @@ export class OfficialHub {
           if (accChanged) await this.state.storage.put("accounts", accounts);
         }
         await this.state.storage.put("official_rooms", rooms);
+        // apart from the rooms, whose record is read and written on every change of any of them
+        if (Array.isArray(body.standings)) await this.state.storage.put(`standings:${code}`, body.standings);
       }
       return json({ ok: true });
     }

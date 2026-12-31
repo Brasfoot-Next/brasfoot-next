@@ -68,6 +68,19 @@ export interface MemberSummary {
   ready: boolean;
 }
 
+/** A club's line in the table of the room's league. */
+export interface StandingRow {
+  club: string;
+  coach: string | null;
+  points: number;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goals_for: number;
+  goals_against: number;
+}
+
 export interface KernelSummary {
   coaches: number;
   phase: "lobby" | "planning" | "finished";
@@ -78,6 +91,8 @@ export interface KernelSummary {
   podium: RoomPodium | null;
   evicted_keys: string[];
   members: MemberSummary[];
+  /** The league's table, in order: one per group, or a single one. */
+  standings: StandingRow[][];
 }
 
 export interface KernelResult {

@@ -30,6 +30,9 @@ const PRICES: f32 = EXPANSION + NAMING - ARENA;
 /// The levels the naming rights ask for (`Patrimonio.propostasNaming`).
 const NAMING_ARENA: i32 = 3;
 const NAMING_MARKETING: i32 = 2;
+/// The picture of the arena beside the stadium's name, and the room of its level's name.
+const ARENA_PICTURE: f32 = 92.0;
+const ARENA_NAME: f32 = 182.0;
 
 #[allow(clippy::too_many_arguments)] // the window's state, drawn by this tab
 pub(super) fn show(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, upkeep_total: i64, t: &Translator, files: &GameFiles) {
@@ -141,19 +144,37 @@ pub(super) fn number(ui: &mut egui::Ui, rect: Rect, value: &mut i64, range: std:
     *value != before
 }
 
-/// A soft light behind the drawing.
-fn glow(ui: &egui::Ui, center: egui::Pos2, radius: egui::Vec2) {
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(center, theme::ACCENT.gamma_multiply(0.30));
-    const N: u32 = 48;
-    for i in 0..N {
-        let a = i as f32 / N as f32 * std::f32::consts::TAU;
-        mesh.colored_vertex(center + vec2(a.cos() * radius.x, a.sin() * radius.y), Color32::TRANSPARENT);
-        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % N);
-    }
-    ui.painter().add(mesh);
+/// A name in one line or two, and the size of its letters.
+struct Name<'a> {
+    lines: Vec<&'a str>,
+    size: f32,
 }
 
+/// The two halves of a text with the longer one as short as it can be; the whole text when it is
+/// one word.
+fn halves(text: &str, measure: impl Fn(&str) -> f32) -> Vec<&str> {
+    let cuts = text.match_indices(' ').map(|(i, _)| (&text[..i], &text[i + 1..]));
+    let longer = |(a, b): &(&str, &str)| measure(a).max(measure(b));
+    cuts.min_by(|a, b| longer(a).total_cmp(&longer(b))).map_or_else(|| vec![text], |(a, b)| vec![a, b])
+}
+
+/// A bold name in `width`: one line in the size `alone` when it fits; else two lines, in the
+/// largest of the `sizes` that fits.
+fn in_two_lines<'a>(ui: &egui::Ui, text: &'a str, width: f32, alone: f32, sizes: std::ops::RangeInclusive<f32>) -> Name<'a> {
+    let measure = |text: &str, size: f32| ui.painter().layout_no_wrap(text.to_owned(), theme::bold(size), theme::TEXT).size().x;
+    let (smallest, largest) = sizes.into_inner();
+    if measure(text, alone) <= width {
+        return Name { lines: vec![text], size: alone };
+    }
+    let mut size = largest;
+    loop {
+        let lines = halves(text, |part| measure(part, size));
+        if size <= smallest || lines.iter().all(|part| measure(part, size) <= width) {
+            return Name { lines, size };
+        }
+        size -= 1.0;
+    }
+}
 /// The stadium: its drawing, its size and what it costs and brings.
 #[allow(clippy::too_many_arguments)] // one card, drawn from the window's state
 fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data: &ClubAssets, upkeep_total: i64, t: &Translator, files: &GameFiles) {
@@ -163,7 +184,7 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     let st = world.stadium(stadium);
     card(ui, rect);
     let frame = Rect::from_min_size(rect.min + vec2(14.0, 9.0), vec2(372.0, rect.height() - 18.0));
-    glow(ui, frame.center() + vec2(0.0, 10.0), vec2(200.0, rect.height() * 0.48));
+    widgets::glow(ui, frame.center() + vec2(0.0, 10.0), vec2(200.0, rect.height() * 0.48));
     let image = egui::Image::new(files.stadium(ui.ctx(), &c.file_ref)).show_loading_spinner(false);
     if let Some(size) = image.load_and_calc_size(ui, frame.size()) {
         image.paint_at(ui, Rect::from_center_size(frame.center(), size));
@@ -171,11 +192,29 @@ fn hero_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, data
     let (left, right) = (frame.right() + 20.0, rect.right() - 18.0);
     let width = right - left;
     let top = rect.center().y - 88.0;
-    line(ui, pos2(left, top + 14.0), Align2::LEFT_CENTER, width, &st.name, theme::bold(26.0), Color32::WHITE);
-    let level = t.text("assets-arena-level", Some(&args([("level", data.arena.to_string()), ("name", t.text(&format!("assets-pillar-arena-level-{}", data.arena), None))])));
-    line(ui, pos2(left, top + 42.0), Align2::LEFT_CENTER, width, &level, theme::regular(13.0), theme::MUTED);
-    let hover = Rect::from_min_max(pos2(left, top + 32.0), pos2(right, top + 52.0));
+    // the arena as its level made it, above the limit, smaller in a low card; the pictures have
+    // their top seventh empty, and the ground without works has none
+    let floor = top + 64.0;
+    let side = ARENA_PICTURE.min((floor - rect.top() - 2.0) / 0.86);
+    let picture = Rect::from_min_max(pos2(right - side, floor - side), pos2(right, floor));
+    let pictured = data.arena > 0 && widgets::paint_arena_level(ui.painter(), picture, data.arena);
+    let arena_right = if pictured { picture.left() - 12.0 } else { right };
+    let middle = top + 28.0;
+    let level = t.text(&format!("assets-pillar-arena-level-{}", data.arena), None);
+    let rows = in_two_lines(ui, &level, ARENA_NAME, 13.0, 13.0..=13.0);
+    let caption = middle - (rows.lines.len() as f32 * 17.0 + 17.0) / 2.0 + 8.0;
+    line(ui, pos2(arena_right, caption), Align2::RIGHT_CENTER, ARENA_NAME, &t.text("assets-arena-level", Some(&args([("level", data.arena.to_string())]))), theme::regular(12.0), theme::MUTED);
+    for (i, text) in rows.lines.iter().enumerate() {
+        line(ui, pos2(arena_right, caption + 18.0 + 17.0 * i as f32), Align2::RIGHT_CENTER, ARENA_NAME, text, theme::bold(13.0), theme::TEXT);
+    }
+    let hover = Rect::from_min_max(pos2(arena_right - ARENA_NAME, top), pos2(right, top + 58.0));
     ui.interact(hover, ui.scope_id().with("arena-level"), egui::Sense::hover()).on_hover_text(t.text(&format!("assets-pillar-arena-effect-{}", data.arena), None));
+    let name_width = arena_right - ARENA_NAME - 18.0 - left;
+    let name = in_two_lines(ui, &st.name, name_width, 26.0, 15.0..=21.0);
+    for (i, text) in name.lines.iter().enumerate() {
+        let y = middle + (i as f32 - (name.lines.len() as f32 - 1.0) / 2.0) * (name.size + 5.0);
+        line(ui, pos2(left, y), Align2::LEFT_CENTER, name_width, text, theme::bold(name.size), Color32::WHITE);
+    }
     let (seats, limit) = (st.capacity.iter().sum::<i32>(), sys::total_limit(world));
     line(ui, pos2(left, top + 72.0), Align2::LEFT_CENTER, width / 2.0, &t.text("assets-seats", Some(&args([("seats", format::thousands(t, seats as i64))]))), theme::bold(14.0), theme::TEXT);
     line(ui, pos2(right, top + 72.0), Align2::RIGHT_CENTER, width / 2.0, &t.text("assets-limit", Some(&args([("limit", format::thousands(t, limit as i64))]))), theme::regular(12.0), theme::MUTED);
@@ -437,5 +476,19 @@ fn naming_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
     {
         state.offer = None;
         act(s, state, club, t, t.text("assets-naming-error-title", None), Action::Naming, |m| m.sign_naming(club, &offer));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::halves;
+
+    #[test]
+    fn a_long_name_breaks_where_its_two_lines_are_the_most_even() {
+        let split = |text| halves(text, |part| part.chars().count() as f32);
+        assert_eq!(split("Stadium of the Northern Example"), ["Stadium of the", "Northern Example"]);
+        assert_eq!(split("Example Ground"), ["Example", "Ground"]);
+        assert_eq!(split("Exemplão"), ["Exemplão"]);
+        assert_eq!(split(""), [""]);
     }
 }

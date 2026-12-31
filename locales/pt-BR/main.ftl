@@ -429,6 +429,8 @@ teams-coach-interim = interino
 teams-squad-value = Valor do elenco: { $value }
 teams-board-confidence = Confiança Diretoria:
 teams-fan-confidence = Confiança Torcida:
+teams-stadium-capacity = Capacidade
+teams-stadium-crowd = Público médio
 teams-button-loan = Empréstimo
 teams-button-buy = Comprar
 teams-button-offer = Fazer oferta
@@ -579,6 +581,9 @@ live-round-full-time = Fim de jogo
 live-round-finished = Fim da rodada
 live-round-speed-instant = Pular
 live-round-continue = Continuar
+live-round-open-table = Ver classificação
+live-round-scorer = { $player } { $minutes }
+live-round-scorer-own = { $player } { $minutes } (contra)
 live-round-penalties = Pên: { $home } x { $away }
 live-round-pause = Pausar
 live-round-resume = Retomar
@@ -594,6 +599,12 @@ match-view-danger = Perigo! { $club } chega na área
 match-ratings-title = Notas dos jogadores
 match-ratings-best = Melhor em campo: { $player } ({ $rating })
 match-ratings-substitutes = Substituições
+match-best-title = Melhor em campo
+match-best-about = { $goals ->
+    [0] { $club }
+    [one] { $club } · 1 gol
+   *[other] { $club } · { $goals } gols
+}
 
 # Contract Renewal (a.fy - Novo Contrato)
 contract-title = Renovação de Contrato
@@ -1321,9 +1332,27 @@ contract-renewal-limit-message = Salário maior que o limite para esse jogador. 
 # a.jm: the offer screen for the mod's offers and loan requests
 squad-offer-title-sale = Oferta de compra
 squad-offer-title-loan = Proposta de empréstimo
-squad-offer-sale = { $club } oferece: { $amount }
-squad-offer-loan-fee = { $club } quer emprestado (taxa de { $amount }):
-squad-offer-loan = { $club } quer emprestado:
+squad-offer-sale = { $club } oferece
+squad-offer-loan = { $club } quer emprestado
+squad-offer-loan-fee = Taxa de { $amount }
+squad-offer-loan-free = Sem taxa
+squad-offer-over-value = sobre o valor
+squad-offer-games = Jogos
+squad-offer-goals = Gols
+squad-offer-assists = Assist.
+squad-offer-cards = Cartões
+squad-offer-average = Nota média
+squad-offer-cash-after = { $loan ->
+    [true] Seu caixa depois do empréstimo
+   *[false] Seu caixa depois da venda
+}
+squad-offer-same-position = { $position ->
+    [0] Goleiros no elenco
+    [1] Laterais no elenco
+    [2] Zagueiros no elenco
+    [3] Meias no elenco
+   *[4] Atacantes no elenco
+}
 squad-offer-button-sell = Vender
 squad-offer-button-accept = Aceitar
 squad-offer-button-refuse = Recusar proposta

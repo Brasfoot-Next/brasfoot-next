@@ -46,6 +46,8 @@ pub struct CareerScreen {
     pub history_from: Option<ClubId>,
     pub search_open: bool,
     pub preferences_open: bool,
+    /// The window "Créditos" (not in the original).
+    pub credits_open: bool,
     pub training_open: bool,
     pub newspaper_open: bool,
     pub newspaper_state: Option<newspaper::NewspaperState>,
@@ -79,6 +81,8 @@ pub struct CareerScreen {
     pub viewed_club: Option<ClubId>,
     /// The competition whose cards the teams window shows, worked out once per club while it is open.
     pub teams_next_competition: Option<(ClubId, Option<CompetitionId>)>,
+    /// The average crowd of the club in the teams window, worked out once per club while it is open.
+    pub teams_crowd: Option<(ClubId, Option<i32>)>,
     pub teams_selected_player: Option<PlayerId>,
     pub teams_player_tab: usize,
     pub teams_search: String,
@@ -153,6 +157,7 @@ impl CareerScreen {
             history_from: None,
             search_open: false,
             preferences_open: false,
+            credits_open: false,
             training_open: false,
             newspaper_open: false,
             newspaper_state: None,
@@ -185,6 +190,7 @@ impl CareerScreen {
             coach_trophies: None,
             viewed_club: None,
             teams_next_competition: None,
+            teams_crowd: None,
             teams_selected_player: None,
             teams_player_tab: 0,
             teams_search: String::new(),
@@ -524,6 +530,7 @@ impl CareerScreen {
             preferences::window(self, &ctx, t, files, &mut open);
             self.preferences_open = open;
         }
+        super::credits::window(&ctx, t, files, &mut self.credits_open);
         let mut open = self.coaches_open;
         if open {
             let mut state = self.coaches_state.take();
@@ -917,6 +924,10 @@ impl CareerScreen {
                     self.updates_open = true;
                     ui.close();
                 }
+                if widgets::menu_entry(ui, &t.text("options-credits", None), true, "") {
+                    self.credits_open = true;
+                    ui.close();
+                }
                 widgets::menu_separator(ui);
                 if widgets::menu_entry(ui, &t.text("options-close-career", None), true, "") {
                     navigation = Navigation::CloseCareer;
@@ -1082,6 +1093,7 @@ impl CareerScreen {
             || self.newspaper_open
             || self.messages_open
             || self.preferences_open
+            || self.credits_open
             || self.retire.is_some()
             || self.sell.is_some()
             || self.market.is_some()

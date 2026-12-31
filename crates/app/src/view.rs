@@ -141,6 +141,20 @@ pub fn club_matches(world: &World, club: ClubId) -> Vec<MatchId> {
         .collect()
 }
 
+/// The average crowd of the club's matches played this season in its own stadium; `None` before
+/// the first. Not in the original.
+pub fn average_home_crowd(world: &World, club: ClubId) -> Option<i32> {
+    let ground = world.club(club).stadium?;
+    let crowds: Vec<i64> = club_matches(world, club)
+        .into_iter()
+        .map(|m| world.game_match(m))
+        .filter(|g| g.played && g.home == Some(club) && g.stadium == Some(ground))
+        .map(|g| g.attendance.iter().map(|&n| n as i64).sum())
+        .filter(|&crowd| crowd > 0)
+        .collect();
+    (!crowds.is_empty()).then(|| (crowds.iter().sum::<i64>() / crowds.len() as i64) as i32)
+}
+
 /// `best.f.bl()`: the club's next match not played yet.
 pub fn next_match(world: &World, club: ClubId) -> Option<MatchId> {
     club_matches(world, club).into_iter().find(|&m| !world.game_match(m).played)
@@ -329,7 +343,33 @@ pub fn my_club(world: &World) -> Option<ClubId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use neofoot_model::saved::{KnockoutRound, Match, Stage};
+    use neofoot_model::ids::StadiumId;
+    use neofoot_model::saved::{Club, Day, KnockoutRound, Match, Stage};
+
+    #[test]
+    fn the_average_crowd_counts_only_matches_played_in_the_clubs_stadium() {
+        let game = |home: u32, away: u32, ground: Option<u32>, crowd: i32, played: bool| Match {
+            home: Some(ClubId(home)),
+            away: Some(ClubId(away)),
+            stadium: ground.map(StadiumId),
+            attendance: vec![crowd, 0, 0, 500],
+            played,
+            ..Default::default()
+        };
+        let mut world = World::default();
+        world.clubs = vec![Club { stadium: Some(StadiumId(0)), ..Default::default() }, Club { stadium: Some(StadiumId(1)), ..Default::default() }];
+        world.matches = vec![
+            game(0, 1, Some(0), 1_500, true),
+            game(0, 1, Some(0), 3_500, true),
+            game(1, 0, Some(1), 90_000, true),
+            game(0, 1, None, 90_000, true),
+            game(0, 1, Some(0), 90_000, false),
+        ];
+        world.game.days = vec![Day { matches: (0..5).map(MatchId).collect(), ..Default::default() }];
+        assert_eq!(average_home_crowd(&world, ClubId(0)), Some(3_000));
+        world.matches[2].played = false;
+        assert_eq!(average_home_crowd(&world, ClubId(1)), None, "no match at home yet");
+    }
 
     #[test]
     fn the_first_leg_is_of_the_same_tie_in_the_order_of_the_second() {

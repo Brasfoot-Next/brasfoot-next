@@ -198,6 +198,33 @@ pub fn rating_color(value: i32) -> Color32 {
     }
 }
 
+/// The colors of the Overall, one for each ten points up to 99. Not in the original.
+const OVERALL_BANDS: [Color32; 10] = [
+    Color32::from_rgb(0x47, 0x4f, 0x60),
+    Color32::from_rgb(0x62, 0x6d, 0x84),
+    Color32::from_rgb(0x4a, 0x6f, 0x9c),
+    Color32::from_rgb(0x2f, 0x69, 0xc4),
+    Color32::from_rgb(0x15, 0x80, 0x8c),
+    Color32::from_rgb(0x24, 0x87, 0x5a),
+    Color32::from_rgb(0x6c, 0x84, 0x26),
+    Color32::from_rgb(0xb8, 0x69, 0x1c),
+    Color32::from_rgb(0x7d, 0x4f, 0xc0),
+    Color32::from_rgb(0xe9, 0xb9, 0x36),
+];
+/// The diamond of an Overall of 100, from its left to its right.
+const OVERALL_TOP: [Color32; 2] = [Color32::from_rgb(0xd9, 0xf6, 0xff), Color32::from_rgb(0x6f, 0xcb, 0xf2)];
+/// The number over the gold and the diamond, too light for a white one.
+const OVERALL_DARK_TEXT: Color32 = Color32::from_rgb(0x1a, 0x1e, 0x28);
+
+/// The colors of an Overall's badge: its left, its right and the number.
+pub fn overall_badge(value: i32) -> (Color32, Color32, Color32) {
+    if value >= 100 {
+        return (OVERALL_TOP[0], OVERALL_TOP[1], OVERALL_DARK_TEXT);
+    }
+    let band = OVERALL_BANDS[value.max(0) as usize / 10];
+    (band, band, if value >= 90 { OVERALL_DARK_TEXT } else { Color32::WHITE })
+}
+
 /// The colors of the positions on the pitch and in the lists: goalkeeper, defenders (backs and
 /// centre backs), midfielders, forwards.
 pub const POSITION_GOALKEEPER: Color32 = Color32::from_rgb(0xd9, 0x9a, 0x1e);
@@ -218,5 +245,21 @@ pub fn position_color(position: i32) -> Color32 {
         1 | 2 => POSITION_DEFENDER,
         3 => POSITION_MIDFIELDER,
         _ => POSITION_FORWARD,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_ten_points_of_the_overall_have_a_color_and_100_its_own() {
+        for value in 0..100 {
+            assert_eq!(overall_badge(value), overall_badge(value / 10 * 10), "{value} is in its band's color");
+        }
+        for band in 1..=10 {
+            assert_ne!(overall_badge(band * 10), overall_badge(band * 10 - 1), "the band of {} has its own color", band * 10);
+        }
+        assert_eq!((overall_badge(-1), overall_badge(120)), (overall_badge(0), overall_badge(100)), "out of the scale");
     }
 }

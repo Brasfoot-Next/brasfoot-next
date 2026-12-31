@@ -692,16 +692,7 @@ player-search-result-many = { $count ->
     [one] 1 jogador encontrado
    *[other] { $count } jogadores encontrados
 }
-player-search-column-position = P
-player-search-column-name = Nome
 player-search-column-club = Time
-player-search-column-side = L
-player-search-column-strength = F
-player-search-column-salary = Salário
-player-search-column-value = Valor
-player-search-column-traits = Car.
-player-search-column-cards-goals = GC
-player-search-column-age = Idade
 
 # best.aq.qM: the traits
 trait-0 = Colocação

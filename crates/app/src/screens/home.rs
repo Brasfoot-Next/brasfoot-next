@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
-use crate::screens::player_status::{StatusMark, next_competition, paint_mark, player_status, urgency};
+use crate::screens::player_status::{StatusMark, next_competition, paint_mark, player_status};
 use crate::screens::{contract, player_actions, player_table};
 use crate::screens::widgets::{self, crest};
 use crate::{format, glyphs, motion, theme, view};
@@ -535,31 +535,10 @@ fn player_card(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
 }
 
 fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
-    use player_table::{Cell, Column, Row, RowContext, Sort, Standard};
-    const LIST: [Standard; 14] = [
-        Standard::Position,
-        Standard::Name,
-        Standard::Side,
-        Standard::Skills,
-        Standard::Energy,
-        Standard::Salary,
-        Standard::Value,
-        Standard::Goals,
-        Standard::Traits,
-        Standard::Age,
-        Standard::CareerGoals,
-        Standard::Assists,
-        Standard::Average,
-        Standard::Rating,
-    ];
-    /// The place of the situation's column: after the position.
-    const STATUS_AT: usize = 1;
-    let list = &LIST;
+    use player_table::{ABILITY, MONEY, NUMBERS, Row, Standard, WHO};
+    let list = [&WHO[..], &ABILITY, &[Standard::Energy], &MONEY, &NUMBERS].concat();
     let world = &s.career.world;
-    let mut columns = player_table::standard_columns(world, list);
-    // not in the original, where a blank column comes first and the injury or the suspension has
-    // the one before the name: all of the player's situation is before the name
-    columns.insert(STATUS_AT, Column::new("squad-column-status", player_table::STATUS_WIDTH));
+    let mut columns = player_table::standard_columns(world, &list);
     // a wide table gives the room to every column, not only to the names; the smallest window
     // takes a little from each, or the last one would be cut
     let fixed: f32 = columns.iter().map(|c| c.width).sum();
@@ -567,17 +546,12 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     for column in &mut columns {
         column.width *= spread;
     }
-    let context = RowContext {
-        today: world.today_millis(),
-        next_competition: next_competition(world, s.club),
-    };
+    let competition = next_competition(world, s.club);
     let rows: Vec<Row> = listed_squad(world, s.club)
         .into_iter()
         .map(|p| {
-            let mut cells = player_table::standard_cells(world, t, p, &context, list);
-            let status = player_status(world, &s.career.runtime.clock, t, context.next_competition, p);
-            let urgency = Sort::Number(urgency(&status) as f64);
-            cells.insert(STATUS_AT, (Cell::Status(status), urgency));
+            let mut cells = player_table::standard_cells(world, t, p, &list);
+            player_table::mark_name(&mut cells, player_status(world, &s.career.runtime.clock, t, competition, p));
             Row { player: p, cells }
         })
         .collect();

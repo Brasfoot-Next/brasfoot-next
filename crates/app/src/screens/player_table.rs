@@ -3,7 +3,6 @@
 //! accent mark, double click to open the player and, when asked, a check box column for picking
 //! several players at once (not in the game: the original tables select one row).
 
-use neofoot_engine::simulate::event_kind;
 use neofoot_i18n::Translator;
 use neofoot_model::ids::PlayerId;
 use neofoot_model::player::attribute;
@@ -12,14 +11,13 @@ use eframe::egui::{self, Color32, Stroke};
 
 use crate::game_files::GameFiles;
 use crate::screens::player_status::{StatusMark, paint_mark};
-use crate::screens::{menu, round, widgets};
+use crate::screens::widgets;
 use crate::{format, motion, theme};
 
 /// The row height of the main screen's table.
 pub const ROW_HEIGHT: f32 = 20.0;
-/// The width of a column of [`Cell::Status`]: three marks.
-pub const STATUS_WIDTH: f32 = 54.0;
-/// The room of each mark.
+/// The marks of the player's situation after his name: how many, and the room of each.
+const MARKS: usize = 3;
 const MARK_STEP: f32 = 17.0;
 /// The key of the column of the traits.
 const TRAITS: &str = "squad-column-traits";
@@ -49,19 +47,17 @@ impl Column {
 
 /// What a cell shows.
 pub enum Cell {
-    Empty,
     /// Text, its color, bold.
     Text(String, Color32, bool),
-    /// The name, left aligned after the star icons.
-    Name { text: String, color: Color32, bold: bool, star: bool, world_class: bool },
+    /// Text from the left of the cell, cut to it.
+    Left(String, Color32),
+    /// The flag of a country.
+    Flag(i32),
+    /// The name, left aligned after the star icons, and after it the marks of the player's
+    /// situation, the first ones that fit; the mouse over them tells all.
+    Name { text: String, color: Color32, bold: bool, star: bool, world_class: bool, marks: Vec<(StatusMark, String)> },
     /// The energy bar.
     Energy(i32),
-    /// The cross of an injured player.
-    Injured,
-    /// The red card of a suspended player.
-    Suspended,
-    /// The marks of the player's situation, next to the name after them, the first ones that fit; the mouse over them tells all.
-    Status(Vec<(StatusMark, String)>),
     /// The two traits.
     Traits([i32; 2]),
 }
@@ -165,7 +161,6 @@ impl Table<'_> {
         let flex_width = if no_room { ((ui.available_width() - fixed - 2.0 + self.traits_room()) / flex).max(140.0) } else { flex_width };
         let widths: Vec<f32> = self.columns.iter().map(|c| if c.width == 0.0 { flex_width } else if c.key == TRAITS { traits(c) } else { c.width }).collect();
         let total: f32 = widths.iter().sum::<f32>() + check;
-        let small = theme::regular(11.0);
 
         // the header: a click sorts by the column, another one turns the order round
         let (header, _) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::hover());
@@ -194,26 +189,9 @@ impl Table<'_> {
             if column.key.is_empty() {
                 continue;
             }
-            let response = ui.interact(cell, egui::Id::unique((self.id, "sort", column.key)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            if response.hovered() {
-                ui.painter().rect_filled(cell.shrink(1.0), 0.0, theme::HOVER);
-            }
-            if response.clicked() {
-                sort = match sort {
-                    Some((k, descending)) if k == column.key => Some((k, !descending)),
-                    _ => Some((column.key, column.descending_first)),
-                };
-            }
-            let label = t.text(column.key, None);
-            ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, &label, small.clone(), theme::TEXT);
-            if let Some((k, descending)) = sort
-                && k == column.key
-            {
-                let width = ui.painter().layout_no_wrap(label, small.clone(), theme::TEXT).size().x;
-                let c = egui::pos2((cell.center().x + width / 2.0 + 6.0).min(cell.right() - 4.0), cell.center().y);
-                let (tip, base) = if descending { (3.0, -3.0) } else { (-3.0, 3.0) };
-                let arrow = vec![c + egui::vec2(-3.0, base), c + egui::vec2(3.0, base), c + egui::vec2(0.0, tip)];
-                ui.painter().add(egui::Shape::convex_polygon(arrow, theme::ACCENT, Stroke::NONE));
+            let sorted = sort.filter(|(k, _)| *k == column.key).map(|(_, descending)| descending);
+            if header_cell(ui, egui::Id::unique((self.id, "sort", column.key)), cell, &t.text(column.key, None), sorted) {
+                sort = Some((column.key, sorted.map_or(column.descending_first, |descending| !descending)));
             }
         }
         *self.sort = sort;
@@ -295,83 +273,98 @@ impl Table<'_> {
                 if !ui.is_rect_visible(rect) {
                     continue;
                 }
-                let base = if i % 2 == 0 { theme::PANEL } else { theme::ROW_ALT };
-                let base = if checked { motion::mix(base, theme::SELECTION, 0.55) } else { base };
-                let hover = motion::toward(&ctx, response.id, response.hovered(), motion::HOVER);
-                let select = motion::toward(&ctx, response.id.with("selected"), shown, motion::SELECT);
-                ui.painter().rect_filled(rect, 0.0, motion::mix(motion::mix(base, theme::HOVER, hover), theme::SELECTION, select));
-                // the shown row's accent mark grows from the middle of the left edge
-                if select > 0.0 {
-                    let mark = egui::Rect::from_center_size(egui::pos2(rect.left() + 1.5, rect.center().y), egui::vec2(3.0, rect.height() * select));
-                    ui.painter().rect_filled(mark, 0.0, theme::ACCENT);
-                }
+                paint_row_back(ui, rect, &response, i, shown, checked);
                 if check > 0.0 {
                     paint_check(ui, check_rect, checked, false);
                 }
-                let mut left = rect.left() + check;
-                for (w, (cell_kind, _)) in widths.iter().zip(row.cells) {
-                    let cell = egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(*w, rect.height()));
-                    left += w;
-                    if let Cell::Status(marks) = &cell_kind
-                        && !marks.is_empty()
-                        && response.hover_pos().is_some_and(|pos| cell.contains(pos))
-                    {
-                        let tips: Vec<&str> = marks.iter().map(|(_, tip)| tip.as_str()).collect();
-                        response.clone().on_hover_text_at_pointer(tips.join("\n"));
-                    }
-                    paint_cell(ui, t, files, &ctx, cell, cell_kind, &small);
-                }
+                paint_cells(ui, t, files, rect.with_min_x(rect.left() + check), &response, &widths, row.cells);
             }
         });
         out
     }
 }
 
-fn paint_cell(ui: &egui::Ui, t: &Translator, files: &GameFiles, ctx: &egui::Context, cell: egui::Rect, kind: Cell, small: &egui::FontId) {
+/// A column's title in the header, with the arrow of the order when it sorts the table
+/// (`sorted` is whether from the biggest); whether it was clicked.
+pub fn header_cell(ui: &egui::Ui, id: egui::Id, cell: egui::Rect, label: &str, sorted: Option<bool>) -> bool {
+    let font = theme::regular(11.0);
+    let response = ui.interact(cell, id, egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    if response.hovered() {
+        ui.painter().rect_filled(cell.shrink(1.0), 0.0, theme::HOVER);
+    }
+    let text = ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, label, font, theme::TEXT);
+    if let Some(descending) = sorted {
+        let c = egui::pos2((text.right() + 6.0).min(cell.right() - 4.0), cell.center().y);
+        let (tip, base) = if descending { (3.0, -3.0) } else { (-3.0, 3.0) };
+        let arrow = vec![c + egui::vec2(-3.0, base), c + egui::vec2(3.0, base), c + egui::vec2(0.0, tip)];
+        ui.painter().add(egui::Shape::convex_polygon(arrow, theme::ACCENT, Stroke::NONE));
+    }
+    response.clicked()
+}
+
+/// The back of the row number `i`: the zebra, the hover and the selection.
+pub fn paint_row_back(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response, i: usize, shown: bool, checked: bool) {
+    let ctx = ui.ctx();
+    let base = if i.is_multiple_of(2) { theme::PANEL } else { theme::ROW_ALT };
+    let base = if checked { motion::mix(base, theme::SELECTION, 0.55) } else { base };
+    let hover = motion::toward(ctx, response.id, response.hovered(), motion::HOVER);
+    let select = motion::toward(ctx, response.id.with("selected"), shown, motion::SELECT);
+    ui.painter().rect_filled(rect, 0.0, motion::mix(motion::mix(base, theme::HOVER, hover), theme::SELECTION, select));
+    // the shown row's accent mark grows from the middle of the left edge
+    if select > 0.0 {
+        let mark = egui::Rect::from_center_size(egui::pos2(rect.left() + 1.5, rect.center().y), egui::vec2(3.0, rect.height() * select));
+        ui.painter().rect_filled(mark, 0.0, theme::ACCENT);
+    }
+}
+
+/// The cells of a row side by side from the left of `rect`, each in its width.
+pub fn paint_cells(ui: &egui::Ui, t: &Translator, files: &GameFiles, rect: egui::Rect, response: &egui::Response, widths: &[f32], cells: Vec<(Cell, Sort)>) {
+    let mut left = rect.left();
+    for (w, (kind, _)) in widths.iter().zip(cells) {
+        paint_cell(ui, t, files, egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(*w, rect.height())), response, kind);
+        left += w;
+    }
+}
+
+fn paint_cell(ui: &egui::Ui, t: &Translator, files: &GameFiles, cell: egui::Rect, response: &egui::Response, kind: Cell) {
+    let small = &theme::regular(11.0);
     match kind {
-        Cell::Empty => {}
         Cell::Text(text, color, bold) => {
             let font = if bold { theme::bold(11.0) } else { small.clone() };
             let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
             painter.text(cell.center(), egui::Align2::CENTER_CENTER, text, font, color);
         }
-        Cell::Name { text, color, bold, star, world_class } => {
+        Cell::Left(text, color) => {
+            let text = widgets::fit_text(ui.painter(), &text, small.clone(), cell.width() - 8.0);
+            ui.painter().text(cell.left_center() + egui::vec2(4.0, 0.0), egui::Align2::LEFT_CENTER, text, small.clone(), color);
+        }
+        Cell::Flag(country) => {
+            if let Some(uri) = files.jar_image(ui.ctx(), &format!("aflags/{country}.png")) {
+                egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0)));
+            }
+        }
+        Cell::Name { text, color, bold, star, world_class, marks } => {
             let mut tx = cell.left() + 4.0;
             if star || world_class {
                 widgets::paint_star(ui, files, egui::Rect::from_min_size(egui::pos2(tx, cell.center().y - 8.0), egui::vec2(16.0, 16.0)), star, world_class);
                 tx += 17.0;
             }
             let font = if bold { theme::bold(11.0) } else { small.clone() };
-            let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
-            painter.text(egui::pos2(tx, cell.center().y), egui::Align2::LEFT_CENTER, text, font, color);
-        }
-        Cell::Status(marks) => {
-            let fit = ((cell.width() / MARK_STEP) as usize).max(1);
-            let left = cell.right() - 2.0 - MARK_STEP * marks.len().min(fit) as f32;
-            for (i, (mark, _)) in marks.into_iter().take(fit).enumerate() {
-                let center = egui::pos2(left + MARK_STEP * (i as f32 + 0.5), cell.center().y);
-                paint_mark(ui.painter(), egui::Rect::from_center_size(center, egui::vec2(14.0, 14.0)), mark);
+            let room = MARK_STEP * marks.len().min(MARKS) as f32;
+            let name = widgets::fit_text(ui.painter(), &text, font.clone(), cell.right() - tx - 6.0 - room);
+            let name = ui.painter().text(egui::pos2(tx, cell.center().y), egui::Align2::LEFT_CENTER, name, font, color);
+            let area = egui::Rect::from_min_size(egui::pos2(name.right().max(tx) + 4.0, cell.top()), egui::vec2(room, cell.height()));
+            for (i, (mark, _)) in marks.iter().take(MARKS).enumerate() {
+                let center = egui::pos2(area.left() + MARK_STEP * (i as f32 + 0.5), cell.center().y);
+                paint_mark(ui.painter(), egui::Rect::from_center_size(center, egui::vec2(14.0, 14.0)), *mark);
+            }
+            if !marks.is_empty() && response.hover_pos().is_some_and(|pos| area.contains(pos)) {
+                let tips: Vec<&str> = marks.iter().map(|(_, tip)| tip.as_str()).collect();
+                response.clone().on_hover_text_at_pointer(tips.join("\n"));
             }
         }
         Cell::Traits(traits) => widgets::paint_traits_cell(&ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())), t, cell, traits, small.clone(), theme::TEXT),
         Cell::Energy(fitness) => widgets::paint_energy_bar(ui.painter(), cell, fitness),
-        Cell::Injured => {
-            let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(14.0, 14.0));
-            if !menu::modern_picture(ui.painter(), rect, round::event_picture(event_kind::INJURY), true) {
-                if let Some(icon) = files.jar_image(ctx, "aicons/icontusao.png") {
-                    egui::Image::new(icon).paint_at(ui, rect);
-                }
-            }
-        }
-        Cell::Suspended => {
-            let rect = egui::Rect::from_center_size(cell.center(), egui::vec2(15.0, 15.0));
-            if menu::modern_picture(ui.painter(), rect, round::event_picture(event_kind::RED), true) {
-                return;
-            }
-            let card = egui::Rect::from_center_size(cell.center(), egui::vec2(9.0, 13.0));
-            ui.painter().rect_filled(card, 1.5, theme::BAD);
-            ui.painter().rect_stroke(card, 1.5, Stroke::new(0.8, Color32::from_white_alpha(180)), egui::StrokeKind::Inside);
-        }
     }
 }
 
@@ -389,9 +382,8 @@ pub const ATTRIBUTES: [(usize, &str); 7] = [
 /// The columns of the squad table the other tables share, each with its header and its cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Standard {
-    /// The injury or suspension mark.
-    Marker,
     Position,
+    Flag,
     Name,
     Side,
     /// The seven skills with individual skills on, the strength without.
@@ -417,45 +409,36 @@ impl Standard {
     pub fn columns(self, world: &World) -> Vec<Column> {
         let skills = world.game.individual_skills;
         match self {
-            Standard::Marker => vec![Column::new("", 20.0)],
-            Standard::Position => vec![Column::new("squad-column-position", 20.0).ascending()],
+            Standard::Position => vec![Column::new("squad-column-position", 22.0).ascending()],
+            Standard::Flag => vec![Column::new("", 24.0)],
             Standard::Name => vec![Column::new("squad-column-name", 0.0).ascending()],
-            Standard::Side => vec![Column::new("squad-column-side", 20.0).ascending()],
-            Standard::Skills if skills => ATTRIBUTES.iter().map(|&(_, key)| Column::new(key, 34.0)).collect(),
+            Standard::Side => vec![Column::new("squad-column-side", 22.0).ascending()],
+            Standard::Skills if skills => ATTRIBUTES.iter().map(|&(_, key)| Column::new(key, 32.0)).collect(),
             Standard::Skills | Standard::Strength => vec![Column::new("squad-column-strength", 26.0)],
-            Standard::Energy => vec![Column::new("squad-column-energy", 74.0)],
-            Standard::Salary => vec![Column::new("squad-column-salary", 64.0)],
-            Standard::Value => vec![Column::new(if skills { "squad-column-value" } else { "squad-column-transfer" }, 64.0)],
-            Standard::Goals => vec![Column::new("squad-column-goals", 34.0)],
+            Standard::Energy => vec![Column::new("squad-column-energy", 70.0)],
+            Standard::Salary => vec![Column::new("squad-column-salary", 60.0)],
+            Standard::Value => vec![Column::new(if skills { "squad-column-value" } else { "squad-column-transfer" }, 60.0)],
+            Standard::Goals => vec![Column::new("squad-column-goals", 30.0)],
             Standard::Traits => vec![Column::new(TRAITS, widgets::traits_column()).ascending()],
-            Standard::Age | Standard::YouthAge => vec![Column::new("squad-column-age", 34.0).ascending()],
-            Standard::CareerGoals => vec![Column::new("squad-column-career-goals", 34.0)],
-            Standard::Assists => vec![Column::new("squad-column-assists", 34.0)],
+            Standard::Age | Standard::YouthAge => vec![Column::new("squad-column-age", 38.0).ascending()],
+            Standard::CareerGoals => vec![Column::new("squad-column-career-goals", 30.0)],
+            Standard::Assists => vec![Column::new("squad-column-assists", 30.0)],
             Standard::Average => vec![Column::new("squad-column-average", 34.0)],
             Standard::Rating => vec![Column::new("squad-column-rating", 52.0)],
         }
     }
 
     /// The column's cells for a player (seven for [`Standard::Skills`]).
-    pub fn cells(self, world: &World, t: &Translator, p: PlayerId, context: &RowContext) -> Vec<(Cell, Sort)> {
+    pub fn cells(self, world: &World, t: &Translator, p: PlayerId) -> Vec<(Cell, Sort)> {
         let x = world.player(p);
         let n = |v: f64| Sort::Number(v);
         let (assists, goals, _) = x.season_totals(world.season());
         match self {
-            Standard::Marker => {
-                let cell = if x.is_injured(context.today) {
-                    Cell::Injured
-                } else if context.next_competition.is_some() && x.competition_stats.iter().find(|h| h.competition_id == context.next_competition).is_some_and(|h| h.is_suspended()) {
-                    Cell::Suspended
-                } else {
-                    Cell::Empty
-                };
-                vec![(cell, n(0.0))]
-            }
             Standard::Position => vec![(Cell::text(widgets::position_short(t, x.position)), n(x.position as f64))],
+            Standard::Flag => vec![(Cell::Flag(x.country), n(0.0))],
             Standard::Name => {
                 let color = if x.listed_for_sale { theme::TEXT_BLUE } else { theme::TEXT };
-                let cell = Cell::Name { text: x.name.clone(), color, bold: x.listed_for_sale || x.on_loan, star: x.star, world_class: x.world_class };
+                let cell = Cell::Name { text: x.name.clone(), color, bold: x.listed_for_sale || x.on_loan, star: x.star, world_class: x.world_class, marks: Vec::new() };
                 vec![(cell, Sort::Text(x.name.clone()))]
             }
             Standard::Side => vec![(Cell::text(widgets::side_short(t, x.side)), n(x.side as f64))],
@@ -489,12 +472,19 @@ impl Standard {
     }
 }
 
-/// What the standard cells need beyond the player.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct RowContext {
-    pub today: i64,
-    /// The competition of the club's next match, for the suspensions.
-    pub next_competition: Option<neofoot_model::ids::CompetitionId>,
+/// The order of the columns in every table of players, in groups; a table leaves out what it
+/// does not show and puts its own columns between them. Not in the original, where each table has
+/// its own order.
+pub const WHO: [Standard; 3] = [Standard::Position, Standard::Flag, Standard::Name];
+pub const ABILITY: [Standard; 5] = [Standard::Age, Standard::Side, Standard::Skills, Standard::Rating, Standard::Traits];
+pub const MONEY: [Standard; 2] = [Standard::Value, Standard::Salary];
+pub const NUMBERS: [Standard; 4] = [Standard::Goals, Standard::CareerGoals, Standard::Assists, Standard::Average];
+
+/// Puts the marks of the player's situation after the name among his `cells`.
+pub fn mark_name(cells: &mut [(Cell, Sort)], status: Vec<(StatusMark, String)>) {
+    if let Some(Cell::Name { marks, .. }) = cells.iter_mut().map(|(cell, _)| cell).find(|cell| matches!(cell, Cell::Name { .. })) {
+        *marks = status;
+    }
 }
 
 /// The columns of a list of standard columns, in order.
@@ -503,6 +493,20 @@ pub fn standard_columns(world: &World, list: &[Standard]) -> Vec<Column> {
 }
 
 /// A player's cells for a list of standard columns, in order.
-pub fn standard_cells(world: &World, t: &Translator, p: PlayerId, context: &RowContext, list: &[Standard]) -> Vec<(Cell, Sort)> {
-    list.iter().flat_map(|c| c.cells(world, t, p, context)).collect()
+pub fn standard_cells(world: &World, t: &Translator, p: PlayerId, list: &[Standard]) -> Vec<(Cell, Sort)> {
+    list.iter().flat_map(|c| c.cells(world, t, p)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_marks_go_into_the_name_and_only_there() {
+        let name = Cell::Name { text: "Fulano".into(), color: Color32::WHITE, bold: false, star: false, world_class: false, marks: Vec::new() };
+        let mut cells = vec![(Cell::text("M"), Sort::Number(3.0)), (name, Sort::Text("Fulano".into()))];
+        mark_name(&mut cells, vec![(StatusMark::Injured, "20 dias".into())]);
+        assert!(matches!(&cells[1].0, Cell::Name { marks, .. } if marks.len() == 1));
+        assert!(matches!(&cells[0].0, Cell::Text(..)));
+    }
 }

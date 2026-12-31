@@ -13,6 +13,7 @@ use crate::screens::career::CareerScreen;
 use crate::screens::controls;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, GOLD, GOLD_DARK};
+use crate::screens::player_status::{StatusMark, player_status};
 use crate::screens::{findings, player_table};
 use neofoot_systems::academy;
 use neofoot_systems::scouts::{self, ScoutError};
@@ -203,29 +204,29 @@ pub enum Pending {
 
 /// The academy table's columns after the standard ones: status, best slot and scout report go
 /// in the middle, the youth league numbers at the end.
-const STATUS: player_table::Column = player_table::Column::new("youth-column-status", 64.0).ascending();
-const ON_PITCH: player_table::Column = player_table::Column::new("youth-column-on-pitch", 92.0);
+const STATUS: player_table::Column = player_table::Column::new("youth-column-status", 58.0).ascending();
+const ON_PITCH: player_table::Column = player_table::Column::new("youth-column-on-pitch", 88.0);
 const POTENTIAL: player_table::Column = player_table::Column::new("youth-column-potential", 118.0);
-const GAMES: player_table::Column = player_table::Column::new("youth-column-games", 30.0);
-const GOALS: player_table::Column = player_table::Column::new("youth-column-goals", 30.0);
-const ASSISTS: player_table::Column = player_table::Column::new("youth-column-assists", 30.0);
-const AVERAGE: player_table::Column = player_table::Column::new("youth-column-average", 44.0);
+const GAMES: player_table::Column = player_table::Column::new("youth-column-games", 28.0);
+const GOALS: player_table::Column = player_table::Column::new("youth-column-goals", 28.0);
+const ASSISTS: player_table::Column = player_table::Column::new("youth-column-assists", 28.0);
+const AVERAGE: player_table::Column = player_table::Column::new("youth-column-average", 40.0);
 
 /// Port of `BaseDialog.abaAcademia`'s table (Status, Pos, Jogador, Idade, Pé, Caract., Força,
 /// Em campo, Potencial (olheiro), J, G, A, Média, Passe, Salário), laid out as the main screen's
 /// table, with its skills, energy and Rating.
 fn academy_columns(world: &neofoot_model::world::World) -> Vec<player_table::Column> {
     use player_table::Standard as S;
-    let mut c = vec![STATUS];
-    c.extend(player_table::standard_columns(world, &[S::Position, S::Marker, S::Name, S::Side, S::Skills]));
+    let mut c = player_table::standard_columns(world, &[S::Position]);
+    c.push(STATUS);
+    c.extend(player_table::standard_columns(world, &[S::Flag, S::Name, S::YouthAge, S::Side, S::Skills, S::Rating]));
     c.extend([ON_PITCH, POTENTIAL]);
-    c.extend(player_table::standard_columns(world, &[S::YouthAge, S::Traits]));
+    c.extend(player_table::standard_columns(world, &[S::Traits, S::Energy, S::Value, S::Salary]));
     c.extend([GAMES, GOALS, ASSISTS, AVERAGE]);
-    c.extend(player_table::standard_columns(world, &[S::Value, S::Salary, S::Energy, S::Rating]));
     c
 }
 
-fn academy_row(s: &CareerScreen, t: &Translator, p: PlayerId, xi: &[PlayerId], context: &player_table::RowContext) -> player_table::Row {
+fn academy_row(s: &CareerScreen, t: &Translator, p: PlayerId, xi: &[PlayerId]) -> player_table::Row {
     use player_table::{Cell, Sort, Standard as S};
     let world = &s.career.world;
     let key = player_key(world, p);
@@ -238,8 +239,13 @@ fn academy_row(s: &CareerScreen, t: &Translator, p: PlayerId, xi: &[PlayerId], c
     } else {
         (Cell::Text(t.text("youth-status-reserve", None), theme::MUTED, false), 2.0)
     };
-    let mut cells = vec![(status, n(rank))];
-    cells.extend(player_table::standard_cells(world, t, p, context, &[S::Position, S::Marker, S::Name, S::Side, S::Skills]));
+    let mut cells = player_table::standard_cells(world, t, p, &[S::Position]);
+    cells.push((status, n(rank)));
+    cells.extend(player_table::standard_cells(world, t, p, &[S::Flag, S::Name, S::YouthAge, S::Side, S::Skills, S::Rating]));
+    // a junior has no cards nor offers to tell of, only the injury
+    let mut marks = player_status(world, &s.career.runtime.clock, t, None, p);
+    marks.retain(|(mark, _)| *mark == StatusMark::Injured);
+    player_table::mark_name(&mut cells, marks);
     // Motor.melhorValor (Motor.NOMES[melhorTipo])
     let value = neofoot_engine::tactics::best_value(world, p);
     let kind = neofoot_engine::tactics::best_kind(world, p);
@@ -253,7 +259,7 @@ fn academy_row(s: &CareerScreen, t: &Translator, p: PlayerId, xi: &[PlayerId], c
         }
         None => cells.push((Cell::text("-"), n(-1.0))),
     }
-    cells.extend(player_table::standard_cells(world, t, p, context, &[S::YouthAge, S::Traits]));
+    cells.extend(player_table::standard_cells(world, t, p, &[S::Traits, S::Energy, S::Value, S::Salary]));
     let stats = world.mods.youth_league.stats.iter().find(|e| e.key == key);
     let games = stats.map_or(0, |e| e.games);
     cells.push((Cell::text(games.to_string()), n(games as f64)));
@@ -265,7 +271,6 @@ fn academy_row(s: &CareerScreen, t: &Translator, p: PlayerId, xi: &[PlayerId], c
         Some(e) => cells.push((Cell::Text(format::rating_two(t, e.average()), widgets::rating_color(e.average()), false), n(e.average()))),
         None => cells.push((Cell::text("-"), n(-1.0))),
     }
-    cells.extend(player_table::standard_cells(world, t, p, context, &[S::Value, S::Salary, S::Energy, S::Rating]));
     player_table::Row { player: p, cells }
 }
 
@@ -315,8 +320,7 @@ fn tab_academy(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui, 
 
     let world = &s.career.world;
     let columns = academy_columns(world);
-    let context = player_table::RowContext { today: world.today_millis(), next_competition: None };
-    let rows: Vec<player_table::Row> = squad.iter().map(|&p| academy_row(s, t, p, &state.xi, &context)).collect();
+    let rows: Vec<player_table::Row> = squad.iter().map(|&p| academy_row(s, t, p, &state.xi)).collect();
     let shown = state.selected_player.filter(|p| squad.contains(p)).or_else(|| squad.first().copied());
     let chart = 120.0;
     let height = ui.available_height() - 22.0 - if shown.is_some() { chart + 8.0 } else { 0.0 };
@@ -802,13 +806,12 @@ fn tab_scouting(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui,
     columns.extend(player_table::standard_columns(world, &[S::Strength]));
     columns.extend([Column::new("youth-column-on-pitch-estimate", 110.0), POTENTIAL]);
     columns.extend(player_table::standard_columns(world, &[S::Value]));
-    let context = player_table::RowContext::default();
     let rows: Vec<player_table::Row> = candidates
         .iter()
         .map(|&p| {
             let n = |v: f64| Sort::Number(v);
             let x = world.player(p);
-            let mut cells = player_table::standard_cells(world, t, p, &context, &[S::Name, S::YouthAge, S::Position]);
+            let mut cells = player_table::standard_cells(world, t, p, &[S::Name, S::YouthAge, S::Position]);
             let club = x.club.map(|c| world.club(c).name.clone()).unwrap_or_default();
             let own = x.club.is_some() && x.club == mine;
             cells.push((Cell::Text(club.clone(), if own { GOLD } else { theme::TEXT }, own), Sort::Text(club)));
@@ -820,7 +823,7 @@ fn tab_scouting(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui,
                 Some(e) => cells.push((Cell::Text(format::rating_two(t, e.average()), widgets::rating_color(e.average()), false), n(e.average()))),
                 None => cells.push((Cell::text("-"), n(-1.0))),
             }
-            cells.extend(player_table::standard_cells(world, t, p, &context, &[S::Strength]));
+            cells.extend(player_table::standard_cells(world, t, p, &[S::Strength]));
             // Olheiros.campo(p, vaga) (Motor.NOMES[Motor.tipo(vaga)])
             let estimate = scouts::estimate_in(world, p, scouts::report_slot(world, p));
             let kind = neofoot_engine::tactics::best_kind(world, p);
@@ -832,7 +835,7 @@ fn tab_scouting(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui,
                 }
                 None => cells.push((Cell::text("-"), n(-1.0))),
             }
-            cells.extend(player_table::standard_cells(world, t, p, &context, &[S::Value]));
+            cells.extend(player_table::standard_cells(world, t, p, &[S::Value]));
             player_table::Row { player: p, cells }
         })
         .collect();
@@ -1021,13 +1024,12 @@ fn tab_graduates(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
     let mut columns = player_table::standard_columns(world, &[S::Position, S::Name, S::Age]);
     columns.extend([Column::new("youth-graduates-column-exit", 90.0).ascending(), Column::new("youth-graduates-column-year", 44.0), Column::new("youth-graduates-column-exit-strength", 70.0), Column::new("youth-column-club", 160.0).ascending()]);
     columns.extend(player_table::standard_columns(world, &[S::Strength, S::CareerGoals, S::Value, S::Rating]));
-    let context = player_table::RowContext::default();
     let rows: Vec<player_table::Row> = graduates
         .iter()
         .map(|g| {
             let p = g.player;
             let n = |v: f64| Sort::Number(v);
-            let mut cells = player_table::standard_cells(world, t, p, &context, &[S::Position, S::Name, S::Age]);
+            let mut cells = player_table::standard_cells(world, t, p, &[S::Position, S::Name, S::Age]);
             let (key, color) = match g.exit {
                 GraduateExit::Promoted => ("youth-graduates-exit-promoted", theme::GOOD),
                 GraduateExit::Sold => ("youth-graduates-exit-sold", GOLD),
@@ -1043,7 +1045,7 @@ fn tab_graduates(s: &mut CareerScreen, state: &mut YouthState, ui: &mut egui::Ui
             };
             let own = x.club == Some(state.club);
             cells.push((Cell::Text(club.clone(), if own { GOLD } else { theme::TEXT }, own), Sort::Text(club)));
-            cells.extend(player_table::standard_cells(world, t, p, &context, &[S::Strength, S::CareerGoals, S::Value, S::Rating]));
+            cells.extend(player_table::standard_cells(world, t, p, &[S::Strength, S::CareerGoals, S::Value, S::Rating]));
             player_table::Row { player: p, cells }
         })
         .collect();

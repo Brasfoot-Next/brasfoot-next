@@ -230,3 +230,35 @@ pub fn coach_gallery(world: &World, coach: neofoot_model::ids::CoachId) -> [Vec<
     }
     columns
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::ids::{ClubId, CoachId};
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Coach, Competition, Trophy};
+
+    /// The numbers of a new career's competitions (see `new_game`) keep the Recopa and the
+    /// Intercontinental Cup in cards of their own, even when won in the same season.
+    #[test]
+    fn a_recopa_is_not_counted_as_an_intercontinental_cup() {
+        let mut world = World::default();
+        let mut runtime = Runtime::new(RandomSource::deterministic(1));
+        crate::Sim { world: &mut world, runtime: &mut runtime, hooks: &mut NoSystems::default(), human: None }.ensure_continental_competitions();
+        let find = |class| CompetitionId(world.competitions.iter().position(|c: &Competition| c.class == class).unwrap() as u32);
+        let (cup, recopa) = (find(CompetitionKind::IntercontinentalCup), find(CompetitionKind::SuperCupE));
+        let won = |c: CompetitionId, season| {
+            let comp = world.competition(c);
+            Trophy { competition: Some(c), season, club_id: 1, competition_kind: comp.kind, competition_subkind: comp.subkind }
+        };
+        let trophies = vec![won(cup, 1), won(recopa, 2), won(cup, 3), won(recopa, 3)];
+        world.clubs = vec![Club { id: 1, trophies: trophies.clone(), ..Default::default() }];
+        world.coaches = vec![Coach { trophies, ..Default::default() }];
+        let cards: Vec<_> = club_gallery(&world, ClubId(0)).into_iter().map(|c| (c.competition, c.seasons)).collect();
+        assert_eq!(cards, [(Some(cup), vec![3, 1]), (Some(recopa), vec![3, 2])]);
+        let titles: Vec<_> = coach_gallery(&world, CoachId(0))[0].iter().map(|t| (t.competition, t.season)).collect();
+        assert_eq!(titles, [(cup, 3), (cup, 1), (recopa, 3), (recopa, 2)]);
+    }
+}

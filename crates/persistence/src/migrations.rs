@@ -184,6 +184,57 @@ pub fn name_national_tournaments(world: &mut Value) {
     }
 }
 
+fn number(map: &Value, name: &str) -> Option<i64> {
+    field(map, name).and_then(Value::as_integer).and_then(|i| i64::try_from(i).ok())
+}
+
+/// Version 4 gives the Recopa Sul-Americana and the European Super Cup their kind, 8. The careers
+/// started in the app until version 3 had them with the Intercontinental Cup's, 5, so the galleries
+/// counted the titles of one as the other's. The titles won and the clubs' season records follow;
+/// the reputation and the ranking points already given stay. The careers imported from the
+/// original have the right numbers and are left as they are.
+pub fn number_super_cups(world: &mut Value) {
+    // the class, the subkind it had with kind 5, and its kind and subkind
+    const NUMBERS: [(&str, i64, (i64, i64)); 3] = [("SuperCupE", 0, (8, 1)), ("SuperCupD", 1, (8, 0)), ("IntercontinentalCup", 2, (5, 7))];
+    // by the competition's index, for the titles
+    let mut renumbered: Vec<Option<(i64, i64)>> = Vec::new();
+    // by the old subkind, for the season records, which do not name their competition
+    let mut old_subkinds: Vec<(i64, (i64, i64))> = Vec::new();
+    for c in field_mut(world, "competitions").and_then(Value::as_array_mut).into_iter().flatten() {
+        let class = field(c, "class").and_then(Value::as_text).unwrap_or_default();
+        let old = (number(c, "kind"), number(c, "subkind"));
+        let found = NUMBERS.iter().find(|(name, subkind, _)| *name == class && old == (Some(5), Some(*subkind)));
+        if let Some(&(_, subkind, new)) = found {
+            set(c, "kind", new.0);
+            set(c, "subkind", new.1);
+            old_subkinds.push((subkind, new));
+        }
+        renumbered.push(found.map(|f| f.2));
+    }
+    if old_subkinds.is_empty() {
+        return;
+    }
+    let put = |entry: &mut Value, new: Option<(i64, i64)>| {
+        if let Some((kind, subkind)) = new {
+            set(entry, "competition_kind", kind);
+            set(entry, "competition_subkind", subkind);
+        }
+    };
+    for owners in ["clubs", "coaches"] {
+        for owner in field_mut(world, owners).and_then(Value::as_array_mut).into_iter().flatten() {
+            for trophy in field_mut(owner, "trophies").and_then(Value::as_array_mut).into_iter().flatten() {
+                let new = field(trophy, "competition").and_then(index).and_then(|c| renumbered.get(c).copied().flatten());
+                put(trophy, new);
+            }
+            for record in field_mut(owner, "competition_records").and_then(Value::as_array_mut).into_iter().flatten() {
+                let old = (number(record, "competition_kind"), number(record, "competition_subkind"));
+                let new = old_subkinds.iter().find(|(subkind, _)| old == (Some(5), Some(*subkind))).map(|(_, new)| *new);
+                put(record, new);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -754,8 +754,9 @@ pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files
     let mut wear = false;
     // four in a row, two rows seen at a time
     const TILE: egui::Vec2 = vec2(230.0, 226.0);
-    let columns = (goods.len() + 1).clamp(3, 4);
-    let rows = (goods.len() + 1).div_ceil(columns).min(2) as f32;
+    let shown = goods.len() + usize::from(own.is_some());
+    let columns = shown.clamp(3, 4);
+    let rows = shown.div_ceil(columns).min(2) as f32;
     let size = vec2(columns as f32 * (TILE.x + 8.0) + 4.0, rows * (TILE.y + 8.0) + 92.0);
     motion::dialog(ctx, "wardrobe", open, size, form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::TEAMS), &t.text("store-wardrobe-title", None)) {

@@ -1,13 +1,10 @@
 # The penalties of the round's screen: the taker (a.gh), the kick (a.gb), the shoot-out
 # order (a.C) and the shoot-out (a.bg). Texts of the original.
 
-penalty-taker-choice-title = Penalty - escolha do batedor
-penalty-taker-choice-column-position = P
-penalty-taker-choice-column-name = Nome
-penalty-taker-choice-column-finishing = F
-penalty-taker-choice-column-finishing-individual = Fin
-penalty-taker-choice-column-condition = E
-penalty-taker-choice-column-traits = Caract.
+# Not in the original: the score and the time over the windows, and the goalkeeper.
+penalty-title = Pênalti
+penalty-in-goal = No gol
+penalty-taker-choice-column-name = Batedor
 penalty-taker-choice-button-kick = Bater
 
 penalty-kick-title = Penalty

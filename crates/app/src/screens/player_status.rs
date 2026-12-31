@@ -28,28 +28,6 @@ pub enum StatusMark {
     ForSale,
 }
 
-impl StatusMark {
-    /// Its part of the value the squad table sorts by: one mark weighs more than all the ones
-    /// less pressing together.
-    fn weight(self) -> u32 {
-        match self {
-            StatusMark::Injured => 128,
-            StatusMark::Suspended(_) => 64,
-            StatusMark::ContractEnded => 32,
-            StatusMark::ContractEnding => 16,
-            StatusMark::Yellows(2..) => 8,
-            StatusMark::Yellows(_) => 4,
-            StatusMark::ForSale => 2,
-            StatusMark::OnLoan | StatusMark::ForLoan => 1,
-        }
-    }
-}
-
-/// The value the squad table sorts a player by: the most pressing situation is the biggest.
-pub fn urgency(marks: &[(StatusMark, String)]) -> u32 {
-    marks.iter().map(|(m, _)| m.weight()).sum()
-}
-
 /// The marks of `x`, in the order they are shown; `cards` are his in the next match's competition.
 fn marks(x: &Player, cards: Option<&CompetitionStats>, today: i64) -> Vec<StatusMark> {
     let mut marks = Vec::new();
@@ -180,15 +158,5 @@ mod tests {
         assert_eq!(with(2, 0), [StatusMark::Yellows(2)]);
         assert_eq!(with(3, 0), [StatusMark::Suspended(event_kind::SECOND_YELLOW)]);
         assert_eq!(with(0, 1), [StatusMark::Suspended(event_kind::RED)]);
-    }
-
-    #[test]
-    fn a_more_pressing_situation_sorts_over_all_the_others_together() {
-        let value = |marks: &[StatusMark]| urgency(&marks.iter().map(|&m| (m, String::new())).collect::<Vec<_>>());
-        let rest = [StatusMark::Yellows(2), StatusMark::ContractEnding, StatusMark::ForLoan, StatusMark::ForSale];
-        assert!(value(&[StatusMark::ContractEnded]) > value(&rest));
-        assert!(value(&[StatusMark::Injured]) > value(&[StatusMark::Suspended(event_kind::RED)]));
-        assert!(value(&[StatusMark::Yellows(2)]) > value(&[StatusMark::Yellows(1), StatusMark::ForSale]));
-        assert_eq!(value(&[]), 0);
     }
 }

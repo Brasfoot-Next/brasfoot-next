@@ -16,11 +16,16 @@ use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::screens::career::CareerScreen;
 use crate::screens::menu;
+use crate::screens::player_status::StatusMark;
+use crate::screens::player_table::{self, ABILITY, Cell, MONEY, NUMBERS, Sort, WHO};
 use crate::screens::new_game::{collate, country_name};
 use crate::screens::widgets;
 use crate::{format, motion, theme};
 use crate::screens::controls;
 
+/// The least width of the names before the other columns give up room, and the clubs' width.
+const NAME_WIDTH: f32 = 140.0;
+const CLUB_WIDTH: f32 = 110.0;
 const STRENGTH: (i32, i32) = (1, 100);
 /// `QC`: the age slider; its top shows "45+" and means up to 100 (`gx.nD`).
 const AGE: (i32, i32) = (16, 45);
@@ -316,6 +321,10 @@ enum Column {
     Salary,
     Value,
     CareerGoals,
+    /// Not in `b.D`: the season's goals, assists and average rating, as the squad shows them.
+    Goals,
+    Assists,
+    Average,
     Age,
 }
 
@@ -566,77 +575,64 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     });
     ui.add_space(6.0);
 
-    let mut columns: Vec<(Option<Column>, String, f32)> = vec![
-        (Some(Column::Position), t.text("player-search-column-position", None), 26.0),
-        (None, String::new(), 26.0),
-        (Some(Column::Name), t.text("player-search-column-name", None), 0.0),
-        (Some(Column::Club), t.text("player-search-column-club", None), 150.0),
-        (Some(Column::Side), t.text("player-search-column-side", None), 24.0),
-        (Some(Column::Age), t.text("player-search-column-age", None), 44.0),
-        (Some(Column::Overall), t.text("squad-column-rating", None), 62.0),
+    // the columns of every table of players, in the same order; the club only here
+    let mut columns: Vec<(Option<Column>, &str, f32)> = vec![
+        (Some(Column::Position), "squad-column-position", 22.0),
+        (None, "", 24.0),
+        (Some(Column::Name), "squad-column-name", 0.0),
+        (Some(Column::Club), "player-search-column-club", CLUB_WIDTH),
+        (Some(Column::Age), "squad-column-age", 38.0),
+        (Some(Column::Side), "squad-column-side", 22.0),
     ];
     if skills {
-        for (index, key) in ATTRIBUTE_COLUMNS {
-            columns.push((Some(Column::Attribute(index)), t.text(key, None), 34.0));
-        }
+        columns.extend(ATTRIBUTE_COLUMNS.map(|(index, key)| (Some(Column::Attribute(index)), key, 31.0)));
     } else {
-        columns.push((Some(Column::Strength), t.text("player-search-column-strength", None), 30.0));
+        columns.push((Some(Column::Strength), "squad-column-strength", 30.0));
     }
+    let traits = columns.len() + 1;
     columns.extend([
-        (Some(Column::Value), t.text("player-search-column-value", None), 58.0),
-        (Some(Column::Salary), t.text("player-search-column-salary", None), 62.0),
-        (None, t.text("player-search-column-traits", None), widgets::traits_column() + 4.0),
-        (Some(Column::CareerGoals), t.text("player-search-column-cards-goals", None), 34.0),
-        // for sale and for loan
-        (None, String::new(), 40.0),
+        (Some(Column::Overall), "squad-column-rating", 50.0),
+        (None, "squad-column-traits", widgets::traits_column()),
+        (Some(Column::Value), "squad-column-value", 52.0),
+        (Some(Column::Salary), "squad-column-salary", 54.0),
+        (Some(Column::Goals), "squad-column-goals", 26.0),
+        (Some(Column::CareerGoals), "squad-column-career-goals", 30.0),
+        (Some(Column::Assists), "squad-column-assists", 26.0),
+        (Some(Column::Average), "squad-column-average", 36.0),
     ]);
-    // the name takes what is left; on a narrow window the numbers, then the club, give up room first
+    // the name takes what is left; on a narrow window the traits' pictures, then the club, give
+    // up room first
     let room = ui.available_width() - 12.0;
-    if room < 930.0 {
-        for c in &mut columns {
-            match c.0 {
-                Some(Column::Attribute(_)) => c.2 = 30.0,
-                Some(Column::Value | Column::Salary) => c.2 = 52.0,
-                _ => {}
-            }
-        }
+    let taken = |columns: &[(Option<Column>, &str, f32)]| columns.iter().map(|c| c.2).sum::<f32>();
+    if room - taken(&columns) < NAME_WIDTH {
+        columns[traits].2 -= widgets::traits_pictures_room();
     }
-    let fixed: f32 = columns.iter().map(|c| c.2).sum();
-    let club_width = (150.0 - (fixed + 150.0 - room).max(0.0)).max(70.0);
-    let name_width = (room - (fixed - 150.0 + club_width)).max(110.0);
-    for c in &mut columns {
-        match c.0 {
-            Some(Column::Name) => c.2 = name_width,
-            Some(Column::Club) => c.2 = club_width,
-            _ => {}
-        }
-    }
-    let total: f32 = columns.iter().map(|c| c.2).sum();
+    let lacking = (NAME_WIDTH - (room - taken(&columns))).max(0.0);
+    columns[3].2 = (CLUB_WIDTH - lacking).max(70.0);
+    columns[2].2 = (room - taken(&columns)).max(110.0);
+    let widths: Vec<f32> = columns.iter().map(|c| c.2).collect();
+    let total: f32 = widths.iter().sum();
 
     // the header: a click sorts by that column, a second click turns the order around
-    let (header, _) = ui.allocate_exact_size(egui::vec2(total, 26.0), egui::Sense::hover());
-    ui.painter().rect_filled(header, 6.0, theme::HEADER);
+    let (header, _) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::hover());
+    ui.painter().rect_filled(header, 0.0, theme::PANEL);
+    ui.painter().line_segment([header.left_bottom(), header.right_bottom()], Stroke::new(1.0, theme::GRID));
     let mut x = header.left();
-    for (column, title, w) in &columns {
-        let cell = egui::Rect::from_min_size(egui::pos2(x, header.top()), egui::vec2(*w, header.height()));
+    for &(column, key, w) in &columns {
+        let cell = egui::Rect::from_min_size(egui::pos2(x, header.top()), egui::vec2(w, header.height()));
         x += w;
-        let left = matches!(column, Some(Column::Name | Column::Club));
-        let Some(column) = *column else {
-            ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, title, theme::bold(11.0), theme::MUTED);
+        ui.painter().line_segment([cell.right_top(), cell.right_bottom()], Stroke::new(1.0, theme::GRID));
+        let Some(column) = column else {
+            if !key.is_empty() {
+                ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, t.text(key, None), theme::regular(11.0), theme::TEXT);
+            }
             continue;
         };
-        let response = ui.interact(cell, ui.make_persistent_id(("search-header", title.as_str())), egui::Sense::click());
-        let active = state.sort.is_some_and(|(c, _)| c == column);
-        let color = if active || response.hovered() { theme::TEXT } else { theme::MUTED };
-        let (at, align) = if left { (cell.left_center() + egui::vec2(4.0, 0.0), egui::Align2::LEFT_CENTER) } else { (cell.center() - egui::vec2(if active { 5.0 } else { 0.0 }, 0.0), egui::Align2::CENTER_CENTER) };
-        let text = ui.painter().text(at, align, title, theme::bold(11.0), color);
-        if let Some((_, down)) = state.sort.filter(|_| active) {
-            triangle(ui.painter(), text.right_center() + egui::vec2(7.0, 0.0), 4.0, down, color);
-        }
-        if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            let down = match state.sort {
-                Some((c, down)) if c == column => !down,
-                _ => !matches!(column, Column::Name | Column::Club | Column::Position | Column::Side),
+        let sorted = state.sort.filter(|(c, _)| *c == column).map(|(_, down)| down);
+        if player_table::header_cell(ui, ui.make_persistent_id(("search-header", key)), cell, &t.text(key, None), sorted) {
+            let down = match sorted {
+                Some(down) => !down,
+                None => !matches!(column, Column::Name | Column::Club | Column::Position | Column::Side),
             };
             state.sort = Some((column, down));
             if let Some(list) = &mut state.results {
@@ -644,7 +640,6 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             }
         }
     }
-    ui.add_space(2.0);
 
     let Some(list) = &state.results else { return };
     let mut opened = None;
@@ -653,6 +648,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     let mut offer_target = None;
     let mut history_target = None;
     let human_club = s.career.human_club();
+    let after_club = [&ABILITY[..], &MONEY, &NUMBERS].concat();
     let ctx = ui.ctx().clone();
     ui.spacing_mut().item_spacing.y = 0.0;
     let moved = widgets::arrow_row(ui, list.len(), state.selected.and_then(|p| list.iter().position(|&x| x == p)));
@@ -693,71 +689,19 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
                     ui.close();
                 }
             });
-            let hover = motion::toward(&ctx, response.id, response.hovered(), motion::HOVER);
-            let selected = state.selected == Some(p);
-            let base = if i % 2 == 1 { theme::ROW_ALT } else { theme::PANEL };
-            let fill = if selected { theme::SELECTION } else { motion::mix(base, theme::HOVER, hover) };
-            let painter = ui.painter();
-            painter.rect_filled(rect, 4.0, fill);
-            let mut x = rect.left();
-            let mut cells = columns.iter().map(|c| c.2);
-            let mut next = || {
-                let w = cells.next().unwrap_or(0.0);
-                let cell = egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height()));
-                x += w;
-                cell
-            };
-            let center = |cell: egui::Rect, text: String| {
-                painter.text(cell.center(), egui::Align2::CENTER_CENTER, text, theme::regular(11.0), theme::TEXT);
-            };
-            let position_cell = next();
-            center(position_cell, widgets::position_short(t, pl.position));
-            let cell = next();
-            if let Some(uri) = files.jar_image(&ctx, &format!("aflags/{}.png", pl.country)) {
-                egui::Image::new(uri).paint_at(ui, egui::Rect::from_center_size(cell.center(), egui::vec2(16.0, 16.0)));
-            }
-            let cell = next();
-            let mut name_x = cell.left() + 4.0;
-            if pl.star || pl.world_class {
-                widgets::paint_star(ui, files, egui::Rect::from_center_size(egui::pos2(name_x + 6.0, cell.center().y), egui::vec2(12.0, 12.0)), pl.star, pl.world_class);
-                name_x += 16.0;
-            }
-            painter.with_clip_rect(cell.shrink2(egui::vec2(2.0, 0.0))).text(egui::pos2(name_x, cell.center().y), egui::Align2::LEFT_CENTER, &pl.name, theme::regular(12.0), theme::TEXT);
-            let cell = next();
+            player_table::paint_row_back(ui, rect, &response, i, state.selected == Some(p), false);
+            let mut cells = player_table::standard_cells(world, t, p, &WHO);
+            // only what makes him a target: the whole market is here, and its cards and injuries
+            // are the business of each club
+            let marks = [(pl.listed_for_sale, StatusMark::ForSale, "player-status-for-sale"), (pl.listed_for_loan, StatusMark::ForLoan, "player-status-for-loan")];
+            player_table::mark_name(&mut cells, marks.into_iter().filter(|(on, ..)| *on).map(|(_, mark, key)| (mark, t.text(key, None))).collect());
             let club = pl.club.map(|c| world.club(c).name.clone()).unwrap_or_default();
-            painter.with_clip_rect(cell.shrink2(egui::vec2(2.0, 0.0))).text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, club, theme::regular(11.0), theme::MUTED);
-            center(next(), widgets::side_short(t, pl.side));
-            center(next(), pl.age.to_string());
-            let overall = neofoot_engine::tactics::best_value(world, p);
-            let cell = next();
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(11.0), theme::rating_color(overall));
-            if skills {
-                for (index, _) in ATTRIBUTE_COLUMNS {
-                    center(next(), pl.attributes[index].to_string());
-                }
-            } else {
-                center(next(), pl.strength.to_string());
-            }
-            center(next(), format::compact_money(t, pl.market_value as i64));
-            center(next(), format::compact_money(t, pl.salary as i64));
-            widgets::paint_traits_cell(painter, t, next(), [pl.trait1, pl.trait2], theme::regular(11.0), theme::TEXT);
-            center(next(), pl.career_goals.to_string());
-            let cell = next();
-            let marks: Vec<(Mark, &str)> = [(pl.listed_for_sale, Mark::ForSale, "player-status-for-sale"), (pl.listed_for_loan, Mark::Loan, "player-status-for-loan")]
-                .into_iter()
-                .filter_map(|(on, mark, key)| on.then_some((mark, key)))
-                .collect();
-            for (n, (mark, _)) in marks.iter().enumerate() {
-                let x = cell.center().x + (n as f32 - (marks.len() as f32 - 1.0) / 2.0) * 18.0;
-                paint_mark(ui, files, egui::Rect::from_center_size(egui::pos2(x, cell.center().y), egui::vec2(15.0, 15.0)), *mark);
-            }
-            // the role has no column of its own, and the marks have no title
-            if let Some(pos) = response.hover_pos() {
-                if position_cell.contains(pos) {
-                    response.clone().on_hover_text(widgets::role_name(t, neofoot_engine::tactics::role_of(world, pl)));
-                } else if cell.contains(pos) && !marks.is_empty() {
-                    response.clone().on_hover_text(marks.iter().map(|(_, key)| t.text(key, None)).collect::<Vec<_>>().join("\n"));
-                }
+            cells.push((Cell::Left(club, theme::MUTED), Sort::Number(0.0)));
+            cells.extend(player_table::standard_cells(world, t, p, &after_club));
+            player_table::paint_cells(ui, t, files, rect, &response, &widths, cells);
+            // the role has no column of its own
+            if response.hover_pos().is_some_and(|pos| pos.x < rect.left() + widths[0]) {
+                response.clone().on_hover_text(widgets::role_name(t, neofoot_engine::tactics::role_of(world, pl)));
             }
             if response.hovered() {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -811,9 +755,18 @@ fn takes_offers(club: Option<ClubId>, mine: Option<ClubId>) -> bool {
 
 /// The header's sorts (`b.D` is sortable by column; ties keep the list's order).
 fn sort(world: &World, list: &mut [PlayerId], column: Column, down: bool) {
-    if column == Column::Overall {
-        // worked out once for each player
-        list.sort_by_cached_key(|&p| neofoot_engine::tactics::best_value(world, p) * if down { -1 } else { 1 });
+    // worked out once for each player
+    let season = world.season();
+    let number: Option<fn(&World, PlayerId, i32) -> i32> = match column {
+        Column::Overall => Some(|world, p, _| neofoot_engine::tactics::best_value(world, p)),
+        Column::Goals => Some(|world, p, season| world.player(p).season_totals(season).1),
+        Column::Assists => Some(|world, p, season| world.player(p).season_totals(season).0),
+        // players without a rating last
+        Column::Average => Some(|world, p, _| world.player(p).season_average_rating().map_or(-1, |r| (r * 1000.0) as i32)),
+        _ => None,
+    };
+    if let Some(number) = number {
+        list.sort_by_cached_key(|&p| number(world, p, season) * if down { -1 } else { 1 });
         return;
     }
     list.sort_by(|&a, &b| {
@@ -828,7 +781,7 @@ fn sort(world: &World, list: &mut [PlayerId], column: Column, down: bool) {
             Column::Side => x.side.cmp(&y.side),
             Column::Strength => x.strength.cmp(&y.strength),
             Column::Attribute(i) => x.attributes[i].cmp(&y.attributes[i]),
-            Column::Overall => unreachable!("sorted above"),
+            Column::Overall | Column::Goals | Column::Assists | Column::Average => unreachable!("sorted above"),
             Column::Salary => x.salary.cmp(&y.salary),
             Column::Value => x.market_value.cmp(&y.market_value),
             Column::CareerGoals => x.career_goals.cmp(&y.career_goals),

@@ -4,7 +4,6 @@
 use neofoot_i18n::{Translator, args};
 use neofoot_model::countries;
 use neofoot_model::ids::{ClubId, CompetitionId, PlayerId};
-use neofoot_model::player::attribute;
 use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke};
 
@@ -12,8 +11,8 @@ use crate::game_files::GameFiles;
 use crate::glyphs;
 use crate::layout::{self, Layout};
 use crate::screens::career::CareerScreen;
-use crate::screens::player_status::{next_competition, paint_mark, player_status};
-use crate::screens::{contract, offer, youth};
+use crate::screens::player_status::{next_competition, player_status};
+use crate::screens::{contract, offer, player_table, youth};
 use crate::screens::widgets::{self, crest, flag};
 use crate::{format, motion, theme, view};
 use crate::screens::controls;
@@ -37,11 +36,6 @@ const CLUB_DATA: f32 = 210.0;
 /// The confidence bars of the club's header, and the space between them and their names.
 const CONFIDENCE_BAR: f32 = 160.0;
 const CONFIDENCE_GAP: f32 = 8.0;
-/// The marks of a player's situation after his name: how many at most, the size of each and its
-/// room.
-const MARKS: usize = 3;
-const MARK: f32 = 14.0;
-const MARK_STEP: f32 = 17.0;
 /// The crest of the club's header.
 const CREST: f32 = 56.0;
 /// The stadium at the right of the club's header: its drawing, how small it gets in a narrow
@@ -703,6 +697,7 @@ fn open_tool(s: &mut CareerScreen, tool: Tool, club: ClubId) {
 }
 
 fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &GameFiles, viewed: ClubId) {
+    use player_table::{ABILITY, MONEY, NUMBERS, Row, WHO};
     let world = &s.career.world;
     let competition = match s.teams_next_competition {
         Some((club, competition)) if club == viewed => competition,
@@ -712,238 +707,32 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             competition
         }
     };
-    let skills = world.game.individual_skills;
+    // not in the original, which has the columns "V" and "E" at the end: being for sale or for loan
+    // is among the marks after the name
+    let list = [&WHO[..], &ABILITY, &MONEY, &NUMBERS].concat();
+    let columns = player_table::standard_columns(world, &list);
     let squad = listed_squad(world, viewed);
-
-    let mut columns: Vec<(&str, f32)> = vec![
-        ("squad-column-position", 24.0),
-        ("", 24.0), // flag
-        ("squad-column-name", 160.0),
-        ("squad-column-side", 26.0),
-    ];
-
-    if skills {
-        for key in [
-            "squad-column-goalkeeping",
-            "squad-column-defending",
-            "squad-column-playmaking",
-            "squad-column-finishing",
-            "squad-column-speed",
-            "squad-column-technique",
-            "squad-column-passing",
-        ] {
-            columns.push((key, 32.0));
-        }
-    } else {
-        columns.push(("squad-column-strength", 30.0));
-    }
-    // not in the original, which has the columns "V" and "E" at the end instead: being for sale or
-    // for loan is among the marks after the name
-    columns.push(("squad-column-rating", 48.0));
-
-    columns.extend([
-        ("squad-column-salary", 72.0),
-        ("squad-column-value", 94.0),
-        ("squad-column-traits", widgets::traits_column()),
-        ("squad-column-career-goals", 32.0),
-        ("squad-column-assists", 30.0),
-        ("squad-column-age", 32.0),
-    ]);
-
-    let fixed: f32 = columns.iter().filter(|(k, _)| *k != "squad-column-name").map(|(_, w)| w).sum();
-    let name_width = (ui.available_width() - fixed - 2.0).max(120.0);
-    let widths: Vec<f32> = columns.iter().map(|(k, w)| if *k == "squad-column-name" { name_width } else { *w }).collect();
-    let total: f32 = widths.iter().sum();
-
-    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-    let ctx = ui.ctx().clone();
-
-    // Table Header
-    let (header, _) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(header, 0.0, theme::PANEL);
-    painter.line_segment([header.left_bottom(), header.right_bottom()], Stroke::new(1.0, theme::GRID));
-
-    let mut x = header.left();
-    for ((key, _), w) in columns.iter().zip(&widths) {
-        let cell = egui::Rect::from_min_size(egui::pos2(x, header.top()), egui::vec2(*w, header.height()));
-        painter.line_segment([cell.right_top(), cell.right_bottom()], Stroke::new(1.0, theme::GRID));
-        if !key.is_empty() {
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, t.text(key, None), theme::regular(11.0), theme::TEXT);
-        }
-        x += w;
-    }
-
-    let mut current = s.teams_selected_player.or_else(|| squad.first().copied());
-    let moved = widgets::arrow_row(ui, squad.len(), current.and_then(|p| squad.iter().position(|&x| x == p))).map(|i| squad[i]);
-    current = moved.or(current);
-    let mut clicked = moved;
-    let mut opened = None;
+    let current = s.teams_selected_player.or_else(|| squad.first().copied());
+    let rows: Vec<Row> = squad
+        .into_iter()
+        .map(|p| {
+            let mut cells = player_table::standard_cells(world, t, p, &list);
+            player_table::mark_name(&mut cells, player_status(world, &s.career.runtime.clock, t, competition, p));
+            Row { player: p, cells }
+        })
+        .collect();
 
     // down to the buttons, which stay on the window's bottom edge
-    let rows_height = (ui.available_height() - TABLE_GAP - BUTTONS_HEIGHT).max(120.0);
-    egui::ScrollArea::vertical().id_salt("teams-squad-scroll").max_height(rows_height).auto_shrink([true, false]).show(ui, |ui| {
-        for (i, &p) in squad.iter().enumerate() {
-            let (rect, response) = ui.allocate_exact_size(egui::vec2(total, 20.0), egui::Sense::click());
-            if moved == Some(p) {
-                ui.scroll_to_rect(rect, None);
-            }
-            if response.clicked() {
-                clicked = Some(p);
-                current = Some(p);
-            }
-            if response.double_clicked() {
-                opened = Some(p);
-            }
-            if response.hovered() {
-                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-
-            if !ui.is_rect_visible(rect) {
-                continue;
-            }
-
-            let pl = world.player(p);
-            let base = if i % 2 == 0 { theme::PANEL } else { theme::ROW_ALT };
-            let hover = motion::toward(&ctx, response.id, response.hovered(), motion::HOVER);
-            let select = motion::toward(&ctx, response.id.with("sel"), current == Some(p), motion::SELECT);
-
-            let painter = ui.painter();
-            painter.rect_filled(rect, 0.0, motion::mix(motion::mix(base, theme::HOVER, hover), theme::SELECTION, select));
-
-            if select > 0.0 {
-                let mark = egui::Rect::from_center_size(egui::pos2(rect.left() + 1.5, rect.center().y), egui::vec2(3.0, rect.height() * select));
-                painter.rect_filled(mark, 0.0, theme::ACCENT);
-            }
-
-            let mut cur_x = rect.left();
-
-            // P (position)
-            let w_pos = widths[0];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_pos, rect.height()));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, widgets::position_short(t, pl.position), theme::bold(10.0), theme::TEXT);
-            cur_x += w_pos;
-
-            // Flag
-            let w_flag = widths[1];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_flag, rect.height()));
-            if let Some(uri) = files.jar_image(&ctx, &format!("aflags/{}.png", pl.country)) {
-                let img_rect = egui::Rect::from_center_size(cell.center(), egui::vec2(13.0, 13.0));
-                egui::Image::new(uri).paint_at(ui, img_rect);
-            }
-            cur_x += w_flag;
-
-            // Name
-            let w_name = widths[2];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_name, rect.height()));
-            let name_color = if pl.listed_for_sale { theme::TEXT_BLUE } else { theme::TEXT };
-            let marks = player_status(world, &s.career.runtime.clock, t, competition, p);
-            let marks_width = MARK_STEP * marks.len().min(MARKS) as f32;
-            let star_width = if pl.star || pl.world_class { 14.0 } else { 0.0 };
-            let name = widgets::fit_text(&painter, &pl.name, theme::regular(11.0), w_name - 8.0 - marks_width - star_width);
-            let name_rect = painter.text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, theme::regular(11.0), name_color);
-            let marks_rect = egui::Rect::from_min_size(egui::pos2(name_rect.right() + 4.0, rect.top()), egui::vec2(marks_width, rect.height()));
-            for (i, (mark, _)) in marks.iter().take(MARKS).enumerate() {
-                let center = egui::pos2(marks_rect.left() + MARK_STEP * (i as f32 + 0.5), cell.center().y);
-                paint_mark(painter, egui::Rect::from_center_size(center, egui::vec2(MARK, MARK)), *mark);
-            }
-            if !marks.is_empty() && response.hover_pos().is_some_and(|pos| marks_rect.contains(pos)) {
-                let tips: Vec<&str> = marks.iter().map(|(_, tip)| tip.as_str()).collect();
-                response.clone().on_hover_text_at_pointer(tips.join("\n"));
-            }
-            if pl.star || pl.world_class {
-                let star_rect = egui::Rect::from_center_size(egui::pos2(cell.right() - 8.0, cell.center().y), egui::vec2(10.0, 10.0));
-                widgets::paint_star(ui, files, star_rect, pl.star, pl.world_class);
-            }
-            cur_x += w_name;
-
-            // L (Side)
-            let w_side = widths[3];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_side, rect.height()));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, widgets::side_short(t, pl.side), theme::regular(10.0), theme::TEXT);
-            cur_x += w_side;
-
-            let mut col_idx = 4;
-            if skills {
-                for attr_id in [
-                    attribute::GOALKEEPING,
-                    attribute::DEFENDING,
-                    attribute::PLAYMAKING,
-                    attribute::FINISHING,
-                    attribute::SPEED,
-                    attribute::TECHNIQUE,
-                    attribute::PASSING,
-                ] {
-                    let w_attr = widths[col_idx];
-                    let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_attr, rect.height()));
-                    let val = pl.attributes[attr_id as usize];
-                    painter.text(cell.center(), egui::Align2::CENTER_CENTER, val.to_string(), theme::regular(10.0), theme::TEXT);
-                    cur_x += w_attr;
-                    col_idx += 1;
-                }
-            } else {
-                let w_str = widths[col_idx];
-                let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_str, rect.height()));
-                painter.text(cell.center(), egui::Align2::CENTER_CENTER, pl.strength.to_string(), theme::bold(11.0), theme::TEXT);
-                cur_x += w_str;
-                col_idx += 1;
-            }
-
-            // Overall
-            let w_rating = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_rating, rect.height()));
-            let overall = neofoot_engine::tactics::best_value(world, p);
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, overall.to_string(), theme::bold(11.0), theme::rating_color(overall));
-            cur_x += w_rating;
-            col_idx += 1;
-
-            // Salário
-            let w_sal = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_sal, rect.height()));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, format::money(t, pl.salary as i64), theme::regular(10.0), theme::TEXT);
-            cur_x += w_sal;
-            col_idx += 1;
-
-            // Valor
-            let w_val = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_val, rect.height()));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, format::money(t, pl.market_value as i64), theme::regular(10.0), theme::TEXT);
-            cur_x += w_val;
-            col_idx += 1;
-
-            // Car.
-            let w_car = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_car, rect.height()));
-            widgets::paint_traits_cell(painter, t, cell, [pl.trait1, pl.trait2], theme::regular(10.0), theme::TEXT);
-            cur_x += w_car;
-            col_idx += 1;
-
-            // GC (Career goals)
-            let w_gc = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_gc, rect.height()));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, pl.career_goals.to_string(), theme::regular(10.0), theme::TEXT);
-            cur_x += w_gc;
-            col_idx += 1;
-
-            // A (Assists)
-            let w_a = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_a, rect.height()));
-            let (assists, _, _) = pl.season_totals(world.season());
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, assists.to_string(), theme::regular(10.0), theme::TEXT);
-            cur_x += w_a;
-            col_idx += 1;
-
-            // Idade
-            let w_age = widths[col_idx];
-            let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_age, rect.height()));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, pl.age.to_string(), theme::regular(10.0), theme::TEXT);
-        }
-    });
-
-    if let Some(p) = clicked {
+    let height = (ui.available_height() - TABLE_GAP - BUTTONS_HEIGHT).max(144.0);
+    let mut sort = s.teams_sort;
+    let out = ui
+        .allocate_ui(egui::vec2(ui.available_width(), height), |ui| player_table::Table { id: "teams-squad", columns: &columns, sort: &mut sort, current, selection: None, context_menu: None }.show(ui, t, files, rows))
+        .inner;
+    s.teams_sort = sort;
+    if let Some(p) = out.clicked {
         s.teams_selected_player = Some(p);
     }
-    if let Some(p) = opened {
+    if let Some(p) = out.opened {
         s.open_player = Some(p);
     }
 }

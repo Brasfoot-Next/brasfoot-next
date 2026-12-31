@@ -22,6 +22,8 @@ pub struct CareerScreen {
     pub selected_player: Option<PlayerId>,
     /// The squad table's sort (`eg.zj`'s sorter): the column's key and whether descending.
     pub squad_sort: Option<(&'static str, bool)>,
+    /// The same for the squad of the teams screen.
+    pub teams_sort: Option<(&'static str, bool)>,
     pub open_player: Option<PlayerId>,
     pub open_match: Option<MatchId>,
     pub tables_open: bool,
@@ -136,6 +138,7 @@ impl CareerScreen {
             club,
             selected_player: None,
             squad_sort: None,
+            teams_sort: None,
             open_player: None,
             open_match: None,
             tables_open: false,

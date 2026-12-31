@@ -33,6 +33,9 @@ pub const NEWSPAPER: &str = "\u{E344}";
 pub const HISTORY: &str = "\u{E1A0}";
 /// Phosphor `gear-six`
 pub const OPTIONS: &str = "\u{E272}";
+/// shopping bag
+#[cfg(feature = "store")]
+pub const STORE: &str = "\u{E416}";
 /// Phosphor `tag`
 pub const FOR_SALE: &str = "\u{E478}";
 /// Phosphor `signature`

@@ -58,6 +58,9 @@ pub struct LineupState {
     /// The situation of each player who can be picked, worked out when the window first shows:
     /// nothing done here changes it.
     marks: Option<HashMap<PlayerId, Marks>>,
+    /// The kit to take the place of the third, being picked.
+    #[cfg(feature = "store")]
+    wardrobe: Option<super::store::Wardrobe>,
 }
 
 type Marks = Vec<(StatusMark, String)>;
@@ -72,7 +75,17 @@ impl LineupState {
             .and_then(|s| s.as_ref())
             .map(|s| s.name.clone())
             .unwrap_or_default();
-        LineupState { lineup, selected_slot: None, error: None, dragging: None, preset_slot: 0, preset_name, marks: None }
+        LineupState {
+            lineup,
+            selected_slot: None,
+            error: None,
+            dragging: None,
+            preset_slot: 0,
+            preset_name,
+            marks: None,
+            #[cfg(feature = "store")]
+            wardrobe: None,
+        }
     }
 
     fn marks_of(&self, p: PlayerId) -> &[(StatusMark, String)] {
@@ -105,9 +118,29 @@ type Targets = Vec<(usize, Rect)>;
 pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     // the dialog shrinks to the window (motion::dialog); everything inside follows its height
+    // Esc closes the wardrobe alone
+    #[cfg(feature = "store")]
+    if let Some(st) = state.as_mut().filter(|st| st.wardrobe.is_some())
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
+        st.wardrobe = None;
+    }
     motion::dialog(ctx, "lineup", open, motion::DialogSize::Large, frame, |ui, open| {
         body(s, state, ui, t, files, open);
     });
+    #[cfg(feature = "store")]
+    if let Some(st) = state.as_mut()
+        && let Some(wardrobe) = &mut st.wardrobe
+    {
+        let mut picking = *open;
+        let club = s.career.world.club_mut(st.lineup.club);
+        if super::store::wardrobe(ctx, wardrobe, t, files, &club.file_ref, &mut picking) {
+            club.kit = 2;
+        }
+        if !picking {
+            st.wardrobe = None;
+        }
+    }
 }
 
 /// The footer's height: the warning line and the two buttons.
@@ -188,7 +221,24 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
             ui.spacing_mut().item_spacing.y = GAP;
             bench(state, ui, t, &s.career.world, &mut targets, height - if has_kits { KITS_PANEL + GAP } else { 0.0 });
             if has_kits {
-                kit_choice(ui, t, &kits, &mut s.career.world.club_mut(human_club).kit);
+                let club = s.career.world.club_mut(human_club);
+                // the bought kit shows in the third's place even while another is worn
+                #[cfg(feature = "store")]
+                let kits = super::store::with_bought_kit(ui.ctx(), kits, &club.file_ref);
+                if let Some(kit) = kit_choice(ui, t, &kits, club.kit) {
+                    // with bought kits, the third is picked among them
+                    #[cfg(feature = "store")]
+                    {
+                        state.wardrobe = (kit == 2).then(|| super::store::Wardrobe::of(&club.file_ref)).flatten();
+                    }
+                    #[cfg(feature = "store")]
+                    let waits = state.wardrobe.is_some();
+                    #[cfg(not(feature = "store"))]
+                    let waits = false;
+                    if !waits {
+                        club.kit = kit as i32;
+                    }
+                }
             }
         });
         ui.vertical(|ui| {
@@ -556,10 +606,11 @@ fn left_out(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &
     });
 }
 
-/// Not in the original: the kit the club plays in, of the ones it has.
-fn kit_choice(ui: &mut egui::Ui, t: &Translator, kits: &Kits, chosen: &mut i32) {
+/// Not in the original: the kit the club plays in, of the ones it has; the one clicked, if any.
+fn kit_choice(ui: &mut egui::Ui, t: &Translator, kits: &Kits, chosen: i32) -> Option<usize> {
     const MARGIN: f32 = 10.0;
-    let current = super::pitch::worn(kits, *chosen).0;
+    let current = super::pitch::worn(kits, chosen).0;
+    let mut clicked = None;
     menu::panel().inner_margin(MARGIN).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.set_height(KITS_PANEL - 2.0 * MARGIN - 2.0);
@@ -577,11 +628,12 @@ fn kit_choice(ui: &mut egui::Ui, t: &Translator, kits: &Kits, chosen: &mut i32) 
                 let side = (size.y - 4.0).min(62.0);
                 ui.painter().image(kit, Rect::from_center_size(rect.center(), vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                 if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    *chosen = i as i32;
+                    clicked = Some(i);
                 }
             }
         });
     });
+    clicked
 }
 
 /// A section's title in the squad panel, its count on the right.

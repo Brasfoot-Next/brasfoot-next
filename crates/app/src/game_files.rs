@@ -79,6 +79,15 @@ impl GameFiles {
     /// A club's crest as an image URI: a club of a data pack (`bra/vila-exemplo`) from the packs,
     /// a team file's from `escudos/<team file>.png`.
     pub fn crest(&self, ctx: &eframe::egui::Context, file_ref: &str) -> Option<String> {
+        #[cfg(feature = "store")]
+        if let Some(bought) = crate::store::crest(ctx, file_ref) {
+            return Some(bought);
+        }
+        self.season_crest(ctx, file_ref)
+    }
+
+    /// `crest` without the ones bought in the store.
+    pub fn season_crest(&self, ctx: &eframe::egui::Context, file_ref: &str) -> Option<String> {
         if file_ref.contains('/') {
             return self.patches.picture(ctx, &format!("clubs/{file_ref}/crest.png"));
         }

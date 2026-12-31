@@ -3,6 +3,10 @@ name = "neofoot"
 version = "0.3.0"
 edition = "2024"
 
+[features]
+# the store of old crests and kits (src/store.rs), still in development: never on in a release
+store = []
+
 [dependencies]
 neofoot-i18n.workspace = true
 neofoot-model.workspace = true

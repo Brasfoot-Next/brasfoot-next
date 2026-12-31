@@ -10,6 +10,8 @@ pub mod club_history;
 pub mod club_ranking;
 pub mod coaches;
 pub mod credits;
+#[cfg(feature = "store")]
+pub mod store;
 pub mod crest_art;
 pub mod crest_volume;
 pub mod career;

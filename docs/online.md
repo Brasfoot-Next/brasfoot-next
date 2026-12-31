@@ -11,7 +11,7 @@ Estado: implementado na branch `feat/online`, testado de ponta a ponta com dois 
 | Ritmo | Sessão ao vivo: todos conectados ao mesmo tempo. |
 | Infra | Um relay na Cloudflare (Worker + Durable Objects, plano grátis), que só repassa mensagens e mantém a lista de salas. Nada do jogo roda no servidor. |
 | Save | O `.bfn` é do anfitrião, que salva. Cada participante guarda uma cópia que se atualiza sozinha. |
-| Cópias | A cópia aparece em "Jogo salvo" marcada como online e só abre a sala. Para jogar sozinho, "Duplicar como carreira solo" cria um save separado. |
+| Cópias | A cópia aparece só em Multijogador, em "Suas salas", e só abre a sala; "Continuar" e "Jogo salvo" não a mostram. Para jogar sozinho, "Duplicar como carreira solo" cria um save separado. |
 | Entrada | Qualquer carreira vira sala; na tela inicial há um botão Multijogador para criar uma carreira nova já online. Quem entra escolhe um clube sem técnico humano e vira técnico dele. |
 | Identidade | Sem conta: cada jogador tem uma chave aleatória guardada no PC ou no navegador, e um apelido. É a chave que devolve o clube a quem voltar. |
 | Vagas | No máximo 8 técnicos humanos por sala. |

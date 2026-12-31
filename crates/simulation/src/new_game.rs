@@ -767,10 +767,9 @@ impl Sim<'_> {
         add(|g| &mut g.afc_champions_league, CompetitionKind::AfcChampionsLeague, 4, 3);
         add(|g| &mut g.concacaf_champions_cup, CompetitionKind::ConcacafChampionsCup, 4, 4);
         add(|g| &mut g.ofc_champions_league, CompetitionKind::OfcChampionsLeague, 4, 5);
-        // the numbers of `Sim::super_cup` and `Sim::intercontinental_cup`: titles are told apart by kind
-        add(|g| &mut g.super_cup_e, CompetitionKind::SuperCupE, 8, 1);
-        add(|g| &mut g.super_cup_d, CompetitionKind::SuperCupD, 8, 0);
-        add(|g| &mut g.intercontinental_cup, CompetitionKind::IntercontinentalCup, 5, 7);
+        self.super_cup(CompetitionKind::SuperCupE);
+        self.super_cup(CompetitionKind::SuperCupD);
+        self.intercontinental_cup();
     }
 }
 

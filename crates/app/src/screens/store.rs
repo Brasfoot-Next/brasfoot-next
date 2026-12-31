@@ -333,6 +333,7 @@ fn pick(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
             ui.set_width(list);
             egui::ScrollArea::vertical().id_salt("store-goods").auto_shrink([false, false]).show(ui, |ui| {
                 let size = vec2(((list - 2.0 * GAP) / 3.0).floor(), ((height - GAP) / 2.0).floor());
+                ui.spacing_mut().item_spacing.y = GAP;
                 for row in goods.chunks(3) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = GAP;
@@ -344,7 +345,6 @@ fn pick(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
                             }
                         }
                     });
-                    ui.add_space(GAP - ui.spacing().item_spacing.y);
                 }
             });
         });
@@ -370,7 +370,8 @@ fn pick(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), egui::Sense::hover());
                 ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, t.text("store-total", None), theme::bold(15.0), theme::TEXT);
                 ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, price(t, cents), theme::bold(26.0), theme::TEXT);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
+                ui.add_space((ui.available_height() - 34.0).max(0.0));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if controls::button(ui, &t.text("store-button-pay", None), Button::Primary, !picked.is_empty()).clicked() {
                         let name = if let [one] = picked.as_slice() { one.name.clone() } else { count(t, kind, picked.len()) };
                         let name = t.text("store-cart-name", Some(&args([("club", catalog.club_name(club).to_owned()), ("goods", name)])));
@@ -412,7 +413,7 @@ fn tile(ui: &mut egui::Ui, t: &Translator, good: &Good, size: egui::Vec2, has: b
 /// The payment's window; true once it is confirmed.
 fn payment(ctx: &egui::Context, cart: &Cart, t: &Translator, files: &GameFiles, open: &mut bool) -> bool {
     let mut paid = false;
-    motion::dialog(ctx, "store-payment", open, vec2(480.0, 430.0), form::frame(), |ui, open| {
+    motion::dialog(ctx, "store-payment", open, vec2(480.0, 380.0), form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::STORE), &t.text("store-pay-title", None)) {
             *open = false;
         }

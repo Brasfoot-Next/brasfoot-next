@@ -15,7 +15,7 @@ use crate::screens::career::CareerScreen;
 use crate::screens::findings;
 use crate::screens::form::{Question, Reply};
 use crate::screens::modkit::{self, Cell, GOLD, GOLD_DARK};
-use crate::screens::widgets;
+use crate::screens::widgets::{self, ClubPicture};
 use crate::layout::{self, Layout};
 use crate::{format, motion, theme};
 use crate::screens::controls;
@@ -244,15 +244,18 @@ fn section(ui: &mut egui::Ui, s: &CareerScreen, t: &Translator, title: &str, ite
     }
 }
 
-fn kpi(ui: &mut egui::Ui, title: &str, value: egui::text::LayoutJob, detail: &str) {
-    modkit::item(None, None).show(ui, |ui| {
+fn kpi(ui: &mut egui::Ui, picture: Option<ClubPicture>, title: &str, value: egui::text::LayoutJob, detail: &str) {
+    let card = modkit::item(None, None).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(egui::RichText::new(title).font(theme::bold(10.0)).color(theme::MUTED));
         ui.add_space(3.0);
         ui.label(value);
         ui.add_space(2.0);
-        ui.label(egui::RichText::new(detail).font(theme::regular(11.0)).color(theme::MUTED));
+        let mut job = egui::text::LayoutJob::simple_singleline(detail.to_owned(), theme::regular(11.0), theme::MUTED);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(widgets::card_text_width(ui, picture));
+        ui.label(job).on_hover_text(detail);
     });
+    widgets::paint_card_picture(ui, card.response.rect, picture);
 }
 
 fn plain(text: &str) -> egui::text::LayoutJob {
@@ -281,13 +284,14 @@ fn performance_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Manageme
         if form.text.is_empty() {
             form = plain(" ");
         }
-        kpi(&mut cols[0], &t.text("management-kpi-form", Some(&args([("games", recent.len().to_string())]))), form, &t.text("management-kpi-form-detail", None));
+        kpi(&mut cols[0], None, &t.text("management-kpi-form", Some(&args([("games", recent.len().to_string())]))), form, &t.text("management-kpi-form-detail", None));
         let before = if a.ppg_before >= 0.0 { t.text("management-kpi-ppg-before", Some(&args([("before", format::decimal(t, a.ppg_before, 1))]))) } else { t.text("management-kpi-ppg-first", None) };
-        kpi(&mut cols[1], &t.text("management-kpi-ppg", None), plain(&format::decimal(t, a.ppg_recent, 1)), &before);
+        kpi(&mut cols[1], Some(ClubPicture::Points), &t.text("management-kpi-ppg", None), plain(&format::decimal(t, a.ppg_recent, 1)), &before);
         let (scored, conceded): (i32, i32) = a.window.iter().fold((0, 0), |(f, c), g| (f + g.scored, c + g.conceded));
         let diff = scored - conceded;
         kpi(
             &mut cols[2],
+            Some(ClubPicture::Goals),
             &t.text("management-kpi-goals", Some(&args([("games", a.window.len().to_string())]))),
             plain(&t.text("management-kpi-goals-value", Some(&args([("for", scored.to_string()), ("against", conceded.to_string())])))),
             &t.text("management-kpi-goals-detail", Some(&args([("sign", if diff >= 0 { "+" } else { "" }.to_owned()), ("difference", diff.to_string())]))),
@@ -295,12 +299,13 @@ fn performance_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut Manageme
         if a.expected >= 0.0 {
             kpi(
                 &mut cols[3],
+                Some(ClubPicture::Target),
                 &t.text("management-kpi-expected", None),
                 plain(&t.text("management-kpi-expected-value", Some(&args([("points", a.expected_points.to_string()), ("expected", format::decimal(t, a.expected, 0))])))),
                 &t.text("management-kpi-expected-detail", Some(&args([("games", a.expected_games.to_string())]))),
             );
         } else {
-            kpi(&mut cols[3], &t.text("management-kpi-expected", None), plain("?"), &t.text("management-kpi-expected-locked", None));
+            kpi(&mut cols[3], Some(ClubPicture::Target), &t.text("management-kpi-expected", None), plain("?"), &t.text("management-kpi-expected-locked", None));
         }
     });
     ui.add_space(4.0);

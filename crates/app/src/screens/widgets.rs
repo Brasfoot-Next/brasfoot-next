@@ -1017,6 +1017,21 @@ pub enum ClubPicture {
     Fitness,
     Trial,
     Scouting,
+    Result,
+    Payroll,
+    Forecast,
+    Bank,
+    Owner,
+    Tickets,
+    Sales,
+    Signings,
+    Prizes,
+    Fines,
+    Stadium,
+    Coins,
+    Points,
+    Goals,
+    Target,
 }
 
 /// The picture of something of the club, dim when it is out of reach; false in the classic layout.
@@ -1040,8 +1055,39 @@ pub fn paint_club_picture(ui: &egui::Ui, rect: egui::Rect, which: ClubPicture, r
         ClubPicture::Fitness => picture!("fitness"),
         ClubPicture::Trial => picture!("trial"),
         ClubPicture::Scouting => picture!("scouting"),
+        ClubPicture::Result => picture!("career"),
+        ClubPicture::Payroll => picture!("payroll"),
+        ClubPicture::Forecast => picture!("forecast"),
+        ClubPicture::Bank => picture!("bank"),
+        ClubPicture::Owner => picture!("owner"),
+        ClubPicture::Tickets => picture!("tickets"),
+        ClubPicture::Sales => picture!("listed"),
+        ClubPicture::Signings => picture!("signings"),
+        ClubPicture::Prizes => Some(("bytes://menu/awards.png", &include_bytes!("../../assets/menu/awards.png")[..])),
+        ClubPicture::Fines => picture!("fines"),
+        ClubPicture::Stadium => Some(("bytes://menu/stadium.png", &include_bytes!("../../assets/menu/stadium.png")[..])),
+        ClubPicture::Coins => Some(("bytes://menu/finances.png", &include_bytes!("../../assets/menu/finances.png")[..])),
+        ClubPicture::Points => picture!("points"),
+        ClubPicture::Goals => Some(("bytes://opening/ball.png", &include_bytes!("../../assets/opening/ball.png")[..])),
+        ClubPicture::Target => picture!("target"),
     };
     menu::modern_picture(ui.painter(), rect, picture, reached)
+}
+
+/// The picture in the corner of a card of numbers, and the room the texts leave for it.
+const CARD_PICTURE: f32 = 42.0;
+
+/// The width the texts of a card of numbers may take, with or without a picture in its corner.
+pub fn card_text_width(ui: &egui::Ui, picture: Option<ClubPicture>) -> f32 {
+    let pictured = picture.is_some() && layout::current() == Layout::Modern;
+    ui.available_width() - if pictured { CARD_PICTURE + 4.0 } else { 0.0 }
+}
+
+pub fn paint_card_picture(ui: &egui::Ui, card: egui::Rect, picture: Option<ClubPicture>) {
+    if let Some(picture) = picture {
+        let center = egui::pos2(card.right() - 8.0 - CARD_PICTURE / 2.0, card.center().y);
+        paint_club_picture(ui, egui::Rect::from_center_size(center, egui::Vec2::splat(CARD_PICTURE)), picture, true);
+    }
 }
 
 /// What a level (0 to 5) of the training centre, of the academy or of the marketing looks like, dim

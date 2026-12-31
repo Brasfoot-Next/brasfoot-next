@@ -15,7 +15,8 @@ use crate::screens::controls::{self, Kind as Button};
 use crate::screens::pitch::{Kits, kit_texture};
 use crate::screens::{crest_volume, form, menu, widgets};
 use crate::store::{self, Catalog, Good, Kind, Look};
-use crate::{format, glyphs, motion, theme};
+use crate::format::{self, price};
+use crate::{glyphs, motion, theme};
 
 const GAP: f32 = 14.0;
 const COLUMNS: usize = 4;
@@ -137,10 +138,6 @@ fn now() -> i64 {
     web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-fn price(t: &Translator, cents: u32) -> String {
-    t.text("store-price", Some(&args([("amount", format!("{},{:02}", cents / 100, cents % 100))])))
-}
-
 fn group_name(t: &Translator, catalog: &Catalog, kind: Kind, club: &str) -> String {
     let key = match kind {
         Kind::Crest => "store-group-crests",
@@ -248,7 +245,7 @@ pub fn window(s: &mut CareerScreen, state: &mut StoreState, ctx: &egui::Context,
 
 /// Dims a window that has another in front and takes its clicks; true when it was clicked. The
 /// backdrop of `motion::dialog` is under every window, not only the one it belongs to.
-fn behind(ui: &mut egui::Ui) -> bool {
+pub(super) fn behind(ui: &mut egui::Ui) -> bool {
     let rect = ui.max_rect().expand(form::frame().inner_margin.sum().max_elem().max(32.0) / 2.0);
     let cover = ui.interact(rect, ui.scope_id().with("behind"), egui::Sense::click_and_drag());
     ui.painter().with_clip_rect(rect).rect_filled(rect, 12.0, Color32::from_black_alpha(110));
@@ -619,7 +616,7 @@ fn rehearsal_code(painter: &egui::Painter, rect: Rect, text: &str) {
 }
 
 /// What was bought: each club's crests and kits, and which one is in use.
-fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, files: &GameFiles) {
+fn mine(ui: &mut egui::Ui, s: &mut CareerScreen, catalog: &Catalog, t: &Translator, files: &GameFiles) {
     let mut any = false;
     for (kind, club) in catalog.groups() {
         let goods: Vec<(&Good, i64)> = catalog.of(kind, &club).filter_map(|g| Some((g, store::with(|s| s.bought(&g.id))?))).collect();
@@ -647,8 +644,12 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
                             Kind::Crest => files.season_crest(ui.ctx(), &club),
                             Kind::Kit => files.kit(ui.ctx(), &club, 2),
                         };
-                        if let Some(choice) = choices(ui, t, &goods, own, used.as_deref(), if kind == Kind::Kit { vec2(138.0, 106.0) } else { vec2(114.0, 84.0) }) {
+                        if let Some(choice) = choices(ui, t, &goods, (true, own), used.as_deref(), if kind == Kind::Kit { vec2(138.0, 106.0) } else { vec2(114.0, 84.0) }) {
                             store::with(|s| s.put_in_use(kind, &club, choice.as_deref()));
+                            // as in the wardrobe: the kit picked is the one to play in
+                            if kind == Kind::Kit && choice.is_some() {
+                                s.career.world.clubs.iter_mut().filter(|c| c.human && c.file_ref == club).for_each(|c| c.kit = 2);
+                            }
                         }
                     });
                 });
@@ -661,12 +662,13 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
     }
 }
 
-/// The season's own and the bought ones side by side, `used` marked. `Some(None)` is the season's.
-fn choices(ui: &mut egui::Ui, t: &Translator, goods: &[&Good], own: Option<String>, used: Option<&str>, size: egui::Vec2) -> Option<Option<String>> {
+/// The season's own (when `season`) and the bought ones side by side, `used` marked. `Some(None)`
+/// is the season's.
+fn choices(ui: &mut egui::Ui, t: &Translator, goods: &[&Good], (season, own): (bool, Option<String>), used: Option<&str>, size: egui::Vec2) -> Option<Option<String>> {
     let mut picked = None;
     ui.spacing_mut().item_spacing.x = 8.0;
     let bought = goods.iter().any(|g| g.detail.is_some());
-    if choice(ui, &t.text("store-season-own", None), bought.then_some(""), used.is_none(), size, |ui, rect| own.iter().for_each(|uri| paint_picture(ui, uri, rect))) {
+    if season && choice(ui, &t.text("store-season-own", None), bought.then_some(""), used.is_none(), size, |ui, rect| own.iter().for_each(|uri| paint_picture(ui, uri, rect))) {
         picked = Some(None);
     }
     for good in goods {
@@ -710,10 +712,21 @@ pub struct Wardrobe {
 }
 
 impl Wardrobe {
-    /// `None` when the club has no bought kit: the third is then picked as the other two.
-    pub fn of(club: &str) -> Option<Self> {
-        store::with(|s| s.owns_any(Kind::Kit, club).then(|| Wardrobe { picked: s.in_use(Kind::Kit, club).map(str::to_owned) }))
+    /// `None` when the club has no bought kit: the third is then picked as the other two. With
+    /// no third of its own, the newest bought one starts picked.
+    pub fn of(ctx: &egui::Context, files: &GameFiles, club: &str) -> Option<Self> {
+        let newest = newest_kit(club)?;
+        let used = store::with(|s| s.in_use(Kind::Kit, club).map(str::to_owned));
+        Some(Wardrobe { picked: used.or_else(|| files.kit(ctx, club, 2).is_none().then_some(newest)) })
     }
+}
+
+/// The newest of the kits bought for a club.
+fn newest_kit(club: &str) -> Option<String> {
+    let catalog = store::with(|s| s.catalog());
+    let mut goods: Vec<&Good> = catalog.of(Kind::Kit, club).filter(|g| owned(&g.id)).collect();
+    newest_first(&mut goods);
+    goods.first().map(|g| g.id.clone())
 }
 
 /// A club's kits to choose from: the season's, with the bought one in the third's place.
@@ -725,11 +738,19 @@ pub fn kits_to_choose(ctx: &egui::Context, files: &GameFiles, club: &str) -> Kit
     kits
 }
 
+/// What stands in the third's place of a club without one, none of the bought ones in use yet:
+/// the way to the wardrobe.
+pub fn kit_to_offer(ctx: &egui::Context, club: &str) -> Option<egui::TextureId> {
+    let id = newest_kit(club)?;
+    kit_texture(ctx, store::with(|s| s.picture(ctx, &id, Look::Worn))?)
+}
+
 /// True when the club is to play in the kit picked, already the third.
 pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files: &GameFiles, club: &str, open: &mut bool) -> bool {
     let catalog = store::with(|s| s.catalog());
     let mut goods: Vec<&Good> = catalog.of(Kind::Kit, club).filter(|g| owned(&g.id)).collect();
     newest_first(&mut goods);
+    let own = files.kit(ctx, club, 2);
     let mut wear = false;
     // four in a row, two rows seen at a time
     const TILE: egui::Vec2 = vec2(230.0, 226.0);
@@ -743,7 +764,7 @@ pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files
         egui::ScrollArea::vertical().id_salt("wardrobe").max_height(ui.available_height() - 48.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                if let Some(choice) = choices(ui, t, &goods, files.kit(ui.ctx(), club, 2), state.picked.as_deref(), TILE) {
+                if let Some(choice) = choices(ui, t, &goods, (own.is_some(), own.clone()), state.picked.as_deref(), TILE) {
                     state.picked = choice;
                 }
             });
@@ -755,5 +776,6 @@ pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files
         }
         *open &= !cancel && !confirm;
     });
+    keep_in_front(ctx, "wardrobe");
     wear
 }

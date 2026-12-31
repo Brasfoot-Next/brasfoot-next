@@ -127,6 +127,12 @@ pub fn window(s: &mut CareerScreen, state: &mut Option<LineupState>, ctx: &egui:
     }
     motion::dialog(ctx, "lineup", open, motion::DialogSize::Large, frame, |ui, open| {
         body(s, state, ui, t, files, open);
+        #[cfg(feature = "store")]
+        if let Some(st) = state.as_mut().filter(|st| st.wardrobe.is_some())
+            && super::store::behind(ui)
+        {
+            st.wardrobe = None;
+        }
     });
     #[cfg(feature = "store")]
     if let Some(st) = state.as_mut()
@@ -225,11 +231,15 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
                 // the bought kit shows in the third's place even while another is worn
                 #[cfg(feature = "store")]
                 let kits = super::store::kits_to_choose(ui.ctx(), files, &club.file_ref);
-                if let Some(kit) = kit_choice(ui, t, &kits, club.kit) {
+                #[cfg(feature = "store")]
+                let offered = super::store::kit_to_offer(ui.ctx(), &club.file_ref);
+                #[cfg(not(feature = "store"))]
+                let offered = None;
+                if let Some(kit) = kit_choice(ui, t, &kits, offered, club.kit) {
                     // with bought kits, the third is picked among them
                     #[cfg(feature = "store")]
                     {
-                        state.wardrobe = (kit == 2).then(|| super::store::Wardrobe::of(&club.file_ref)).flatten();
+                        state.wardrobe = (kit == 2).then(|| super::store::Wardrobe::of(ui.ctx(), files, &club.file_ref)).flatten();
                     }
                     #[cfg(feature = "store")]
                     let waits = state.wardrobe.is_some();
@@ -267,7 +277,11 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
     });
     drop_dragged(state, ui, t, &s.career.world, &kits, &targets);
     // bz: the space bar plays, like the button, but not in the middle of a saved tactic's name
-    if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Space)) {
+    #[cfg(feature = "store")]
+    let covered = state.wardrobe.is_some();
+    #[cfg(not(feature = "store"))]
+    let covered = false;
+    if !covered && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Space)) {
         play = true;
     }
 
@@ -607,7 +621,8 @@ fn left_out(state: &mut LineupState, ui: &mut egui::Ui, t: &Translator, world: &
 }
 
 /// Not in the original: the kit the club plays in, of the ones it has; the one clicked, if any.
-fn kit_choice(ui: &mut egui::Ui, t: &Translator, kits: &Kits, chosen: i32) -> Option<usize> {
+/// `offered` shows faded in the third's place when the club has none.
+fn kit_choice(ui: &mut egui::Ui, t: &Translator, kits: &Kits, offered: Option<egui::TextureId>, chosen: i32) -> Option<usize> {
     const MARGIN: f32 = 10.0;
     let current = super::pitch::worn(kits, chosen).0;
     let mut clicked = None;
@@ -619,14 +634,15 @@ fn kit_choice(ui: &mut egui::Ui, t: &Translator, kits: &Kits, chosen: i32) -> Op
         let size = vec2((ui.available_width() - 16.0) / 3.0, ui.available_height());
         ui.horizontal(|ui| {
             for (i, kit) in kits.iter().enumerate() {
-                let Some(kit) = *kit else { continue };
+                let faded = kit.is_none();
+                let Some(kit) = kit.or(offered.filter(|_| i == 2)) else { continue };
                 let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
                 let on = current == Some(i);
                 let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
                 ui.painter().rect_filled(rect, 8.0, if on { theme::SELECTION } else { motion::mix(theme::CARD, theme::HOVER, hover) });
                 ui.painter().rect_stroke(rect, 8.0, Stroke::new(if on { 1.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::BORDER }), egui::StrokeKind::Inside);
                 let side = (size.y - 4.0).min(62.0);
-                ui.painter().image(kit, Rect::from_center_size(rect.center(), vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(kit, Rect::from_center_size(rect.center(), vec2(side, side)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE.gamma_multiply(if faded { 0.35 } else { 1.0 }));
                 if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     clicked = Some(i);
                 }

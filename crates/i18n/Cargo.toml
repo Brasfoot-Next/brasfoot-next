@@ -3,6 +3,10 @@ name = "neofoot-i18n"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# the texts of the store (crates/app, feature `store`), out of the released catalogs
+store = []
+
 [dependencies]
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"

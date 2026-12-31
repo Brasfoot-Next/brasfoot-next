@@ -5,13 +5,70 @@
 //! The goods are not part of the game: they come from `store/catalog.json` in the data folder,
 //! with their pictures beside it. What was bought is kept in `store/purchases.json`, for every
 //! career, and only changes pictures: nothing in a save depends on it.
+//!
+//! Only on the desktop for now ([`AVAILABLE`]): the browser has no data folder.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};
+
+use crate::notices::{self, Notice, Text};
+
+/// Whether this build can keep a store: the web build has the feature's code, not its files.
+pub const AVAILABLE: bool = cfg!(not(target_arch = "wasm32"));
+
+/// The files of the store's folder; `None` for one that is not there.
+#[cfg(not(target_arch = "wasm32"))]
+mod disk {
+    use std::io::{ErrorKind, Result};
+    use std::path::Path;
+
+    pub fn read(path: &Path) -> Result<Option<Vec<u8>>> {
+        match std::fs::read(path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Written aside first, so that a crash never leaves half a file.
+    pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let aside = path.with_extension("json.new");
+        std::fs::write(&aside, bytes)?;
+        std::fs::rename(&aside, path)
+    }
+
+    /// Keeps a file that cannot be understood under another name, never over an older one.
+    pub fn set_aside(path: &Path) -> Result<()> {
+        let free = (1..).map(|n| path.with_extension(format!("broken-{n}.json"))).find(|p| !p.exists()).expect("a free name");
+        std::fs::rename(path, free)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod disk {
+    use std::io::{ErrorKind, Result};
+    use std::path::Path;
+
+    pub fn read(_: &Path) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    pub fn write(_: &Path, _: &[u8]) -> Result<()> {
+        Err(ErrorKind::Unsupported.into())
+    }
+
+    pub fn set_aside(_: &Path) -> Result<()> {
+        Err(ErrorKind::Unsupported.into())
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,7 +98,7 @@ pub struct Good {
     #[serde(default)]
     pub worn: Option<String>,
     /// The goalkeeper's kit of the same collection, sold with it, as the two pictures above;
-    /// without one he plays in the team's.
+    /// without one he plays in another of the season's.
     #[serde(default)]
     pub keeper: Option<String>,
     #[serde(default)]
@@ -85,11 +142,19 @@ pub struct Catalog {
     pub goods: Vec<Good>,
     #[serde(default)]
     pub bundles: Vec<Bundle>,
+    /// The place of each good, by its id.
+    #[serde(skip)]
+    places: HashMap<String, usize>,
 }
 
 impl Catalog {
+    fn indexed(mut self) -> Self {
+        self.places = self.goods.iter().enumerate().map(|(i, g)| (g.id.clone(), i)).collect();
+        self
+    }
+
     pub fn good(&self, id: &str) -> Option<&Good> {
-        self.goods.iter().find(|g| g.id == id)
+        self.goods.get(*self.places.get(id)?)
     }
 
     /// The crests or the kits of a club, in the catalog's order.
@@ -127,6 +192,8 @@ pub struct Store {
     dir: PathBuf,
     catalog: Arc<Catalog>,
     purchases: Purchases,
+    /// The purchases could not be read nor set aside: writing would lose them.
+    locked: bool,
     /// The pictures already handed to egui, and whether they could be read.
     pictures: HashSet<String>,
     missing: HashSet<String>,
@@ -134,16 +201,30 @@ pub struct Store {
 
 impl Store {
     pub fn open(dir: PathBuf) -> Self {
-        fn read<T: Default + serde::de::DeserializeOwned>(path: PathBuf) -> T {
-            let Ok(text) = std::fs::read_to_string(&path) else { return T::default() };
-            serde_json::from_str(&text).unwrap_or_else(|e| {
-                log::error!("{}: {e}", path.display());
-                T::default()
-            })
-        }
-        let catalog = Arc::new(read(dir.join("catalog.json")));
-        let purchases = read(dir.join("purchases.json"));
-        Store { dir, catalog, purchases, pictures: HashSet::new(), missing: HashSet::new() }
+        let catalog = match disk::read(&dir.join("catalog.json")).map_err(|e| e.to_string()).and_then(|b| b.map_or(Ok(Catalog::default()), |b| serde_json::from_slice(&b).map_err(|e| e.to_string()))) {
+            Ok(catalog) => catalog,
+            Err(e) => {
+                warn("store-catalog-unreadable", &e);
+                Catalog::default()
+            }
+        };
+        let path = dir.join("purchases.json");
+        let (purchases, locked) = match disk::read(&path) {
+            Ok(None) => (Purchases::default(), false),
+            Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
+                Ok(purchases) => (purchases, false),
+                // kept under another name: what is bought from here on does not write over it
+                Err(e) => {
+                    warn("store-purchases-unreadable", &e.to_string());
+                    (Purchases::default(), disk::set_aside(&path).is_err())
+                }
+            },
+            Err(e) => {
+                warn("store-purchases-unreadable", &e.to_string());
+                (Purchases::default(), true)
+            }
+        };
+        Store { dir, catalog: Arc::new(catalog.indexed()), purchases, locked, pictures: HashSet::new(), missing: HashSet::new() }
     }
 
     pub fn catalog(&self) -> Arc<Catalog> {
@@ -197,14 +278,13 @@ impl Store {
     }
 
     fn save(&self) {
-        let written = serde_json::to_vec_pretty(&self.purchases).map_err(|e| e.to_string()).and_then(|bytes| {
-            std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-            // written aside first, so that a crash never leaves half a file
-            let (path, aside) = (self.dir.join("purchases.json"), self.dir.join("purchases.json.new"));
-            std::fs::write(&aside, bytes).and_then(|()| std::fs::rename(&aside, &path)).map_err(|e| e.to_string())
-        });
+        let written = if self.locked {
+            Err("purchases.json".to_owned())
+        } else {
+            serde_json::to_vec_pretty(&self.purchases).map_err(|e| e.to_string()).and_then(|bytes| disk::write(&self.dir.join("purchases.json"), &bytes).map_err(|e| e.to_string()))
+        };
         if let Err(e) = written {
-            log::error!("the purchases were not saved: {e}");
+            warn("store-purchases-not-saved", &e);
         }
     }
 
@@ -218,7 +298,7 @@ impl Store {
         if self.missing.contains(&uri) {
             return None;
         }
-        match std::fs::read(self.dir.join(file)) {
+        match disk::read(&self.dir.join(file)).and_then(|b| b.ok_or(std::io::ErrorKind::NotFound.into())) {
             Ok(bytes) => {
                 ctx.include_bytes(uri.clone(), bytes);
                 self.pictures.insert(uri.clone());
@@ -233,15 +313,32 @@ impl Store {
     }
 }
 
+/// Tells on the screen that a file of the store failed, and why.
+fn warn(key: &'static str, why: &str) {
+    log::error!("{key}: {why}");
+    notices::push(Notice::new(notices::Kind::Error, Text::key(key)).body(Text::Plain(why.to_owned())));
+}
+
+static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| {
+    let store = Store::open(crate::game_files::data_dir().join("store"));
+    CRESTS.store(!store.purchases.crests.is_empty(), Ordering::Relaxed);
+    Mutex::new(store)
+});
+/// Whether any club uses a bought crest: every crest of every frame asks.
+static CRESTS: AtomicBool = AtomicBool::new(false);
+
 /// The store of this computer.
 pub fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
-    static STORE: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::open(crate::game_files::data_dir().join("store"))));
-    f(&mut STORE.lock().unwrap_or_else(|e| e.into_inner()))
+    let mut store = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    let answer = f(&mut store);
+    CRESTS.store(!store.purchases.crests.is_empty(), Ordering::Relaxed);
+    answer
 }
 
 /// The bought crest a club uses, as an egui URI.
 pub fn crest(ctx: &egui::Context, club: &str) -> Option<String> {
-    used(ctx, Kind::Crest, club, Look::Shelf)
+    LazyLock::force(&STORE);
+    CRESTS.load(Ordering::Relaxed).then(|| used(ctx, Kind::Crest, club, Look::Shelf)).flatten()
 }
 
 /// The bought kit that takes the place of a club's third, as an egui URI.
@@ -249,9 +346,9 @@ pub fn third_kit(ctx: &egui::Context, club: &str) -> Option<String> {
     used(ctx, Kind::Kit, club, Look::Worn)
 }
 
-/// The goalkeeper's kit when the club plays in the bought one: the team's when it has none.
+/// The goalkeeper's kit sold with the bought one in use, if it has one.
 pub fn keeper_kit(ctx: &egui::Context, club: &str) -> Option<String> {
-    used(ctx, Kind::Kit, club, Look::KeeperWorn).or_else(|| third_kit(ctx, club))
+    used(ctx, Kind::Kit, club, Look::KeeperWorn)
 }
 
 fn used(ctx: &egui::Context, kind: Kind, club: &str, look: Look) -> Option<String> {
@@ -320,6 +417,18 @@ mod tests {
         assert_eq!(file("old-kit", Look::KeeperWorn), None);
         assert_eq!(file("older-kit", Look::Worn), Some("c.png"));
         assert_eq!(file("older-kit", Look::KeeperWorn), Some("c-keeper.png"));
+    }
+
+    #[test]
+    fn purchases_that_cannot_be_read_are_not_written_over() {
+        let (dir, _) = store();
+        for (n, broken) in ["{ \"bought\": ", "{ \"bought\": 3 }"].into_iter().enumerate() {
+            std::fs::write(dir.path().join("purchases.json"), broken).unwrap();
+            let mut store = Store::open(dir.path().to_owned());
+            store.buy(&["old-kit".to_owned()], 5);
+            assert_eq!(std::fs::read_to_string(dir.path().join(format!("purchases.broken-{}.json", n + 1))).unwrap(), broken);
+            assert_eq!(Store::open(dir.path().to_owned()).bought("old-kit"), Some(5));
+        }
     }
 
     #[test]

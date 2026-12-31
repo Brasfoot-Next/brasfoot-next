@@ -49,6 +49,12 @@ pub fn money(t: &Translator, value: i64) -> String {
     format!("{big} {rest}")
 }
 
+/// Not in the original: real money, in the store. "R$ 1,00".
+#[cfg(feature = "store")]
+pub fn price(t: &Translator, cents: u32) -> String {
+    t.text("store-price", Some(&args([("amount", format!("{},{:02}", cents / 100, cents % 100))])))
+}
+
 /// Port of `best.C.a(double, int)`: "850 mil", "1.2M", "35M".
 pub fn compact_money(t: &Translator, value: i64) -> String {
     fn step(t: &Translator, value: f64, unit: usize) -> String {

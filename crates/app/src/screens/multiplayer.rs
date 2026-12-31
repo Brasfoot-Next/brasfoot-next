@@ -518,7 +518,7 @@ impl MultiplayerScreen {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    let (badge, _) = ui.allocate_exact_size(vec2(36.0, 36.0), egui::Sense::hover());
+                    let (badge, _) = ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());
                     let badge_color = if self.identity.account.is_some() {
                         GOLD
                     } else if named {
@@ -527,25 +527,19 @@ impl MultiplayerScreen {
                         theme::WARN
                     };
                     ui.painter().rect_filled(badge, 8.0, badge_color.gamma_multiply(0.18));
-                    widgets::paint_glyph(ui.painter(), badge.shrink(8.0), glyphs::COACHES, badge_color);
-                    ui.add_space(8.0);
-                    ui.vertical(|ui| {
-                        if let Some(acc) = &self.identity.account {
-                            let active_count = self.profile.as_ref().map_or(0, |p| p.active_rooms.len());
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(t.text("online-hub-account-connected", Some(&args([("handle", acc.handle.clone())])))).font(theme::bold(13.0)).color(GOLD));
-                                pill(ui, &t.text("online-hub-active-limit", Some(&args([("count", active_count.to_string())]))), theme::ACCENT);
-                            });
-                            ui.label(RichText::new(t.text("online-your-name-saved", None)).font(theme::regular(11.5)).color(theme::MUTED));
-                        } else {
-                            ui.label(RichText::new(t.text("online-your-name", None)).font(theme::bold(13.0)).color(theme::TEXT));
-                            if named {
-                                ui.label(RichText::new(t.text("online-hub-login-required", None)).font(theme::regular(11.5)).color(theme::MUTED));
-                            } else {
-                                ui.label(RichText::new(t.text("online-your-name-required", None)).font(theme::regular(11.5)).color(theme::WARN));
-                            }
-                        }
-                    });
+                    widgets::paint_glyph(ui.painter(), badge.shrink(7.0), glyphs::COACHES, badge_color);
+                    ui.add_space(6.0);
+                    if let Some(acc) = &self.identity.account {
+                        let active_count = self.profile.as_ref().map_or(0, |p| p.active_rooms.len());
+                        ui.label(
+                            RichText::new(t.text("online-hub-account-connected", Some(&args([("handle", acc.handle.clone())]))))
+                                .font(theme::bold(13.5))
+                                .color(GOLD),
+                        );
+                        pill(ui, &t.text("online-hub-active-limit", Some(&args([("count", active_count.to_string())]))), theme::ACCENT);
+                    } else {
+                        ui.label(RichText::new(t.text("online-your-name", None)).font(theme::bold(13.5)).color(theme::TEXT));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.identity.account.is_some() {
                             if controls::compact_button(ui, &t.text("online-hub-logout", None), Kind::Secondary, true).clicked() {
@@ -564,17 +558,30 @@ impl MultiplayerScreen {
                         {
                             self.start_discord_login(ctx);
                         }
-                        let edit = egui::TextEdit::singleline(&mut self.identity.name)
-                            .desired_width(170.0)
-                            .char_limit(24)
-                            .font(theme::regular(13.0))
-                            .margin(vec2(10.0, 6.0))
-                            .hint_text(t.text("online-your-name-hint", None));
-                        let response = ui.add(edit);
-                        if response.lost_focus() || response.changed() {
-                            self.identity.save();
-                        }
                     });
+                });
+
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let edit = egui::TextEdit::singleline(&mut self.identity.name)
+                        .desired_width(210.0)
+                        .char_limit(24)
+                        .font(theme::regular(13.0))
+                        .margin(vec2(10.0, 6.0))
+                        .hint_text(t.text("online-your-name-hint", None));
+                    let response = ui.add(edit);
+                    if response.lost_focus() || response.changed() {
+                        self.identity.save();
+                    }
+                    ui.add_space(8.0);
+                    let (note, color) = if self.identity.account.is_some() {
+                        (t.text("online-your-name-saved", None), theme::MUTED)
+                    } else if named {
+                        (t.text("online-hub-login-required", None), theme::MUTED)
+                    } else {
+                        (t.text("online-your-name-required", None), theme::WARN)
+                    };
+                    ui.add(egui::Label::new(RichText::new(note).font(theme::regular(11.5)).color(color)).wrap());
                 });
             });
     }

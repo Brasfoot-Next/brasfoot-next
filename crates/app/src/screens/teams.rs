@@ -668,9 +668,9 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
     columns.push(("squad-column-rating", 48.0));
 
     columns.extend([
-        ("squad-column-salary", 80.0),
-        ("squad-column-value", 80.0),
-        ("squad-column-traits", 55.0),
+        ("squad-column-salary", 72.0),
+        ("squad-column-value", 94.0),
+        ("squad-column-traits", widgets::traits_column()),
         ("squad-column-career-goals", 32.0),
         ("squad-column-assists", 30.0),
         ("squad-column-age", 32.0),
@@ -840,8 +840,7 @@ fn squad_table(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator, files: &
             // Car.
             let w_car = widths[col_idx];
             let cell = egui::Rect::from_min_size(egui::pos2(cur_x, rect.top()), egui::vec2(w_car, rect.height()));
-            let traits_str = format!("{}/{}", widgets::trait_short(t, pl.trait1), widgets::trait_short(t, pl.trait2));
-            painter.text(cell.center(), egui::Align2::CENTER_CENTER, traits_str, theme::regular(10.0), theme::TEXT);
+            widgets::paint_traits_cell(painter, t, cell, [pl.trait1, pl.trait2], theme::regular(10.0), theme::TEXT);
             cur_x += w_car;
             col_idx += 1;
 

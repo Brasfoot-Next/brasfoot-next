@@ -495,7 +495,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     columns.extend([
         (Some(Column::Value), t.text("player-search-column-value", None), 58.0),
         (Some(Column::Salary), t.text("player-search-column-salary", None), 62.0),
-        (None, t.text("player-search-column-traits", None), 62.0),
+        (None, t.text("player-search-column-traits", None), widgets::traits_column() + 4.0),
         (Some(Column::CareerGoals), t.text("player-search-column-cards-goals", None), 34.0),
         // for sale and for loan
         (None, String::new(), 40.0),
@@ -650,7 +650,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
             }
             center(next(), format::compact_money(t, pl.market_value as i64));
             center(next(), format::compact_money(t, pl.salary as i64));
-            center(next(), format!("{}/{}", widgets::trait_short(t, pl.trait1), widgets::trait_short(t, pl.trait2)));
+            widgets::paint_traits_cell(painter, t, next(), [pl.trait1, pl.trait2], theme::regular(11.0), theme::TEXT);
             center(next(), pl.career_goals.to_string());
             let cell = next();
             let marks: Vec<(Mark, &str)> = [(pl.listed_for_sale, Mark::ForSale, "player-status-for-sale"), (pl.listed_for_loan, Mark::Loan, "player-status-for-loan")]

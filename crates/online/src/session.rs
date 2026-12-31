@@ -286,6 +286,15 @@ impl Host {
             if self.banned.contains(&key) {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Banned))], None);
             }
+            // Re-attach by official account_id if the player logged in from another device/browser
+            // with a different local key, preserving their club & coach automatically!
+            if self.room.member(&key).is_none()
+                && let Some(aid) = account_id.as_deref().filter(|s| !s.is_empty())
+                && let Some(m) = self.room.members.iter_mut().find(|m| m.account_id.as_deref() == Some(aid))
+            {
+                let old_key = std::mem::replace(&mut m.key, key.clone());
+                self.peers.retain(|_, k| *k != old_key);
+            }
             let existing = self.room.member(&key).is_some();
             if !existing {
                 if self.room.rules.official && account_id.as_deref().is_none_or(|s| s.is_empty()) {

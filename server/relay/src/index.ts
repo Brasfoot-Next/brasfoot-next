@@ -579,7 +579,14 @@ export class Room {
   }
 
   private async load(): Promise<Settings | null> {
-    if (!this.settings) this.settings = (await this.state.storage.get<Settings>("settings")) ?? null;
+    if (!this.settings) {
+      const s = (await this.state.storage.get<Settings>("settings")) ?? null;
+      if (s && s.official && s.format === "daily" && s.title.includes(" Diária")) {
+        s.title = s.title.replace(" Diária", " Semanal");
+        await this.state.storage.put("settings", s);
+      }
+      this.settings = s;
+    }
     return this.settings;
   }
 

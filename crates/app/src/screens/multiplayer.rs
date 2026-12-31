@@ -784,7 +784,7 @@ impl MultiplayerScreen {
                 glyphs::CALENDAR,
                 &t.text("online-hub-daily-title", None),
                 &t.text("online-hub-daily-desc", None),
-                &[("RITMO", "6 rodadas/dia"), ("TEMPORADA", "7 dias"), ("AFK", "5 rodadas")],
+                &[("RITMO", "6 rodadas/dia"), ("CICLO", "Seg a Dom"), ("AFK", "5 rodadas")],
                 &catalog.daily_rooms,
                 authed,
                 can_join,
@@ -1621,8 +1621,8 @@ fn official_rules_guide(ui: &mut egui::Ui) {
                     ui.add_space(5.0);
                     guide_item(
                         ui,
-                        "Liga Semanal (7 dias)",
-                        "6 rodadas por dia nos horários fixos 10h, 13h, 16h, 19h, 21h e 23h (BRT). Você escala quando puder e pode fechar o jogo: o servidor da Cloudflare simula sozinho no horário. Libera o clube após 5 rodadas AFK.",
+                        "Liga Semanal (Segunda a Domingo)",
+                        "Toda segunda 00h (BRT) começa uma nova liga destaque. São 6 rodadas por dia nos horários fixos 10h, 13h, 16h, 19h, 21h e 23h (BRT). Você escala quando puder e pode fechar o jogo: o servidor da Cloudflare simula sozinho no horário. Libera o clube após 5 rodadas AFK.",
                     );
                     ui.add_space(6.0);
                     guide_item(

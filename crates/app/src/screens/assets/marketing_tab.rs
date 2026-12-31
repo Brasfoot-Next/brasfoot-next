@@ -10,18 +10,19 @@ use neofoot_systems::assets::{self as sys, CAMPAIGN_COST, CAMPAIGN_MARKETING, MA
 use eframe::egui::{self, Align2, Color32, Rect, pos2, vec2};
 
 use super::pillar_card::{self, Gain};
-use super::stadium_tab::{GAP, NAMING_MARKETING, bar, card, fact, line, place, split, tile, title};
+use super::price_button::{self, Offer};
+use super::stadium_tab::{GAP, NAMING_MARKETING, bar, card, fact, line, split, tile, title};
 use super::{Action, AssetsState, act};
 use crate::screens::career::CareerScreen;
-use crate::screens::modkit::{GOLD, GREEN};
-use crate::screens::{controls, widgets};
+use crate::screens::modkit::GREEN;
+use crate::screens::widgets;
 use crate::{format, theme};
 
 const REVENUE: f32 = 132.0;
 /// The least height the cards need; past it they grow with the window up to the other bound.
 const HEIGHT: (f32, f32) = (528.0, 580.0);
-/// The short gains of each campaign in the catalog.
-const CAMPAIGN_GAINS: [usize; 4] = [0, 3, 4, 5];
+/// The gains of a campaign, and the campaigns that bring each.
+const CAMPAIGN_COLUMNS: [(&str, &[usize]); 5] = [("income", &[2, 3]), ("squad", &[2, 3]), ("fans", &[1, 2, 3]), ("members", &[1, 2, 3]), ("crowd", &[1, 3])];
 
 pub(super) fn show(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
     let height = ui.available_height().clamp(HEIGHT.0, HEIGHT.1);
@@ -107,6 +108,7 @@ fn campaign_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mu
     let done = data.campaign_season == s.career.world.season();
     let list = Rect::from_min_max(inner.min + vec2(0.0, 28.0), inner.max);
     let height = (list.height() - 16.0) / 3.0;
+    let cash = s.career.world.club(club).cash;
     let mut campaign = None;
     for kind in 1..=3usize {
         let row = Rect::from_min_size(list.min + vec2(0.0, (kind - 1) as f32 * (height + 8.0)), vec2(list.width(), height));
@@ -114,57 +116,52 @@ fn campaign_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mu
         let needed = CAMPAIGN_MARKETING[kind];
         let reached = data.marketing >= needed;
         tile(ui, row, chosen);
-        let picture = Rect::from_center_size(pos2(row.left() + 40.0, row.center().y), vec2(66.0, 66.0));
+        let picture = Rect::from_center_size(pos2(row.left() + 42.0, row.center().y), vec2(72.0, 72.0));
         widgets::paint_pillar_level(ui, picture, Pillar::Marketing, needed, reached);
-        let hover = Rect::from_min_max(row.min, pos2(row.right() - 146.0, row.bottom()));
         let about = ["", "-cost", "-effect"].map(|end| t.text(&format!("assets-campaign-{kind}{end}"), None)).join("\n");
-        ui.interact(hover, ui.scope_id().with(("campaign", kind)), egui::Sense::hover()).on_hover_text(about);
+        ui.interact(row, ui.scope_id().with(("campaign", kind)), egui::Sense::hover()).on_hover_text(about);
 
-        let words = Rect::from_min_max(pos2(row.left() + 80.0, row.top()), pos2(row.right() - 146.0, row.bottom()));
-        campaign_words(ui, words, kind, t);
-
-        let label = if chosen {
-            t.text("assets-campaign-button-done", None)
+        // the name and the button over the gains, a line between them
+        let words = Rect::from_min_max(pos2(row.left() + 84.0, row.center().y - 44.0), pos2(row.right() - 10.0, row.center().y + 44.0));
+        let offer = if chosen {
+            Offer::Done(t.text("assets-campaign-button-done", None))
+        } else if !reached {
+            Offer::Locked(t.text("assets-campaign-level", Some(&args([("level", needed)]))))
+        } else if done {
+            Offer::Off(t.text("assets-campaign-invest", None))
         } else {
-            t.text("assets-campaign-button-invest", Some(&args([("cost", format::mi(t, CAMPAIGN_COST[kind]))])))
+            Offer::Open(t.text("assets-campaign-invest", None))
         };
-        let unlocked = reached && !done;
-        let lift = if reached { 0.0 } else { 9.0 };
-        let button = Rect::from_center_size(pos2(row.right() - 74.0, row.center().y - lift), vec2(128.0, 32.0));
-        if place(ui, button, true, |ui| controls::wide_button(ui, &label, if unlocked { controls::Kind::Primary } else { controls::Kind::Secondary }, unlocked).clicked()) {
+        let name = t.text(&format!("assets-campaign-{kind}-short"), None);
+        let name_width = ui.painter().layout_no_wrap(name.clone(), theme::bold(13.0), theme::TEXT).size().x;
+        let middle = words.top() + 17.0;
+        let (button, clicked) = price_button::show(ui, kind, pos2(words.right(), middle), (words.width() - name_width - 8.0, 32.0), offer, Some((CAMPAIGN_COST[kind], cash)), t);
+        if clicked {
             campaign = Some(kind as i32);
         }
-        if !reached {
-            let text = t.text("assets-naming-needs-marketing", Some(&args([("level", needed)])));
-            line(ui, pos2(button.center().x, button.bottom() + 11.0), Align2::CENTER_CENTER, 128.0, &text, theme::regular(11.0), GOLD);
-        }
+        line(ui, pos2(words.left(), middle), Align2::LEFT_CENTER, button.left() - words.left() - 8.0, &name, theme::bold(13.0), theme::TEXT);
+        ui.painter().hline(words.x_range(), words.top() + 42.0, egui::Stroke::new(1.0, theme::BORDER));
+        campaign_gains(ui, words.with_min_y(words.top() + 50.0), kind, t);
     }
     if let Some(kind) = campaign {
         act(s, state, club, t, t.text("assets-campaign-error-title", None), Action::Campaign, |m| m.run_campaign(club, kind));
     }
 }
 
-/// A campaign's name over its gains, the lines centered in the height of `rect`.
-fn campaign_words(ui: &egui::Ui, rect: Rect, kind: usize, t: &Translator) {
-    const CHIP: f32 = 20.0;
-    let mut chips = Vec::new();
-    let mut at = vec2(0.0, 0.0);
-    for i in 1..=CAMPAIGN_GAINS[kind] {
-        let text = t.text(&format!("assets-campaign-{kind}-gain-{i}"), None);
-        let galley = ui.painter().layout_no_wrap(text, theme::regular(11.0), theme::TEXT);
-        let width = galley.size().x + 14.0;
-        if at.x > 0.0 && at.x + width > rect.width() {
-            at = vec2(0.0, at.y + CHIP + 4.0);
-        }
-        chips.push((at, width, galley));
-        at.x += width + 4.0;
-    }
-    let top = rect.center().y - (22.0 + at.y + CHIP) / 2.0;
-    line(ui, pos2(rect.left(), top + 7.0), Align2::LEFT_CENTER, rect.width(), &t.text(&format!("assets-campaign-{kind}-short"), None), theme::bold(13.0), theme::TEXT);
-    for (at, width, galley) in chips {
-        let chip = Rect::from_min_size(pos2(rect.left(), top + 22.0) + at, vec2(width, CHIP));
-        ui.painter().rect_filled(chip, 5.0, theme::CARD);
-        let place = chip.center() - galley.size() / 2.0;
-        ui.painter().galley(place, galley, theme::TEXT);
+/// What a campaign brings, every campaign with the same columns so they compare at a glance.
+fn campaign_gains(ui: &egui::Ui, rect: Rect, kind: usize, t: &Translator) {
+    // the income is a range, wider than the others
+    let share = rect.width() / (CAMPAIGN_COLUMNS.len() as f32 + 0.45);
+    let mut left = rect.left();
+    for (column, campaigns) in CAMPAIGN_COLUMNS {
+        let width = if column == "income" { share * 1.45 } else { share };
+        line(ui, pos2(left, rect.top() + 7.0), Align2::LEFT_CENTER, width - 4.0, &t.text(&format!("assets-campaign-{column}"), None), theme::regular(11.0), theme::MUTED);
+        let (value, color) = if campaigns.contains(&kind) {
+            (t.text(&format!("assets-campaign-{kind}-{column}"), None), GREEN)
+        } else {
+            ("–".to_owned(), theme::GRID)
+        };
+        line(ui, pos2(left, rect.top() + 26.0), Align2::LEFT_CENTER, width - 4.0, &value, theme::bold(13.0), color);
+        left += width;
     }
 }

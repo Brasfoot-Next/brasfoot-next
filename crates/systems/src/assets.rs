@@ -76,6 +76,36 @@ const GATE_ARENA: [f64; 6] = [0.0, 0.04, 0.08, 0.14, 0.22, 0.32];
 const CROWD_ARENA: [f64; 6] = [0.0, 0.0, 0.02, 0.04, 0.08, 0.12];
 const HOME_ARENA: [f64; 6] = [0.0, 0.0, 0.010, 0.015, 0.022, 0.030];
 
+/// What each level of the marketing adds to the members' income, to the master sponsor's offers and
+/// to the crowd.
+const MEMBERS_MARKETING: [f64; 6] = [0.0, 0.08, 0.16, 0.26, 0.38, 0.50];
+const SPONSORSHIP_MARKETING: [f64; 6] = [0.0, 0.06, 0.12, 0.20, 0.30, 0.45];
+const CROWD_MARKETING: [f64; 6] = [0.0, 0.0, 0.03, 0.06, 0.10, 0.15];
+/// What every level of the training centre takes from the injuries' length and adds to the young
+/// professionals' growth and to the side's preparation.
+const INJURY_TRAINING: f64 = 0.08;
+const GROWTH_TRAINING: f64 = 0.07;
+const PREPARATION_TRAINING: f64 = 0.004;
+/// What every level of the academy adds to its youngsters' growth.
+const GROWTH_ACADEMY: f64 = 0.06;
+
+/// The members' income, the sponsorship and the crowd a level of the marketing adds, as fractions.
+pub fn marketing_gains(level: i32) -> [f64; 3] {
+    [MEMBERS_MARKETING[at(level)], SPONSORSHIP_MARKETING[at(level)], CROWD_MARKETING[at(level)]]
+}
+
+/// What a level of the training centre takes from the injuries' length, and what it adds to the
+/// young professionals' growth and to the preparation, as fractions.
+pub fn training_gains(level: i32) -> [f64; 3] {
+    let level = at(level) as f64;
+    [INJURY_TRAINING * level, GROWTH_TRAINING * level, PREPARATION_TRAINING * level]
+}
+
+/// The most youngsters a level of the academy gathers, and what it adds to their growth.
+pub fn academy_gains(level: i32) -> (i32, f64) {
+    (10 + at(level) as i32 * 2, GROWTH_ACADEMY * at(level) as f64)
+}
+
 /// The gate, the crowd and the home factor a level of the arena adds, as fractions.
 pub fn arena_gains(level: i32) -> [f64; 3] {
     let level = level.clamp(0, MAX_LEVEL) as usize;
@@ -128,8 +158,7 @@ fn assets_of(world: &World, club: ClubId) -> Option<&ClubAssets> {
 
 /// `Patrimonio.fatorSocio(ah)` of a club's infrastructure.
 fn members_factor_of(e: &ClubAssets, season: i32) -> f64 {
-    const MARKETING: [f64; 6] = [0.0, 0.08, 0.16, 0.26, 0.38, 0.50];
-    let mut f = 1.0 + MARKETING[at(e.marketing)];
+    let mut f = 1.0 + MEMBERS_MARKETING[at(e.marketing)];
     if e.campaign_season == season {
         const CAMPAIGN: [f64; 4] = [0.0, 0.15, 0.20, 0.30];
         f += CAMPAIGN[e.campaign_kind.clamp(0, 3) as usize];
@@ -139,8 +168,7 @@ fn members_factor_of(e: &ClubAssets, season: i32) -> f64 {
 
 /// `Patrimonio.fatorPatrocinio(ah)` of a club's infrastructure.
 fn sponsorship_factor_of(e: &ClubAssets) -> f64 {
-    const MARKETING: [f64; 6] = [0.0, 0.06, 0.12, 0.20, 0.30, 0.45];
-    1.0 + MARKETING[at(e.marketing)]
+    1.0 + SPONSORSHIP_MARKETING[at(e.marketing)]
 }
 
 /// `Patrimonio.fatorSocio(ah)` for the screens (the system already started).
@@ -170,7 +198,7 @@ pub fn match_bonus(world: &World, config: &ModConfig, m: MatchId, side: usize) -
         return 1.0;
     }
     let e = assets_of(world, club).cloned().unwrap_or_default();
-    let mut bonus = 1.0 + 0.004 * e.training_centre as f64;
+    let mut bonus = 1.0 + PREPARATION_TRAINING * e.training_centre as f64;
     if side == 0 && !g.knockout {
         bonus += HOME_ARENA[at(e.arena)];
     }
@@ -438,7 +466,7 @@ impl Mod<'_> {
                 continue;
             }
             let e = self.club_assets(club);
-            let mut reduction = 0.08 * e.training_centre as f64;
+            let mut reduction = INJURY_TRAINING * e.training_centre as f64;
             if e.arena >= 1 {
                 // the hybrid pitch lowers the average severity
                 reduction += 0.07;
@@ -651,13 +679,13 @@ impl Mod<'_> {
 
     /// `Patrimonio.fatorEvolucaoAcademia(ah)`: the academy's development speed.
     pub(crate) fn academy_factor(&mut self, club: ClubId) -> f64 {
-        1.0 + 0.06 * self.pillar_level(club, Pillar::Academy) as f64
+        1.0 + GROWTH_ACADEMY * self.pillar_level(club, Pillar::Academy) as f64
     }
 
     /// `Patrimonio.fatorEvolucaoCT(ah)`: the under-25 professionals' development speed.
     pub(crate) fn training_factor(&mut self, club: Option<ClubId>) -> f64 {
         match club {
-            Some(c) => 1.0 + 0.07 * self.pillar_level(c, Pillar::TrainingCentre) as f64,
+            Some(c) => 1.0 + GROWTH_TRAINING * self.pillar_level(c, Pillar::TrainingCentre) as f64,
             None => 1.0,
         }
     }
@@ -801,7 +829,6 @@ impl Mod<'_> {
         if e.arena >= 1 {
             self.world.stadium_mut(stadium).condition = 0;
         }
-        const CROWD_MARKETING: [f64; 6] = [0.0, 0.0, 0.03, 0.06, 0.10, 0.15];
         let mut crowd = 1.0 + CROWD_ARENA[e.arena as usize] + CROWD_MARKETING[e.marketing as usize];
         if e.campaign_season == self.world.season() {
             const CAMPAIGN: [f64; 4] = [0.0, 0.05, 0.08, 0.12];
@@ -1093,5 +1120,23 @@ impl Mod<'_> {
         self.load_assets();
         let e = self.club_assets(club).clone();
         Pillar::ALL.iter().map(|&p| upkeep(p)[at(e.level(p))]).sum()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_gains_shown_are_the_ones_applied() {
+        for level in 0..=MAX_LEVEL {
+            let e = ClubAssets { marketing: level, campaign_season: -1, ..ClubAssets::default() };
+            let [members, sponsorship, _] = marketing_gains(level);
+            assert_eq!(members_factor_of(&e, 1), 1.0 + members);
+            assert_eq!(sponsorship_factor_of(&e), 1.0 + sponsorship);
+        }
+        assert_eq!(academy_gains(0).0, 10);
+        assert_eq!(academy_gains(MAX_LEVEL).0, 20);
+        assert_eq!(training_gains(0), [0.0; 3]);
     }
 }

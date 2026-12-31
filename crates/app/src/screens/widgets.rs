@@ -2,6 +2,7 @@
 
 use neofoot_i18n::{Translator, args};
 use neofoot_model::ids::{ClubId, CompetitionId, MatchId};
+use neofoot_model::mods::Pillar;
 use neofoot_model::world::World;
 use eframe::egui::{self, IntoAtoms as _};
 
@@ -996,10 +997,42 @@ pub fn paint_arena_level(painter: &egui::Painter, rect: egui::Rect, level: i32) 
     menu::modern_picture(painter, rect, picture, true)
 }
 
-/// The club's shop as the marketing level the naming rights ask for makes it; false in the classic
-/// layout.
-pub fn paint_naming_marketing(painter: &egui::Painter, rect: egui::Rect) -> bool {
-    menu::modern_picture(painter, rect, picture!("marketing-2"), true)
+/// What a level (0 to 5) of the training centre, of the academy or of the marketing looks like, dim
+/// when it was not built; false in the classic layout.
+pub fn paint_pillar_level(ui: &egui::Ui, rect: egui::Rect, pillar: Pillar, level: i32, built: bool) -> bool {
+    let picture = match pillar {
+        Pillar::Arena => return paint_arena_level(ui.painter(), rect, level),
+        Pillar::TrainingCentre => match level {
+            ..=0 => picture!("training-0"),
+            1 => picture!("training-1"),
+            2 => picture!("training-2"),
+            3 => picture!("training-3"),
+            4 => picture!("training-4"),
+            _ => picture!("training-5"),
+        },
+        Pillar::Academy => match level {
+            ..=0 => picture!("academy-0"),
+            1 => picture!("academy-1"),
+            2 => picture!("academy-2"),
+            3 => picture!("academy-3"),
+            4 => picture!("academy-4"),
+            _ => picture!("academy-5"),
+        },
+        Pillar::Marketing => match level {
+            ..=0 => picture!("marketing-0"),
+            1 => picture!("marketing-1"),
+            2 => picture!("marketing-2"),
+            3 => picture!("marketing-3"),
+            4 => picture!("marketing-4"),
+            _ => picture!("marketing-5"),
+        },
+    };
+    let Some((uri, bytes)) = picture.filter(|_| layout::current() == Layout::Modern) else { return false };
+    ui.ctx().include_bytes(uri, bytes);
+    if let Some(image) = crate::screens::crest_volume::scaled_down(ui.ctx(), uri, rect.width()) {
+        image.tint(if built { egui::Color32::WHITE } else { egui::Color32::WHITE.gamma_multiply(0.35) }).paint_at(ui, rect);
+    }
+    true
 }
 
 /// The stadium's upkeep, a lawn mower; false in the classic layout.

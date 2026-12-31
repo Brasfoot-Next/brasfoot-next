@@ -18,7 +18,7 @@ use crate::screens::widgets;
 use crate::layout::{self, Layout};
 use crate::{format, glyphs, theme};
 
-const GAP: f32 = 10.0;
+pub(super) const GAP: f32 = 10.0;
 /// The picture of a sector, and the space after it.
 const SECTOR_PICTURE: f32 = 30.0;
 const SECTOR_GAP: f32 = 6.0;
@@ -29,7 +29,7 @@ const ARENA: f32 = 170.0;
 const PRICES: f32 = EXPANSION + NAMING - ARENA;
 /// The levels the naming rights ask for (`Patrimonio.propostasNaming`).
 const NAMING_ARENA: i32 = 3;
-const NAMING_MARKETING: i32 = 2;
+pub(super) const NAMING_MARKETING: i32 = 2;
 /// The picture of the arena beside the stadium's name, and the room of its level's name.
 const ARENA_PICTURE: f32 = 92.0;
 const ARENA_NAME: f32 = 182.0;
@@ -52,19 +52,19 @@ pub(super) fn show(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsSt
 }
 
 /// A card's background; what goes in it is placed by its inner rect.
-fn card(ui: &egui::Ui, rect: Rect) -> Rect {
+pub(super) fn card(ui: &egui::Ui, rect: Rect) -> Rect {
     ui.painter().rect(rect, 8.0, theme::CARD, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
     rect.shrink2(vec2(14.0, 11.0))
 }
 
 /// A darker box inside a card, `lit` when picked; its inner rect.
-fn tile(ui: &egui::Ui, rect: Rect, lit: bool) -> Rect {
+pub(super) fn tile(ui: &egui::Ui, rect: Rect, lit: bool) -> Rect {
     ui.painter().rect(rect, 6.0, theme::PANEL, Stroke::new(1.0, if lit { theme::ACCENT } else { theme::BORDER }), egui::StrokeKind::Inside);
     rect.shrink2(vec2(10.0, 7.0))
 }
 
 /// The `i`-th of `n` boxes side by side.
-fn split(rect: Rect, i: usize, n: usize) -> Rect {
+pub(super) fn split(rect: Rect, i: usize, n: usize) -> Rect {
     let width = (rect.width() - 8.0 * (n as f32 - 1.0)) / n as f32;
     Rect::from_min_size(rect.min + vec2(i as f32 * (width + 8.0), 0.0), vec2(width, rect.height()))
 }
@@ -79,12 +79,12 @@ pub(super) fn line(ui: &egui::Ui, at: egui::Pos2, anchor: Align2, width: f32, te
     rect.width()
 }
 
-fn title(ui: &egui::Ui, inner: Rect, text: &str) -> f32 {
+pub(super) fn title(ui: &egui::Ui, inner: Rect, text: &str) -> f32 {
     line(ui, pos2(inner.left(), inner.top() + 10.0), Align2::LEFT_CENTER, inner.width(), text, theme::bold(15.0), GOLD)
 }
 
 /// A caption over its value in a tile; the width of the value.
-fn fact(ui: &egui::Ui, inner: Rect, caption: &str, value: &str, color: Color32) -> f32 {
+pub(super) fn fact(ui: &egui::Ui, inner: Rect, caption: &str, value: &str, color: Color32) -> f32 {
     line(ui, inner.left_top(), Align2::LEFT_TOP, inner.width(), caption, theme::regular(11.0), theme::MUTED);
     line(ui, inner.left_bottom(), Align2::LEFT_BOTTOM, inner.width(), value, theme::bold(14.0), color)
 }
@@ -99,7 +99,7 @@ pub(super) fn bar(ui: &egui::Ui, rect: Rect, share: f32) {
 }
 
 /// `n` steps of a level, the first `level` lit.
-fn steps(ui: &egui::Ui, rect: Rect, level: i32, n: i32) {
+pub(super) fn steps(ui: &egui::Ui, rect: Rect, level: i32, n: i32) {
     let width = (rect.width() - 4.0 * (n as f32 - 1.0)) / n as f32;
     for i in 0..n {
         let step = Rect::from_min_size(rect.min + vec2(i as f32 * (width + 4.0), 0.0), vec2(width, rect.height()));
@@ -443,7 +443,7 @@ fn naming_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut 
             let cell = tile(ui, split(row, i, 2), false);
             let done = level >= goal;
             let picture = Rect::from_center_size(pos2(cell.left() + 18.0, cell.center().y), vec2(48.0, 48.0));
-            let pictured = if i == 0 { widgets::paint_arena_level(ui.painter(), picture, goal) } else { widgets::paint_naming_marketing(ui.painter(), picture) };
+            let pictured = if i == 0 { widgets::paint_arena_level(ui.painter(), picture, goal) } else { widgets::paint_pillar_level(ui, picture, Pillar::Marketing, goal, true) };
             let left = if pictured { picture.right() + 8.0 } else { cell.left() };
             line(ui, pos2(left, cell.top()), Align2::LEFT_TOP, cell.right() - left - 50.0, &t.text(key, Some(&args([("level", goal)]))), theme::bold(13.0), if done { GREEN } else { theme::TEXT });
             line(ui, cell.right_top(), Align2::RIGHT_TOP, 50.0, &t.text("assets-naming-progress", Some(&args([("level", level.min(goal)), ("goal", goal)]))), theme::regular(12.0), theme::MUTED);

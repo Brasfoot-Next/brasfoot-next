@@ -215,18 +215,21 @@ async function handleDiscordCallback(url: URL, env: Env): Promise<Response> {
     return htmlPage("Erro ao autenticar", "Token de acesso ausente na resposta do Discord.", false, playUrl);
   }
 
-  // 2. Fetch Discord user identity
+  // 2. Fetch Discord user identity + avatar
   const meRes = await fetch("https://discord.com/api/v10/users/@me", {
     headers: { authorization: `Bearer ${tokenData.access_token}` },
   });
   if (!meRes.ok) {
     return htmlPage("Erro ao ler perfil", "Não conseguimos consultar seu usuário no Discord.", false, playUrl);
   }
-  const user = (await meRes.json()) as { id?: string; username?: string; global_name?: string | null };
+  const user = (await meRes.json()) as { id?: string; username?: string; global_name?: string | null; avatar?: string | null };
   if (!user.id) {
     return htmlPage("Erro ao ler perfil", "Usuário do Discord inválido.", false, playUrl);
   }
   const handle = clean(user.global_name || user.username || "Técnico", 24) || "Técnico";
+  const avatar_url = user.avatar
+    ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`
+    : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
 
   // 3. Automatically add the user to the official NeoFoot Discord server (or verify membership)
   const guildId = env.DISCORD_GUILD_ID || DEFAULT_GUILD_ID;
@@ -269,7 +272,7 @@ async function handleDiscordCallback(url: URL, env: Env): Promise<Response> {
   await officialStub(env).fetch("https://official/auth/discord/complete", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ state, discord_id: user.id, handle }),
+    body: JSON.stringify({ state, discord_id: user.id, handle, avatar_url }),
   });
 
   const msg = joinedNow
@@ -417,6 +420,9 @@ interface Attachment {
 
 const VIRTUAL_HOST_PEER = 1;
 
+const OFFICIAL_STATE_VERSION = 3; // chunked SQLite storage (supports >2 MB full-squad saves)
+const SQL_CHUNK_BYTES = 512 * 1024;
+
 export class Room {
   private settings: Settings | null = null;
   private officialState: Uint8Array | null = null;
@@ -425,18 +431,47 @@ export class Room {
 
   private loadOfficialStateFromSql(): Uint8Array | null {
     if (this.officialState) return this.officialState;
-    this.state.storage.sql.exec("CREATE TABLE IF NOT EXISTS official_state (id INTEGER PRIMARY KEY, data BLOB NOT NULL)");
-    const rows = [...this.state.storage.sql.exec("SELECT data FROM official_state WHERE id = 1")];
+    this.state.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS official_state_chunks (ver INTEGER NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (ver, idx))",
+    );
+    const rows = [
+      ...this.state.storage.sql.exec(
+        "SELECT data FROM official_state_chunks WHERE ver = ? ORDER BY idx ASC",
+        OFFICIAL_STATE_VERSION,
+      ),
+    ];
     if (!rows.length) return null;
-    const raw = rows[0].data as ArrayBuffer | Uint8Array;
-    this.officialState = raw instanceof Uint8Array ? new Uint8Array(raw) : new Uint8Array(raw);
+    const parts = rows.map((r) => {
+      const raw = r.data as ArrayBuffer | Uint8Array;
+      return raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+    });
+    const total = parts.reduce((sum, p) => sum + p.byteLength, 0);
+    const merged = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) {
+      merged.set(p, off);
+      off += p.byteLength;
+    }
+    this.officialState = merged;
     return this.officialState;
   }
 
   private saveOfficialStateToSql(bytes: Uint8Array) {
     this.officialState = bytes;
-    this.state.storage.sql.exec("CREATE TABLE IF NOT EXISTS official_state (id INTEGER PRIMARY KEY, data BLOB NOT NULL)");
-    this.state.storage.sql.exec("INSERT OR REPLACE INTO official_state (id, data) VALUES (1, ?)", bytes);
+    this.state.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS official_state_chunks (ver INTEGER NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (ver, idx))",
+    );
+    this.state.storage.sql.exec("DELETE FROM official_state_chunks WHERE ver = ?", OFFICIAL_STATE_VERSION);
+    let idx = 0;
+    for (let off = 0; off < bytes.byteLength; off += SQL_CHUNK_BYTES) {
+      const slice = bytes.subarray(off, Math.min(off + SQL_CHUNK_BYTES, bytes.byteLength));
+      this.state.storage.sql.exec(
+        "INSERT INTO official_state_chunks (ver, idx, data) VALUES (?, ?, ?)",
+        OFFICIAL_STATE_VERSION,
+        idx++,
+        slice,
+      );
+    }
   }
 
   private async ensureOfficialState(settings: Settings): Promise<Uint8Array> {
@@ -456,10 +491,12 @@ export class Room {
       next_round_unix: nextRound,
     });
     this.saveOfficialStateToSql(created);
+    settings.coaches = 0;
     settings.phase = "planning";
     settings.season = 1;
     settings.next_round_unix = nextRound;
     await this.save(settings);
+    await this.list();
     return created;
   }
 
@@ -923,6 +960,7 @@ interface AccountRecord {
   email: string;
   password_hash: string;
   handle: string;
+  avatar_url?: string;
   provider: "email" | "discord";
   created_at: number;
 }
@@ -1119,10 +1157,11 @@ export class OfficialHub {
 
     // POST /auth/discord/complete (internal: called after Discord OAuth2 + guilds.join)
     if (path === "/auth/discord/complete" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as { state?: string; discord_id?: string; handle?: string };
+      const body = (await request.json().catch(() => ({}))) as { state?: string; discord_id?: string; handle?: string; avatar_url?: string };
       const state = clean(body.state, 64);
       const discordId = clean(body.discord_id, 32);
       const handle = clean(body.handle, 24) || "Técnico";
+      const avatar_url = clean(body.avatar_url, 256);
       if (!state || !discordId) return json({ error: "invalid" }, 400);
 
       const accounts = await this.accounts();
@@ -1132,6 +1171,7 @@ export class OfficialHub {
         email: "",
         password_hash: "",
         handle,
+        avatar_url: avatar_url || accounts[id]?.avatar_url || "",
         provider: "discord",
         created_at: accounts[id]?.created_at ?? Math.floor(Date.now() / 1000),
       };
@@ -1142,12 +1182,12 @@ export class OfficialHub {
       sessions[token] = id;
       await this.state.storage.put("sessions", sessions);
 
-      const pending = (await this.state.storage.get<Record<string, { account_id: string; handle: string; provider: string; token: string; at: number }>>("oauth_pending")) ?? {};
+      const pending = (await this.state.storage.get<Record<string, { account_id: string; handle: string; avatar_url: string; provider: string; token: string; at: number }>>("oauth_pending")) ?? {};
       const now = Date.now();
       for (const [k, v] of Object.entries(pending)) {
         if (now - v.at > 5 * 60_000) delete pending[k];
       }
-      pending[state] = { account_id: id, handle, provider: "discord", token, at: now };
+      pending[state] = { account_id: id, handle, avatar_url: accounts[id].avatar_url || "", provider: "discord", token, at: now };
       await this.state.storage.put("oauth_pending", pending);
       return json({ ok: true });
     }
@@ -1156,7 +1196,7 @@ export class OfficialHub {
     if (path === "/auth/discord/poll" && request.method === "GET") {
       const state = clean(url.searchParams.get("key") || url.searchParams.get("state"), 64);
       if (!state) return json({ pending: true });
-      const pending = (await this.state.storage.get<Record<string, { account_id: string; handle: string; provider: string; token: string; at: number }>>("oauth_pending")) ?? {};
+      const pending = (await this.state.storage.get<Record<string, { account_id: string; handle: string; avatar_url?: string; provider: string; token: string; at: number }>>("oauth_pending")) ?? {};
       const hit = pending[state];
       if (!hit || Date.now() - hit.at > 5 * 60_000) {
         return json({ pending: true });
@@ -1167,6 +1207,7 @@ export class OfficialHub {
         pending: false,
         account_id: hit.account_id,
         handle: hit.handle,
+        avatar_url: hit.avatar_url || "",
         provider: hit.provider,
         token: hit.token,
       });
@@ -1262,6 +1303,28 @@ export class OfficialHub {
     if (path === "/official/me" && request.method === "GET") {
       const acc = await this.authAccount(request);
       if (!acc) return json({ error: "Não autenticado." }, 401);
+      let avatarUrl = acc.avatar_url || "";
+      if (!avatarUrl && acc.id.startsWith("discord:") && this.env.DISCORD_BOT_TOKEN) {
+        const discordId = acc.id.slice("discord:".length);
+        try {
+          const uRes = await fetch(`https://discord.com/api/v10/users/${discordId}`, {
+            headers: { authorization: `Bot ${this.env.DISCORD_BOT_TOKEN}` },
+          });
+          if (uRes.ok) {
+            const u = (await uRes.json()) as { id?: string; avatar?: string | null };
+            if (u.id) {
+              avatarUrl = u.avatar
+                ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128`
+                : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`;
+              const accounts = await this.accounts();
+              if (accounts[acc.id]) {
+                accounts[acc.id].avatar_url = avatarUrl;
+                await this.state.storage.put("accounts", accounts);
+              }
+            }
+          }
+        } catch {}
+      }
       const rooms = await this.officialRooms();
       const trophies = (await this.trophies()).filter((t) => t.account_id === acc.id);
       const active_rooms = rooms.filter((r) => r.phase !== "finished" && r.members.includes(acc.id)).map((r) => this.toListing(r));
@@ -1270,6 +1333,7 @@ export class OfficialHub {
       return json({
         account_id: acc.id,
         handle: acc.handle,
+        avatar_url: avatarUrl,
         score,
         titles,
         rooms_played: trophies.length,

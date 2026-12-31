@@ -22,10 +22,13 @@ use crate::online::identity::{Identity, OfficialAccount};
 use crate::online::net::{self, Connection, DiscordPollReply, LeaderboardRow, Listing, OfficialCatalog, OfficialProfile, Pending};
 use crate::online::{Happening, Online, unix_now};
 use crate::screens::controls::{self, Kind};
+use crate::screens::crest_volume;
 use crate::screens::menu;
 use crate::screens::modkit::{GOLD, GREEN};
-use crate::screens::widgets::{self, ClubPicture};
+use crate::screens::widgets;
 use crate::theme;
+
+const DISCORD_BLURPLE: Color32 = Color32::from_rgb(88, 101, 242);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum HubTab {
@@ -94,6 +97,11 @@ pub struct MultiplayerScreen {
     discord_waiting_until: f64,
     discord_next_poll: f64,
     discord_poll_pending: Option<Pending<DiscordPollReply>>,
+    /// Circular Discord avatar texture & inline nickname edit state
+    avatar_url_loaded: String,
+    avatar_pending: Option<Pending<Vec<u8>>>,
+    avatar_texture: Option<egui::TextureHandle>,
+    editing_nick: bool,
     /// Public private rooms
     rooms: Option<Pending<Vec<Listing>>>,
     listings: Vec<Listing>,
@@ -170,6 +178,10 @@ impl MultiplayerScreen {
             discord_waiting_until: 0.0,
             discord_next_poll: 0.0,
             discord_poll_pending: None,
+            avatar_url_loaded: String::new(),
+            avatar_pending: None,
+            avatar_texture: None,
+            editing_nick: false,
             rooms: None,
             listings: Vec::new(),
             public_loaded: false,
@@ -261,6 +273,13 @@ impl MultiplayerScreen {
         {
             self.profile_pending = None;
             if let Ok(prof) = result {
+                if !prof.avatar_url.is_empty()
+                    && let Some(acc) = &mut self.identity.account
+                    && acc.avatar_url != prof.avatar_url
+                {
+                    acc.avatar_url = prof.avatar_url.clone();
+                    self.identity.save();
+                }
                 self.profile = Some(prof);
             }
         }
@@ -277,6 +296,7 @@ impl MultiplayerScreen {
                     handle: reply.handle.clone(),
                     provider: if reply.provider.is_empty() { "discord".to_owned() } else { reply.provider },
                     token: reply.token,
+                    avatar_url: reply.avatar_url,
                 });
                 if self.identity.name.trim().is_empty() {
                     self.identity.name = reply.handle;
@@ -284,6 +304,43 @@ impl MultiplayerScreen {
                 self.identity.save();
                 self.discord_waiting_until = 0.0;
                 self.profile_loaded = false;
+            }
+        }
+    }
+
+    fn poll_avatar(&mut self, ctx: &egui::Context) {
+        let desired_url = self
+            .identity
+            .account
+            .as_ref()
+            .map(|a| a.avatar_url.as_str())
+            .filter(|u| !u.is_empty())
+            .or_else(|| self.profile.as_ref().map(|p| p.avatar_url.as_str()).filter(|u| !u.is_empty()))
+            .unwrap_or("")
+            .to_owned();
+
+        if desired_url.is_empty() {
+            if !self.avatar_url_loaded.is_empty() {
+                self.avatar_url_loaded.clear();
+                self.avatar_texture = None;
+                self.avatar_pending = None;
+            }
+            return;
+        }
+
+        if desired_url != self.avatar_url_loaded && self.avatar_pending.is_none() {
+            self.avatar_url_loaded = desired_url.clone();
+            self.avatar_pending = Some(net::fetch_bytes(ctx, &desired_url));
+        }
+
+        if let Some(pending) = &self.avatar_pending
+            && let Some(result) = net::take(pending)
+        {
+            self.avatar_pending = None;
+            if let Ok(bytes) = result
+                && let Some(img) = decode_circular_avatar(&bytes, 88)
+            {
+                self.avatar_texture = Some(ctx.load_texture("discord-avatar", img, egui::TextureOptions::LINEAR));
             }
         }
     }
@@ -328,6 +385,7 @@ impl MultiplayerScreen {
 
         self.poll_async(t);
         self.tick_discord_poll(ui.ctx());
+        self.poll_avatar(ui.ctx());
 
         let ctx = ui.ctx().clone();
         let step = std::mem::replace(&mut self.step, Step::Menu);
@@ -489,7 +547,7 @@ impl MultiplayerScreen {
             ui.add_space(14.0);
 
             match self.tab {
-                HubTab::Official => self.official_tab(ui, t, &ctx, modern),
+                HubTab::Official => self.official_tab(ui, t, &ctx, files, modern),
                 HubTab::Private => self.private_tab(ui, t, &ctx, files, &mut navigation),
                 HubTab::Mine => self.mine_tab(ui, t, &ctx, files),
                 HubTab::Ranking => self.ranking_tab(ui, t, &ctx),
@@ -509,7 +567,14 @@ impl MultiplayerScreen {
 
     fn identity_and_account_bar(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context) {
         let named = self.named();
-        let border = if named { theme::BORDER } else { theme::WARN.gamma_multiply(0.6) };
+        let authed = self.identity.account.is_some();
+        let border = if authed {
+            theme::BORDER
+        } else if named {
+            DISCORD_BLURPLE.gamma_multiply(0.45)
+        } else {
+            theme::WARN.gamma_multiply(0.55)
+        };
         egui::Frame::new()
             .fill(theme::PANEL)
             .stroke(Stroke::new(1.0, border))
@@ -517,77 +582,103 @@ impl MultiplayerScreen {
             .inner_margin(egui::Margin::symmetric(16, 12))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let (badge, _) = ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());
-                    let badge_color = if self.identity.account.is_some() {
-                        GOLD
-                    } else if named {
-                        theme::ACCENT
-                    } else {
-                        theme::WARN
-                    };
-                    ui.painter().rect_filled(badge, 8.0, badge_color.gamma_multiply(0.18));
-                    widgets::paint_glyph(ui.painter(), badge.shrink(7.0), glyphs::COACHES, badge_color);
-                    ui.add_space(6.0);
-                    if let Some(acc) = &self.identity.account {
-                        let active_count = self.profile.as_ref().map_or(0, |p| p.active_rooms.len());
-                        ui.label(
-                            RichText::new(t.text("online-hub-account-connected", Some(&args([("handle", acc.handle.clone())]))))
-                                .font(theme::bold(13.5))
-                                .color(GOLD),
-                        );
-                        pill(ui, &t.text("online-hub-active-limit", Some(&args([("count", active_count.to_string())]))), theme::ACCENT);
-                    } else {
-                        ui.label(RichText::new(t.text("online-your-name", None)).font(theme::bold(13.5)).color(theme::TEXT));
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if self.identity.account.is_some() {
+                if let Some(acc) = self.identity.account.clone() {
+                    let active_count = self.profile.as_ref().map_or(0, |p| p.active_rooms.len());
+                    let score = self.profile.as_ref().map_or(0, |p| p.score);
+                    let titles = self.profile.as_ref().map_or(0, |p| p.titles);
+                    ui.horizontal(|ui| {
+                        // Circular Discord avatar photo with ring & online indicator
+                        let (avatar_rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), egui::Sense::hover());
+                        paint_avatar(ui, avatar_rect, self.avatar_texture.as_ref(), &acc.handle, true);
+                        ui.add_space(10.0);
+
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 3.0;
+                            ui.horizontal(|ui| {
+                                let display_name = if self.identity.name.trim().is_empty() { &acc.handle } else { self.identity.name.trim() };
+                                ui.label(RichText::new(display_name).font(theme::bold(15.0)).color(Color32::WHITE));
+                                icon_pill(ui, glyphs::DISCORD, "Discord", DISCORD_BLURPLE);
+                            });
+                            let stats = format!("Salas ativas: {active_count}/4  ·  {score} pts  ·  {titles} título(s)");
+                            ui.label(RichText::new(stats).font(theme::regular(11.5)).color(theme::MUTED));
+                        });
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if controls::compact_button(ui, &t.text("online-hub-logout", None), Kind::Secondary, true).clicked() {
                                 self.identity.account = None;
                                 self.identity.save();
                                 self.profile = None;
+                                self.avatar_texture = None;
+                                self.avatar_url_loaded.clear();
+                                self.editing_nick = false;
                             }
-                        } else if self.discord_waiting_until > 0.0 {
-                            if controls::compact_button(ui, &t.text("dialog-cancel", None), Kind::Secondary, true).clicked() {
-                                self.discord_waiting_until = 0.0;
-                                self.discord_poll_pending = None;
+                            let nick_label = if self.editing_nick { "Concluir" } else { "Apelido" };
+                            if controls::compact_button(ui, nick_label, Kind::Secondary, true).clicked() {
+                                self.editing_nick = !self.editing_nick;
                             }
-                            pill(ui, &t.text("online-hub-discord-waiting", None), GOLD);
-                        } else if net::discord_auth_url(&self.identity.key).is_some()
-                            && controls::compact_button(ui, &t.text("online-hub-login-discord", None), Kind::Primary, true).clicked()
-                        {
-                            self.start_discord_login(ctx);
-                        }
+                        });
                     });
-                });
 
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    let edit = egui::TextEdit::singleline(&mut self.identity.name)
-                        .desired_width(210.0)
-                        .char_limit(24)
-                        .font(theme::regular(13.0))
-                        .margin(vec2(10.0, 6.0))
-                        .hint_text(t.text("online-your-name-hint", None));
-                    let response = ui.add(edit);
-                    if response.lost_focus() || response.changed() {
-                        self.identity.save();
+                    if self.editing_nick {
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Nome exibido nas salas:").font(theme::regular(12.0)).color(theme::MUTED));
+                            let edit = egui::TextEdit::singleline(&mut self.identity.name)
+                                .desired_width(200.0)
+                                .char_limit(24)
+                                .font(theme::regular(13.0))
+                                .margin(vec2(10.0, 5.0))
+                                .hint_text(t.text("online-your-name-hint", None));
+                            let response = ui.add(edit);
+                            if response.lost_focus() || response.changed() {
+                                self.identity.save();
+                            }
+                        });
                     }
-                    ui.add_space(8.0);
-                    let (note, color) = if self.identity.account.is_some() {
-                        (t.text("online-your-name-saved", None), theme::MUTED)
-                    } else if named {
+                } else {
+                    ui.horizontal(|ui| {
+                        let (avatar_rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), egui::Sense::hover());
+                        paint_avatar(ui, avatar_rect, None, &self.identity.name, false);
+                        ui.add_space(10.0);
+
+                        let edit = egui::TextEdit::singleline(&mut self.identity.name)
+                            .desired_width(190.0)
+                            .char_limit(24)
+                            .font(theme::regular(13.0))
+                            .margin(vec2(10.0, 6.0))
+                            .hint_text(t.text("online-your-name-hint", None));
+                        let response = ui.add(edit);
+                        if response.lost_focus() || response.changed() {
+                            self.identity.save();
+                        }
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.discord_waiting_until > 0.0 {
+                                if controls::compact_button(ui, &t.text("dialog-cancel", None), Kind::Secondary, true).clicked() {
+                                    self.discord_waiting_until = 0.0;
+                                    self.discord_poll_pending = None;
+                                }
+                                pill(ui, &t.text("online-hub-discord-waiting", None), GOLD);
+                            } else if net::discord_auth_url(&self.identity.key).is_some()
+                                && discord_cta_button(ui, &t.text("online-hub-login-discord", None)).clicked()
+                            {
+                                self.start_discord_login(ctx);
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
+                    let (note, color) = if named {
                         (t.text("online-hub-login-required", None), theme::MUTED)
                     } else {
                         (t.text("online-your-name-required", None), theme::WARN)
                     };
                     ui.add(egui::Label::new(RichText::new(note).font(theme::regular(11.5)).color(color)).wrap());
-                });
+                }
             });
     }
 
     /// Tab 1: Salas Oficiais (Liga da Semana + Liga Diária + Relâmpago).
-    fn official_tab(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context, modern: bool) {
+    fn official_tab(&mut self, ui: &mut egui::Ui, t: &Translator, ctx: &egui::Context, files: &GameFiles, _modern: bool) {
         if !self.catalog_loaded && !self.auto {
             self.catalog_loaded = true;
             self.catalog_pending = net::official_catalog(ctx);
@@ -610,123 +701,133 @@ impl MultiplayerScreen {
             lightning_rooms: Vec::new(),
         });
 
-        // Weekly Featured League Hero Banner
-        egui::Frame::new()
-            .fill(theme::CARD)
-            .stroke(Stroke::new(1.2, GOLD.gamma_multiply(0.55)))
-            .corner_radius(12)
-            .inner_margin(egui::Margin::symmetric(18, 14))
+        let flag_uri = files.jar_image(ctx, &format!("aflags/{}.png", catalog.country));
+        let crests = featured_league_crests(ctx, files, catalog.country);
+
+        // Editorial Weekly Featured League Hero Card
+        let hero_bg = Color32::from_rgb(16, 26, 44);
+        let hero_resp = egui::Frame::new()
+            .fill(hero_bg)
+            .stroke(Stroke::new(1.0, GOLD.gamma_multiply(0.35)))
+            .corner_radius(14)
+            .inner_margin(egui::Margin::symmetric(20, 16))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    if modern {
-                        let (pic, _) = ui.allocate_exact_size(vec2(48.0, 48.0), egui::Sense::hover());
-                        widgets::paint_club_picture(ui, pic, ClubPicture::Competition, true);
-                        ui.add_space(10.0);
-                    }
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            pill(ui, &t.text("online-hub-weekly-badge", None), GOLD);
-                            pill(ui, &catalog.week_id, theme::ACCENT);
+                            if let Some(uri) = &flag_uri {
+                                let (flag_rect, _) = ui.allocate_exact_size(vec2(28.0, 19.0), egui::Sense::hover());
+                                egui::Image::new(uri.as_str()).corner_radius(3).paint_at(ui, flag_rect);
+                                ui.add_space(4.0);
+                            }
+                            ui.label(
+                                RichText::new(t.text("online-hub-weekly-badge", None))
+                                    .font(theme::bold(11.0))
+                                    .color(GOLD),
+                            );
                         });
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(&catalog.league_name).font(theme::bold(23.0)).color(Color32::WHITE));
                         ui.add_space(2.0);
-                        ui.label(RichText::new(&catalog.league_name).font(theme::bold(20.0)).color(Color32::WHITE));
                         let rem = (catalog.ends_at_unix - unix_now()).max(0);
                         let days = rem / 86_400;
                         let hours = (rem % 86_400) / 3600;
                         ui.label(
-                            RichText::new(format!("Termina em {days}d {hours}h · Até 20 técnicos por sala · Database oficial"))
+                            RichText::new(format!("Encerra em {days}d {hours}h  ·  Até 20 técnicos por sala  ·  Banco oficial"))
                                 .font(theme::regular(12.0))
                                 .color(theme::MUTED),
                         );
                     });
+
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if icon_compact_button(ui, glyphs::REFRESH, &t.text("online-refresh", None), self.catalog_pending.is_none()).clicked() {
                             self.catalog_pending = net::official_catalog(ctx);
                         }
+                        if !crests.is_empty() {
+                            ui.add_space(12.0);
+                            for (club_name, uri) in crests.iter().rev() {
+                                let (crest_rect, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());
+                                crest_volume::paint_fitted(ui, uri, crest_rect);
+                                resp.on_hover_text(club_name);
+                            }
+                        }
                     });
                 });
-            });
 
-        ui.add_space(10.0);
-        menu::check_row(ui, &mut self.official_create_club, &format!("{} (personalize nome, escudo e estádio ao entrar)", t.text("online-hub-create-club-badge", None)), true);
-        ui.add_space(10.0);
+                ui.add_space(12.0);
+                let (line_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover());
+                ui.painter().rect_filled(line_rect, 0.0, theme::BORDER.gamma_multiply(0.7));
+                ui.add_space(10.0);
+
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.official_create_club, "");
+                    ui.label(RichText::new(t.text("online-hub-create-club-badge", None)).font(theme::bold(12.5)).color(theme::TEXT));
+                    ui.label(
+                        RichText::new("Personalize nome, escudo e estádio do seu clube ao entrar")
+                            .font(theme::regular(12.0))
+                            .color(theme::MUTED),
+                    );
+                });
+            });
+        // Paint subtle 2px gold accent strip at top of hero card
+        let top_bar = egui::Rect::from_min_size(
+            egui::pos2(hero_resp.response.rect.left() + 14.0, hero_resp.response.rect.top()),
+            vec2((hero_resp.response.rect.width() - 28.0).max(0.0), 2.5),
+        );
+        ui.painter().rect_filled(top_bar, 2.0, GOLD);
+
+        ui.add_space(14.0);
 
         let authed = self.identity.account.is_some();
+        let can_join = authed && self.named();
         let mut join_format: Option<&'static str> = None;
         let mut join_code: Option<String> = None;
+        let mut trigger_discord = false;
 
         ui.columns(2, |cols| {
             // Left card: Liga Diária (7 dias)
-            menu::panel().show(&mut cols[0], |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    if modern {
-                        let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
-                        widgets::paint_club_picture(ui, r, ClubPicture::Forecast, true);
-                    }
-                    ui.label(RichText::new(t.text("online-hub-daily-title", None)).font(theme::bold(15.0)).color(GOLD));
-                });
-                ui.add_space(4.0);
-                ui.label(RichText::new(t.text("online-hub-daily-desc", None)).font(theme::regular(12.0)).color(theme::MUTED));
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    pill(ui, "6 rodadas/dia", theme::ACCENT);
-                    pill(ui, "38 rodadas = 7 dias", GREEN);
-                    pill(ui, "AFK: 5 rodadas", theme::WARN);
-                });
-                ui.add_space(10.0);
-                for room in &catalog.daily_rooms {
-                    if let Some(code) = official_room_row(ui, room, authed && self.named(), t) {
-                        join_code = Some(code);
-                    }
-                    ui.add_space(6.0);
-                }
-                if controls::wide_button(ui, &t.text("online-hub-join-official", None), Kind::Primary, authed && self.named()).clicked() {
-                    join_format = Some("daily");
-                }
-                if !authed {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(t.text("online-hub-login-required", None)).font(theme::regular(11.0)).color(theme::WARN));
-                }
-            });
+            let daily_open = catalog.daily_rooms.iter().any(|r| r.coaches < r.max_coaches.max(20));
+            official_mode_card(
+                &mut cols[0],
+                GOLD,
+                glyphs::CALENDAR,
+                &t.text("online-hub-daily-title", None),
+                &t.text("online-hub-daily-desc", None),
+                &[("RITMO", "6 rodadas/dia"), ("TEMPORADA", "7 dias"), ("AFK", "5 rodadas")],
+                &catalog.daily_rooms,
+                authed,
+                can_join,
+                !daily_open,
+                t,
+                &mut join_code,
+                &mut || join_format = Some("daily"),
+                &mut trigger_discord,
+            );
 
             // Right card: Sala Relâmpago (1 noite)
-            menu::panel().show(&mut cols[1], |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    if modern {
-                        let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
-                        widgets::paint_club_picture(ui, r, ClubPicture::Points, true);
-                    }
-                    ui.label(RichText::new(t.text("online-hub-lightning-title", None)).font(theme::bold(15.0)).color(theme::ACCENT));
-                });
-                ui.add_space(4.0);
-                ui.label(RichText::new(t.text("online-hub-lightning-desc", None)).font(theme::regular(12.0)).color(theme::MUTED));
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    pill(ui, "Timer 3 min", theme::ACCENT);
-                    pill(ui, "Substituições 30s", GREEN);
-                    pill(ui, "AFK: 3 rodadas", theme::WARN);
-                });
-                ui.add_space(10.0);
-                for room in &catalog.lightning_rooms {
-                    if let Some(code) = official_room_row(ui, room, authed && self.named(), t) {
-                        join_code = Some(code);
-                    }
-                    ui.add_space(6.0);
-                }
-                if controls::wide_button(ui, &t.text("online-hub-join-official", None), Kind::Primary, authed && self.named()).clicked() {
-                    join_format = Some("lightning");
-                }
-                if !authed {
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(t.text("online-hub-login-required", None)).font(theme::regular(11.0)).color(theme::WARN));
-                }
-            });
+            let light_open = catalog.lightning_rooms.iter().any(|r| r.coaches < r.max_coaches.max(20));
+            official_mode_card(
+                &mut cols[1],
+                theme::ACCENT,
+                glyphs::STAR,
+                &t.text("online-hub-lightning-title", None),
+                &t.text("online-hub-lightning-desc", None),
+                &[("RODADA", "Timer 3 min"), ("INTERVALO", "30s ao vivo"), ("AFK", "3 rodadas")],
+                &catalog.lightning_rooms,
+                authed,
+                can_join,
+                !light_open,
+                t,
+                &mut join_code,
+                &mut || join_format = Some("lightning"),
+                &mut trigger_discord,
+            );
         });
 
-        if let Some(code) = join_code {
+        if trigger_discord {
+            self.start_discord_login(ctx);
+        } else if let Some(code) = join_code {
             self.enter(ctx, &code, "", None, t);
         } else if let Some(fmt) = join_format
             && let Some(acc) = self.identity.account.clone()
@@ -777,8 +878,10 @@ impl MultiplayerScreen {
                     ui.label(RichText::new("Você ainda não está em nenhuma Sala Oficial ativa.").font(theme::regular(12.5)).color(theme::MUTED));
                 } else {
                     let mut enter_code = None;
+                    let mut dummy_discord = false;
                     for room in &prof.active_rooms {
-                        if let Some(code) = official_room_row(ui, room, self.named(), t) {
+                        let accent = if room.format == "lightning" { theme::ACCENT } else { GOLD };
+                        if let Some(code) = official_room_row(ui, room, accent, true, self.named(), t, &mut dummy_discord) {
                             enter_code = Some(code);
                         }
                         ui.add_space(6.0);
@@ -1500,31 +1603,276 @@ impl MultiplayerScreen {
     }
 }
 
-fn official_room_row(ui: &mut egui::Ui, room: &Listing, enabled: bool, t: &Translator) -> Option<String> {
+fn decode_circular_avatar(bytes: &[u8], size: u32) -> Option<egui::ColorImage> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let side = img.width().min(img.height());
+    let x = (img.width() - side) / 2;
+    let y = (img.height() - side) / 2;
+    let cropped = img.crop_imm(x, y, side, side).resize_exact(size, size, image::imageops::FilterType::Lanczos3);
+    let mut rgba = cropped.to_rgba8();
+    let center = (size as f32 - 1.0) * 0.5;
+    let radius = size as f32 * 0.5;
+    for (px, py, pixel) in rgba.enumerate_pixels_mut() {
+        let dx = px as f32 - center;
+        let dy = py as f32 - center;
+        let dist = (dx * dx + dy * dy).sqrt();
+        if dist >= radius {
+            pixel.0[3] = 0;
+        } else if dist > radius - 1.2 {
+            let cov = (radius - dist) / 1.2;
+            pixel.0[3] = ((pixel.0[3] as f32) * cov).round() as u8;
+        }
+    }
+    Some(egui::ColorImage::from_rgba_unmultiplied([size as usize, size as usize], rgba.as_raw()))
+}
+
+fn paint_avatar(ui: &egui::Ui, rect: egui::Rect, texture: Option<&egui::TextureHandle>, name: &str, online: bool) {
+    let p = ui.painter();
+    let center = rect.center();
+    let r = rect.width().min(rect.height()) * 0.5;
+    if let Some(tex) = texture {
+        let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        p.image(tex.id(), rect, uv, Color32::WHITE);
+    } else {
+        let fill = if online { DISCORD_BLURPLE.gamma_multiply(0.32) } else { theme::CARD };
+        p.circle_filled(center, r, fill);
+        let initial = name.trim().chars().next().unwrap_or('?').to_uppercase().to_string();
+        let galley = p.layout_no_wrap(initial, theme::bold(r * 0.85), Color32::WHITE);
+        p.galley(center - galley.size() * 0.5, galley, Color32::WHITE);
+    }
+    let ring = if online { GOLD.gamma_multiply(0.75) } else { theme::BORDER };
+    p.circle_stroke(center, r, Stroke::new(1.5, ring));
+    if online {
+        let dot_center = egui::pos2(rect.right() - 5.0, rect.bottom() - 5.0);
+        p.circle_filled(dot_center, 5.5, theme::PANEL);
+        p.circle_filled(dot_center, 3.8, GREEN);
+    }
+}
+
+fn discord_cta_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), theme::bold(13.0), Color32::WHITE);
+    let icon = 15.0;
+    let size = vec2(galley.size().x + icon + 8.0 + 24.0, 32.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let fill = if response.hovered() {
+        Color32::from_rgb(106, 118, 252)
+    } else {
+        DISCORD_BLURPLE
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, 8.0, fill);
+    let icon_rect = egui::Rect::from_min_size(egui::pos2(rect.left() + 12.0, rect.center().y - icon * 0.5), vec2(icon, icon));
+    widgets::paint_glyph(p, icon_rect, glyphs::DISCORD, Color32::WHITE);
+    p.galley(egui::pos2(icon_rect.right() + 7.0, rect.center().y - galley.size().y * 0.5), galley, Color32::WHITE);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn accent_action_button(ui: &mut egui::Ui, label: &str, accent: Color32, dark_text: bool, enabled: bool) -> egui::Response {
+    let text_color = if !enabled {
+        theme::MUTED
+    } else if dark_text {
+        Color32::from_rgb(11, 17, 28)
+    } else {
+        Color32::WHITE
+    };
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), theme::bold(12.5), text_color);
+    let size = vec2((galley.size().x + 28.0).max(86.0), 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let fill = if !enabled {
+        theme::PANEL
+    } else if response.hovered() {
+        accent.linear_multiply(1.1)
+    } else {
+        accent
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, 7.0, fill);
+    if !enabled {
+        p.rect_stroke(rect, 7.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    }
+    p.galley(rect.center() - galley.size() * 0.5, galley, text_color);
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+fn featured_league_crests(ctx: &egui::Context, files: &GameFiles, country: i32) -> Vec<(String, String)> {
+    let Some(code) = neofoot_datapack::codes::country_code(country) else { return Vec::new() };
+    let Some(loaded) = files.patches.loaded() else { return Vec::new() };
+    let mut ranked: Vec<(i32, &str, &str)> = loaded
+        .database
+        .content
+        .clubs
+        .values()
+        .filter_map(|c| {
+            let d = c.data.as_ref()?;
+            if d.country.eq_ignore_ascii_case(code) {
+                Some((d.reputation * 10 + d.level, c.id.as_str(), d.name.as_str()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    ranked
+        .into_iter()
+        .filter_map(|(_, id, name)| {
+            let uri = files.crest(ctx, id)?;
+            Some((name.to_owned(), uri))
+        })
+        .take(6)
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn official_mode_card(
+    ui: &mut egui::Ui,
+    accent: Color32,
+    glyph: &str,
+    title: &str,
+    desc: &str,
+    specs: &[(&str, &str); 3],
+    rooms: &[Listing],
+    authed: bool,
+    can_join: bool,
+    show_spawn_button: bool,
+    t: &Translator,
+    join_code: &mut Option<String>,
+    on_spawn: &mut dyn FnMut(),
+    trigger_discord: &mut bool,
+) {
+    let card_resp = egui::Frame::new()
+        .fill(theme::PANEL)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(12)
+        .inner_margin(egui::Margin::symmetric(16, 15))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (icon_rect, _) = ui.allocate_exact_size(vec2(34.0, 34.0), egui::Sense::hover());
+                ui.painter().rect_filled(icon_rect, 8.0, accent.gamma_multiply(0.16));
+                widgets::paint_glyph(ui.painter(), icon_rect.shrink(7.0), glyph, accent);
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new(title).font(theme::bold(15.5)).color(Color32::WHITE));
+                    ui.add(egui::Label::new(RichText::new(desc).font(theme::regular(11.5)).color(theme::MUTED)).wrap());
+                });
+            });
+
+            ui.add_space(12.0);
+            // Clean 3-column Football Manager spec strip (replaces rainbow badge soup)
+            egui::Frame::new()
+                .fill(theme::CARD)
+                .stroke(Stroke::new(1.0, theme::BORDER.gamma_multiply(0.75)))
+                .corner_radius(8)
+                .inner_margin(egui::Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.columns(3, |cols| {
+                        for (i, (k, v)) in specs.iter().enumerate() {
+                            cols[i].vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 1.0;
+                                ui.label(RichText::new(*k).font(theme::bold(9.5)).color(theme::MUTED));
+                                ui.label(RichText::new(*v).font(theme::bold(12.0)).color(theme::TEXT));
+                            });
+                        }
+                    });
+                });
+
+            ui.add_space(12.0);
+            for room in rooms {
+                if let Some(code) = official_room_row(ui, room, accent, authed, can_join, t, trigger_discord) {
+                    *join_code = Some(code);
+                }
+                ui.add_space(8.0);
+            }
+
+            if show_spawn_button {
+                if authed {
+                    if controls::wide_button(ui, &t.text("online-hub-join-official", None), Kind::Primary, can_join).clicked() {
+                        on_spawn();
+                    }
+                } else if discord_cta_button(ui, &t.text("online-hub-login-discord", None)).clicked() {
+                    *trigger_discord = true;
+                }
+            }
+        });
+    let top_bar = egui::Rect::from_min_size(
+        egui::pos2(card_resp.response.rect.left() + 12.0, card_resp.response.rect.top()),
+        vec2((card_resp.response.rect.width() - 24.0).max(0.0), 2.5),
+    );
+    ui.painter().rect_filled(top_bar, 2.0, accent);
+}
+
+fn official_room_row(
+    ui: &mut egui::Ui,
+    room: &Listing,
+    accent: Color32,
+    authed: bool,
+    can_join: bool,
+    t: &Translator,
+    trigger_discord: &mut bool,
+) -> Option<String> {
     let mut clicked = None;
     let max = if room.max_coaches > 0 { room.max_coaches } else { MAX_COACHES as u32 };
+    let fill_ratio = (room.coaches as f32 / max.max(1) as f32).clamp(0.0, 1.0);
     let next_str = room.next_round_unix.map(|ts| {
         let rem = (ts - unix_now()).max(0);
-        format!("Próx. rodada: {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
+        let h = rem / 3600;
+        let m = (rem % 3600) / 60;
+        if h > 0 {
+            format!("Próx. rodada em {h}h {m:02}m")
+        } else {
+            format!("Próx. rodada em {m} min")
+        }
     });
-    card_frame().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(&room.title).font(theme::bold(13.0)).color(theme::TEXT));
-                    pill(ui, &format!("{}/{max}", room.coaches), if room.coaches >= max { theme::WARN } else { GREEN });
+    let dark_btn_text = accent == GOLD;
+
+    egui::Frame::new()
+        .fill(theme::CARD)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(12, 11))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&room.title).font(theme::bold(13.0)).color(Color32::WHITE));
+                    });
+                    let meta = match &next_str {
+                        Some(n) => format!("{}  ·  {n}", room.code),
+                        None => format!("{}  ·  Temporada {}", room.code, room.season.max(1)),
+                    };
+                    ui.label(RichText::new(meta).font(theme::regular(11.5)).color(theme::MUTED));
+
+                    // Slim occupancy progress bar
+                    ui.horizontal(|ui| {
+                        let (bar_rect, _) = ui.allocate_exact_size(vec2(110.0, 5.0), egui::Sense::hover());
+                        ui.painter().rect_filled(bar_rect, 3.0, theme::PANEL);
+                        if fill_ratio > 0.0 {
+                            let filled = egui::Rect::from_min_size(bar_rect.min, vec2(bar_rect.width() * fill_ratio, bar_rect.height()));
+                            ui.painter().rect_filled(filled, 3.0, if room.coaches >= max { theme::WARN } else { GREEN });
+                        }
+                        ui.label(
+                            RichText::new(format!("{}/{max} técnicos", room.coaches))
+                                .font(theme::bold(10.5))
+                                .color(if room.coaches >= max { theme::WARN } else { theme::MUTED }),
+                        );
+                    });
                 });
-                let sub = next_str.unwrap_or_else(|| format!("Código {} · Temporada {}", room.code, room.season.max(1)));
-                ui.label(RichText::new(sub).font(theme::regular(11.5)).color(theme::MUTED));
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if controls::compact_button(ui, &t.text("online-enter", None), Kind::Primary, enabled && room.coaches < max).clicked() {
-                    clicked = Some(room.code.clone());
-                }
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if authed {
+                        if accent_action_button(ui, &t.text("online-enter", None), accent, dark_btn_text, can_join && room.coaches < max).clicked() {
+                            clicked = Some(room.code.clone());
+                        }
+                    } else if discord_cta_button(ui, "Entrar").clicked() {
+                        *trigger_discord = true;
+                    }
+                });
             });
         });
-    });
     clicked
 }
 

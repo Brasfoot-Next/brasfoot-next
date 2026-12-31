@@ -4,7 +4,7 @@ opening-multiplayer = Multijogador
 opening-multiplayer-detail = Jogue a mesma carreira com amigos, cada um no seu clube
 
 online-title = Multijogador
-online-subtitle = Uma carreira, vários técnicos. O jogo de quem abre a sala é o que vale; os outros acompanham.
+online-subtitle = Dispute a Liga da Semana contra até 20 técnicos ou abra uma carreira com amigos.
 online-your-name = Seu nome na sala
 online-your-name-hint = Digite seu apelido
 online-your-name-detail = É assim que os outros te veem. Seu computador guarda uma chave que devolve o seu clube quando você voltar.

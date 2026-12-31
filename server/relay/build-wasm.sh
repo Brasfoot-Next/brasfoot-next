@@ -24,11 +24,13 @@ if [ -d "$DB_DIR/clubs" ]; then
 import pathlib, sys, zipfile
 root = pathlib.Path(sys.argv[1])
 out = pathlib.Path(sys.argv[2])
-with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+# ZIP_STORED lets Cloudflare's outer Worker gzip compress all 3,400+ TOML/CSV files in one
+# solid stream (~860 KB gzipped) AND eliminates DEFLATE CPU cost inside Durable Objects.
+with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as zf:
     for p in sorted(root.rglob("*")):
-        if p.is_file() and p.suffix in (".toml", ".txt") and ".git" not in p.parts:
+        if p.is_file() and p.suffix in (".toml", ".csv", ".txt") and ".git" not in p.parts:
             zf.write(p, p.relative_to(root))
-print(f"Packed {out} ({out.stat().st_size // 1024} KB)")
+print(f"Packed {out} ({out.stat().st_size // 1024} KB raw)")
 PY
 else
   echo "[3/3] Skipping official-db.zip (set NEOFOOT_DATABASE_DIR to pack fresh database)"

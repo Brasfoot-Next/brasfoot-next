@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 pub struct OfficialAccount {
     pub id: String,
     pub handle: String,
-    /// `"discord"` or `"email"`
+    /// `"discord"`
     pub provider: String,
     pub token: String,
+    #[serde(default)]
+    pub avatar_url: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

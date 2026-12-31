@@ -807,7 +807,7 @@ mod tests {
             next_round_unix: Some(1_800_000_000),
         };
         let state0 = create_official_room_state(&zip_bytes, &req).expect("create room state");
-        assert!(state0.len() < 2 * 1024 * 1024, "persisted room too big: {} bytes", state0.len());
+        assert!(state0.len() < 4 * 1024 * 1024, "persisted room too big: {} bytes", state0.len());
 
         // 1. Player sends Hello with official account
         let hello = ToHost::Hello {
@@ -856,6 +856,9 @@ mod tests {
         let r = room_from_wire.expect("room");
         let pool = eligible_clubs(&w, &r.rules);
         assert!(!pool.is_empty(), "expected eligible Argentine clubs");
+        let squad_len = w.players.iter().filter(|p| p.club == Some(pool[0])).count();
+        assert!(squad_len >= 15, "expected full squad from squad.csv, got only {squad_len} players");
+        println!("Official room verified: club={} squad={} players", w.club(pool[0]).name, squad_len);
 
         // 2. Player picks a club
         let take = ToHost::TakeClub {

@@ -786,36 +786,30 @@ event-plain = { $player } { $minute }'
 
 # a.cD: line-up and substitutions during the match
 match-substitutions-button-back = Voltar ao jogo
-match-substitutions-tab = { $club }  { $goals }
 match-substitutions-halftime = Intervalo
 match-substitutions-subs-left = Substituições restantes: { $count }
 match-substitutions-formation = { $d }-{ $m }-{ $a }
 match-substitutions-events = Lances
 # Taticas.mostrarRival, Taticas.texto
-match-substitutions-rival-tactic = { $club } joga: { $style ->
-        [1] Ataque total
-        [2] Contra-ataque
-       *[0] Equilibrado
-    } · marcação { $marking ->
-        [1] pesada
-        [2] muito pesada
-       *[0] leve
-    } · { $focus ->
-        [1] pelas laterais
-       *[0] pelo meio
-    }
-match-substitutions-own-automatic = {"   ·   "}Sua tática (automática): { $style ->
-        [1] Ataque total
-        [2] Contra-ataque
-       *[0] Equilibrado
-    } · marcação { $marking ->
-        [1] pesada
-        [2] muito pesada
-       *[0] leve
-    } · { $focus ->
-        [1] pelas laterais
-       *[0] pelo meio
-    }
+match-substitutions-rival-tactic = { $club } joga
+match-substitutions-marking = { $marking ->
+    [0] Marcação leve
+    [1] Marcação pesada
+   *[2] Marcação muito pesada
+}
+match-substitutions-own-automatic = Sua tática está automática
+match-substitutions-subs-title = Substituições restantes
+match-substitutions-column-player = Jogador
+match-substitutions-column-as = { $role ->
+    [0] De goleiro
+    [1] De zagueiro
+    [2] De lateral
+    [3] De ala
+    [4] De volante
+    [5] De meia
+    [6] De atacante
+   *[7] De ponta
+}
 
 # a.fB: preferences
 options-preferences = Preferências

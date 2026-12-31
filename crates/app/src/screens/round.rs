@@ -1300,7 +1300,8 @@ fn paint_match_player(
     world: &World,
     kits: &Kits,
     chosen_kit: i32,
-    p: neofoot_model::ids::PlayerId,
+    m: MatchId,
+    p: PlayerId,
     center: egui::Pos2,
     room: Rect,
     side: f32,
@@ -1310,10 +1311,72 @@ fn paint_match_player(
 ) {
     let (team, keeper) = super::pitch::worn(kits, chosen_kit);
     let in_goal = slot.map_or(world.player(p).position == 0, |s| s == 1);
+    let (injured, events) = done_in_match(world.game_match(m), p);
     match if in_goal { keeper } else { team }.and_then(|i| kits[i]) {
-        Some(kit) => super::pitch::kit_token(painter, t, world, p, center, room, &Worn { kit, side, slot, selected, captain, marks: &[] }),
-        None => super::pitch::player_token(painter, t, world, p, center, true, selected, captain),
+        Some(kit) => super::pitch::kit_token(painter, t, world, p, center, room, &Worn { kit, side, slot, selected, captain, marks: &[], events: &events, injured }),
+        None => {
+            super::pitch::player_token(painter, t, world, p, center, true, selected, captain);
+            super::pitch::disc_events(painter, center, &events, injured);
+        }
     }
+}
+
+/// What a player did in the match so far: whether he is hurt, and the kinds of what goes by his
+/// name, that he came on, his goals and his yellow card.
+fn done_in_match(g: &Match, p: PlayerId) -> (bool, Vec<i32>) {
+    let mine = |kind: i32| g.events.iter().filter(move |e| e.done && e.kind == kind);
+    let mut events = Vec::new();
+    if mine(event_kind::SUBSTITUTION).any(|e| e.other_player == Some(p)) {
+        events.push(event_kind::SUBSTITUTION);
+    }
+    events.extend(mine(event_kind::GOAL).filter(|e| e.player == Some(p) && e.detail != match_view::OWN_GOAL).map(|e| e.kind));
+    events.extend(mine(event_kind::YELLOW).filter(|e| e.player == Some(p)).map(|e| e.kind).take(1));
+    (mine(event_kind::INJURY).any(|e| e.player == Some(p)), events)
+}
+
+/// The tooltip of a player on the pitch, with what he did in the match.
+fn match_tooltip(ui: &mut egui::Ui, t: &Translator, world: &World, m: MatchId, p: PlayerId) {
+    super::pitch::player_tooltip(ui, t, world, p);
+    for e in world.game_match(m).events.iter().filter(|e| e.done && e.kind != event_kind::ASSIST) {
+        if e.player == Some(p) || e.kind == event_kind::SUBSTITUTION && e.other_player == Some(p) {
+            event_line(ui, t, world, e, false);
+        }
+    }
+}
+
+/// The score with the clubs in the middle of the window's first line, their names where the tabs
+/// leave the room.
+fn score_between(ui: &mut egui::Ui, t: &Translator, files: &GameFiles, world: &World, m: MatchId, clubs: [ClubId; 2], room: Rect) {
+    let g = world.game_match(m);
+    let center = pos2(ui.max_rect().center().x, room.center().y);
+    let score = Rect::from_center_size(center, vec2(90.0, 38.0));
+    ui.painter().rect_filled(score, 8.0, theme::HEADER);
+    paint_score(ui, t, world, m, [g.home_goals, g.away_goals], score, ScorePlace { center, size: 22.0, up: 6.0, down: 11.0, first_size: 11.0 });
+    let half = (center.x - room.left()).min(room.right() - center.x) - 130.0;
+    for (side, club) in clubs.into_iter().enumerate() {
+        let out = if side == 0 { -1.0 } else { 1.0 };
+        paint_crest(ui, files, world, club, Rect::from_center_size(center + vec2(out * 66.0, 0.0), vec2(34.0, 34.0)));
+        let name = widgets::fit_text(ui.painter(), &world.club(club).name, theme::bold(15.0), half.max(0.0));
+        let align = if side == 0 { egui::Align2::RIGHT_CENTER } else { egui::Align2::LEFT_CENTER };
+        ui.painter().text(center + vec2(out * 92.0, 0.0), align, name, theme::bold(15.0), theme::TEXT);
+    }
+}
+
+/// The substitutions still to make, a dot each, and an empty one for each already made.
+fn substitutions_left(ui: &mut egui::Ui, t: &Translator, left: i32, made: usize) {
+    const DOT: f32 = 16.0;
+    let left = left.max(0) as usize;
+    let (rect, response) = ui.allocate_exact_size(vec2(DOT * (left + made) as f32, 16.0), egui::Sense::hover());
+    for i in 0..left + made {
+        let c = pos2(rect.left() + DOT * (i as f32 + 0.5), rect.center().y);
+        if i < left {
+            ui.painter().circle_filled(c, 5.5, theme::STAR);
+        } else {
+            ui.painter().circle_stroke(c, 4.8, Stroke::new(1.4, theme::MUTED));
+        }
+    }
+    response.on_hover_text(t.text("match-substitutions-subs-left", Some(&args([("count", left as i32)]))));
+    ui.label(egui::RichText::new(t.text("match-substitutions-subs-title", None)).font(theme::regular(12.0)).color(theme::MUTED));
 }
 
 /// The average of what the players on the pitch are worth in their places, big and faint on the grass.
@@ -1328,7 +1391,7 @@ fn paint_match_average(painter: &egui::Painter, rect: Rect, grid: &MatchGrid, wo
 }
 
 /// `a.cD`: the two sides on the pitch with their benches, the human's moves on his side, the
-/// tactics, the events and "Voltar ao jogo".
+/// tactics and "Voltar ao jogo". What happened in the match (`cD.DG`) is on each player.
 fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut SubstitutionsWindow, ctx: &egui::Context, t: &Translator, files: &GameFiles, keep: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut open = true;
@@ -1338,31 +1401,28 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
             let g = s.career.world.game_match(m);
             (g.home, g.away)
         };
-        // the sides as tabs (`cD.zO`, `zP`): name, goals
-        ui.horizontal(|ui| {
-            let goals = {
-                let g = s.career.world.game_match(m);
-                [g.home_goals, g.away_goals]
-            };
+        // the sides as tabs (`cD.zO`, `zP`), the score between them and the time
+        let line = ui.horizontal(|ui| {
             for (side, club) in [(0, h), (1, a)] {
                 let Some(club) = club else { continue };
-                let on = w.tab == side;
-                let text = t.text("match-substitutions-tab", Some(&args([("club", s.career.world.club(club).name.clone()), ("goals", goals[side].to_string())])));
-                if controls::tab(ui, &text, on, true, "").clicked() {
+                if controls::tab(ui, &s.career.world.club(club).name, w.tab == side, true, "").clicked() {
                     w.tab = side;
                     w.selected = None;
                 }
             }
+            let tabs = ui.cursor().left();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let minute = if w.half_time { t.text("match-substitutions-halftime", None) } else { t.text("live-round-clock", Some(&args([("minute", state.round.minute()), ("half", state.round.half())]))) };
                 egui::Frame::new().fill(theme::ACCENT.gamma_multiply(0.2)).corner_radius(12).inner_margin(egui::Margin::symmetric(12, 4)).show(ui, |ui| {
                     ui.label(egui::RichText::new(minute).font(theme::bold(14.0)));
                 });
             });
+            tabs
         });
-        ui.add_space(8.0);
-        rival_tactic(s, state, w, ui, t);
-        ui.add_space(8.0);
+        if let (Some(h), Some(a)) = (h, a) {
+            score_between(ui, t, files, &s.career.world, m, [h, a], line.response.rect.with_min_x(line.inner));
+        }
+        ui.add_space(12.0);
         let editable = w.editable == Some(w.tab);
         let side_club = if w.tab == 0 { h } else { a };
         let kits = side_club.map_or([None; 3], |c| super::pitch::kits(ui.ctx(), files, &s.career.world, c));
@@ -1377,11 +1437,18 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
             // the pitch, using the same kit layout as the pre-match line-up screen
             ui.vertical(|ui| {
                 ui.set_width(pitch_w);
-                let height = (ui.available_height() - 56.0).clamp(360.0, 620.0);
+                // the legend under it, on two lines where it needs them
+                let height = (ui.available_height() - 50.0).clamp(360.0, 640.0);
                 let size = vec2(pitch_w, height);
                 let (rect, grass) = ui.allocate_exact_size(size, egui::Sense::hover());
                 paint_pitch(ui.painter(), rect);
                 paint_match_average(ui.painter(), rect, &w.grids[w.tab], &s.career.world);
+                let lines = formation(&w.grids[w.tab]);
+                let lines = t.text("match-substitutions-formation", Some(&args([("d", lines[0]), ("m", lines[1]), ("a", lines[2])])));
+                let lines = ui.painter().layout_no_wrap(lines, theme::bold(15.0), Color32::WHITE);
+                let corner = Rect::from_min_size(rect.min + vec2(14.0, 14.0), lines.size() + vec2(20.0, 8.0));
+                ui.painter().rect_filled(corner, 7.0, theme::HEADER.gamma_multiply(0.8));
+                ui.painter().galley(corner.min + vec2(10.0, 4.0), lines, Color32::WHITE);
                 if w.dragging.is_none() {
                     grass.on_hover_text(t.text("lineup-average-tip", None));
                 }
@@ -1405,13 +1472,13 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                     if let Some(p) = player
                         && w.dragging != Some(slot)
                     {
-                        paint_match_player(ui.painter(), t, &s.career.world, &kits, chosen_kit, p, center, rect.shrink(3.0), side, Some(slot), w.selected == Some(slot) || target, captain == Some(p));
+                        paint_match_player(ui.painter(), t, &s.career.world, &kits, chosen_kit, m, p, center, rect.shrink(3.0), side, Some(slot), w.selected == Some(slot) || target, captain == Some(p));
                         if let Some(response) = response {
                             if editable && w.dragging.is_none() && response.hovered() {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
                             }
                             if w.dragging.is_none() && response.hovered() {
-                                egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
+                                egui::Tooltip::for_widget(&response).show(|ui| match_tooltip(ui, t, &s.career.world, m, p));
                             }
                         }
                     } else if dragging_on_pitch {
@@ -1423,9 +1490,7 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
                         }
                     }
                 }
-                let lines = formation(&w.grids[w.tab]);
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(t.text("match-substitutions-formation", Some(&args([("d", lines[0]), ("m", lines[1]), ("a", lines[2])])))).font(theme::bold(13.0)).color(theme::MUTED));
+                ui.add_space(8.0);
                 ui.set_max_width(size.x);
                 if has_kits {
                     super::pitch::kit_legend(ui, t);
@@ -1436,69 +1501,57 @@ fn substitutions_window(s: &mut CareerScreen, state: &RoundState, w: &mut Substi
             ui.add_space(16.0);
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
-                // the bench
-                menu::panel().show(ui, |ui| {
+                let club = if w.tab == 0 { h } else { a };
+                // the bench, one under the other, as tall as the tactics and the button leave
+                const TACTICS: f32 = 122.0;
+                const BUTTON: f32 = 32.0;
+                let bench = ui.available_height() - TACTICS - BUTTON - 24.0;
+                menu::panel().inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    let left = s.career.world.game_match(m).substitutions_left.get(w.tab).copied().unwrap_or(0);
-                    menu::panel_title(ui, &t.text("lineup-bench-title", None), |ui| {
-                        ui.label(egui::RichText::new(t.text("match-substitutions-subs-left", Some(&args([("count", left)])))).font(theme::bold(12.0)).color(theme::STAR));
-                    });
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let g = s.career.world.game_match(m);
+                    let left = g.substitutions_left.get(w.tab).copied().unwrap_or(0);
+                    let made = if w.tab == 0 { g.home_list_fl.len() } else { g.away_list_fm.len() };
+                    menu::panel_title(ui, &t.text("lineup-bench-title", None), |ui| substitutions_left(ui, t, left, made));
+                    let row = ((bench - 24.0 - 28.0 - BENCH_HEADER) / (MATCH_PLACES - FIRST_MATCH_BENCH) as f32 - BENCH_GAP).clamp(20.0, 33.0);
+                    // the place on the pitch being changed: what each one is worth there
+                    let place = w.dragging.or(w.selected).filter(|&slot| slot < FIRST_MATCH_BENCH);
+                    bench_header(ui, t, place);
                     let pointer = ui.input(|i| i.pointer.latest_pos());
-                    let width = (ui.available_width() - 8.0) / 2.0;
-                    for row in 0..6 {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            for column in 0..2 {
-                                let slot = FIRST_MATCH_BENCH + row * 2 + column;
-                                if slot >= MATCH_PLACES {
-                                    continue;
-                                }
-                                let (rect, response) = ui.allocate_exact_size(vec2(width, 30.0), if editable { egui::Sense::click_and_drag() } else { egui::Sense::hover() });
-                                targets.push((slot, rect));
-                                if editable {
-                                    handle(s, state, w, slot, &response);
-                                }
-                                let target = w.dragging.is_some() && pointer.is_some_and(|p| rect.contains(p));
-                                bench_chip(ui, t, &s.career.world, w, slot, rect, target);
-                                if w.dragging.is_none()
-                                    && response.hovered()
-                                    && let Some(p) = w.grids[w.tab].places[slot]
-                                {
-                                    egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
-                                }
-                            }
-                        });
-                        ui.add_space(4.0);
+                    for slot in FIRST_MATCH_BENCH..MATCH_PLACES {
+                        let Some(p) = w.grids[w.tab].places[slot] else { continue };
+                        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), row), if editable { egui::Sense::click_and_drag() } else { egui::Sense::hover() });
+                        ui.add_space(BENCH_GAP);
+                        targets.push((slot, rect));
+                        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, editable, w.selected == Some(slot), &s.career.world.player(p).name));
+                        let target = w.dragging.is_some() && pointer.is_some_and(|p| rect.contains(p));
+                        bench_row(ui, t, &s.career.world, w, slot, place, rect, target);
+                        if w.dragging.is_none() && response.hovered() {
+                            egui::Tooltip::for_widget(&response).show(|ui| super::pitch::player_tooltip(ui, t, &s.career.world, p));
+                        }
+                        if editable {
+                            handle(s, state, w, slot, &response);
+                        }
                     }
                 });
                 ui.add_space(10.0);
-                // the tactics (`Do`, `Dp`, `Dn`), the human's only
-                if let Some(club) = if w.tab == 0 { h } else { a } {
-                    menu::panel().show(ui, |ui| {
+                // the tactics (`Do`, `Dp`, `Dn`), the human's only, and under them the rival's
+                if let Some(club) = club {
+                    menu::panel().inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         if editable {
                             widgets::tactics_combos(ui, t, "match-tactics", &mut s.career.world.club_mut(club).tactics);
                         } else {
                             // not in a.cD, which hides them: the other side's tactic, as the
-                            // mod's line on top tells it (Taticas.mostrarRival)
+                            // mod's line tells it (Taticas.mostrarRival)
                             let mut shown = s.career.world.club(club).tactics.clone();
                             ui.add_enabled_ui(false, |ui| widgets::tactics_combos(ui, t, "match-tactics-rival", &mut shown));
                         }
+                        rival_tactic(s, state, w, ui, t);
                     });
-                    ui.add_space(10.0);
                 }
-                // the events (`cD.DG`)
-                menu::panel().show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    menu::panel_title(ui, &t.text("match-substitutions-events", None), |_| {});
-                    egui::ScrollArea::vertical().id_salt("match-events").max_height((ui.available_height() - 64.0).max(60.0)).auto_shrink([false, true]).show(ui, |ui| {
-                        let world = &s.career.world;
-                        for e in world.game_match(m).events.iter().filter(|e| e.done && e.kind != event_kind::ASSIST) {
-                            event_line(ui, t, world, e, e.club == a);
-                        }
-                    });
-                });
-                ui.add_space(12.0);
+                // at the window's bottom
+                ui.add_space((ui.available_height() - BUTTON).max(12.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if controls::button(ui, &t.text("match-substitutions-button-back", None), controls::Kind::Primary, true).clicked() {
                         *keep = false;
@@ -1551,7 +1604,7 @@ fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut Substitutions
     {
         let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("match-drag")));
         let over = targets.iter().find(|(slot, r)| *slot <= 25 && r.contains(pos)).map(|&(slot, _)| slot);
-        paint_match_player(&painter, t, &s.career.world, kits, chosen_kit, p, pos, ui.ctx().content_rect(), 50.0, over, true, false);
+        paint_match_player(&painter, t, &s.career.world, kits, chosen_kit, w.game_match, p, pos, ui.ctx().content_rect(), 50.0, over, true, false);
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     if !down {
@@ -1565,31 +1618,65 @@ fn drop_in_match(s: &mut CareerScreen, state: &RoundState, w: &mut Substitutions
     }
 }
 
-fn bench_chip(ui: &egui::Ui, t: &Translator, world: &World, w: &SubstitutionsWindow, slot: usize, rect: Rect, target: bool) {
-    let painter = ui.painter_at(rect);
-    match w.grids[w.tab].places[slot] {
-        Some(p) if w.dragging != Some(slot) => {
-            let selected = w.selected == Some(slot) || target;
-            painter.rect_filled(rect, 6.0, if selected { theme::SELECTION } else { theme::CARD });
-            let x = world.player(p);
-            widgets::paint_position_badge(&painter, t, pos2(rect.left() + 16.0, rect.center().y), x.position);
-            let overall = neofoot_engine::tactics::best_value(world, p);
-            let right = rect.right() - 10.0;
-            painter.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, overall.to_string(), theme::bold(12.0), theme::rating_color(overall));
-            let energy = Rect::from_min_size(pos2(right - 66.0, rect.center().y - 3.0), vec2(36.0, 6.0));
-            painter.rect_filled(energy, 3.0, theme::HEADER);
-            painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));
-            let room = Rect::from_x_y_ranges(rect.left() + 32.0..=energy.left() - 6.0, rect.y_range());
-            ui.painter().with_clip_rect(room).text(pos2(room.left(), rect.center().y), egui::Align2::LEFT_CENTER, &x.name, theme::regular(12.0), theme::TEXT);
-        }
-        _ => {
-            painter.rect_stroke(rect.shrink(0.5), 6.0, Stroke::new(1.0, if target { theme::ACCENT } else { theme::BORDER }), egui::StrokeKind::Inside);
-        }
+const BENCH_HEADER: f32 = 24.0;
+const BENCH_GAP: f32 = 3.0;
+
+/// Where the bench's columns are, in a row: the traits' cell, the energy bar, and the middles of
+/// the Overall and of the value in the place being changed.
+fn bench_columns(row: Rect) -> (Rect, Rect, f32, f32) {
+    let numbers = 92.0;
+    let value = row.right() - numbers / 2.0;
+    let overall = value - numbers;
+    let energy = Rect::from_center_size(pos2(overall - numbers / 2.0 - 46.0, row.center().y), vec2(70.0, 6.0));
+    let traits = widgets::traits_column() + 6.0;
+    let traits = Rect::from_min_max(pos2(energy.left() - 14.0 - traits, row.top()), pos2(energy.left() - 14.0, row.bottom()));
+    (traits, energy, overall, value)
+}
+
+fn bench_header(ui: &mut egui::Ui, t: &Translator, place: Option<usize>) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), BENCH_HEADER), egui::Sense::hover());
+    let (traits, energy, overall, value) = bench_columns(rect);
+    let text = |x: f32, align: egui::Align2, text: String| ui.painter().text(pos2(x, rect.center().y - 2.0), align, text, theme::bold(11.0), theme::MUTED);
+    text(rect.left() + 10.0, egui::Align2::LEFT_CENTER, t.text("match-substitutions-column-player", None));
+    text(traits.center().x, egui::Align2::CENTER_CENTER, t.text("squad-column-traits", None));
+    text(energy.center().x, egui::Align2::CENTER_CENTER, t.text("squad-column-energy", None));
+    text(overall, egui::Align2::CENTER_CENTER, t.text("squad-column-rating", None));
+    if let Some(slot) = place {
+        let role = neofoot_engine::value::slot_kind(slot as i32) as i32;
+        text(value, egui::Align2::CENTER_CENTER, t.text("match-substitutions-column-as", Some(&args([("role", role)]))));
     }
 }
 
-/// `Taticas.mostrarRival`: on top of the window, the rival's real tactic ("<rival> joga: ...")
-/// and, when the staff picked it, the player's own. With the mod's tactics on.
+/// A player of the bench: position, name, traits, energy and Overall, and with `place`, the one
+/// being changed on the pitch, what he is worth there.
+#[allow(clippy::too_many_arguments)] // a row with what is selected and dragged over it
+fn bench_row(ui: &egui::Ui, t: &Translator, world: &World, w: &SubstitutionsWindow, slot: usize, place: Option<usize>, rect: Rect, target: bool) {
+    let Some(p) = w.grids[w.tab].places[slot] else { return };
+    let painter = ui.painter_at(rect);
+    if w.dragging == Some(slot) {
+        painter.rect_stroke(rect.shrink(0.5), 6.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+        return;
+    }
+    let selected = w.selected == Some(slot) || target;
+    painter.rect_filled(rect, 6.0, if selected { theme::SELECTION } else { theme::CARD });
+    let x = world.player(p);
+    let (traits, energy, overall, value) = bench_columns(rect);
+    let y = rect.center().y;
+    widgets::paint_position_badge(&painter, t, pos2(rect.left() + 20.0, y), x.position);
+    let name = widgets::fit_text(&painter, &x.name, theme::regular(12.5), traits.left() - rect.left() - 44.0);
+    painter.text(pos2(rect.left() + 38.0, y), egui::Align2::LEFT_CENTER, name, theme::regular(12.5), theme::TEXT);
+    widgets::paint_traits_cell(&painter, t, traits, [x.trait1, x.trait2], theme::regular(11.5), if selected { theme::TEXT } else { theme::MUTED });
+    painter.rect_filled(energy, 3.0, theme::HEADER);
+    painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));
+    let number = |x: f32, v: i32| painter.text(pos2(x, y), egui::Align2::CENTER_CENTER, v.to_string(), theme::bold(12.5), theme::TEXT);
+    number(overall, neofoot_engine::tactics::best_value(world, p));
+    if place.is_some() {
+        number(value, super::pitch::value_at(world, p, place));
+    }
+}
+
+/// `Taticas.mostrarRival`: the rival's real tactic ("<rival> joga: ...") and, when the staff
+/// picked it, that the player's own is automatic. With the mod's tactics on.
 fn rival_tactic(s: &CareerScreen, state: &RoundState, w: &SubstitutionsWindow, ui: &mut egui::Ui, t: &Translator) {
     if !s.career.systems.config.on(neofoot_systems::config::Switch::Tactics) {
         return;
@@ -1598,34 +1685,20 @@ fn rival_tactic(s: &CareerScreen, state: &RoundState, w: &SubstitutionsWindow, u
     let Some(human) = w.editable else { return };
     let g = world.game_match(w.game_match);
     let sides = [g.home, g.away];
-    let (Some(rival), Some(mine)) = (sides[1 - human], sides[human]) else { return };
-    let mut text = t.text("match-substitutions-rival-tactic", Some(&tactic_args(world, rival, Some(world.club(rival).name.clone()))));
-    if state.round.automatic_tactic(w.game_match) {
-        text.push_str(&t.text("match-substitutions-own-automatic", Some(&tactic_args(world, mine, None))));
-    }
-    egui::Frame::new().fill(theme::ACCENT.gamma_multiply(0.16)).stroke(Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.5))).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 7)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            widgets::paint_icon(ui.painter(), Rect::from_center_size(ui.cursor().min + vec2(9.0, 9.0), vec2(16.0, 16.0)), glyphs::LINEUP, theme::ACCENT);
-            ui.add_space(22.0);
-            ui.label(egui::RichText::new(text).font(theme::bold(13.0)).color(theme::TEXT));
-        });
+    let Some(rival) = sides[1 - human] else { return };
+    let mine = if state.round.automatic_tactic(w.game_match) { sides[human] } else { None };
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let club = world.club(rival);
+        ui.label(egui::RichText::new(t.text("match-substitutions-rival-tactic", Some(&args([("club", club.name.clone())])))).font(theme::bold(12.0)).color(theme::MUTED));
+        widgets::tactics_line(ui, t, &club.tactics);
+        if mine.is_some() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(t.text("match-substitutions-own-automatic", None)).font(theme::regular(12.0)).color(theme::MUTED));
+            });
+        }
     });
-}
-
-/// `Taticas.texto(int[])`'s parts for a club: style, marking and where it attacks, each clamped
-/// as `estilo`, `marcacao` and `concentrar` do.
-fn tactic_args(world: &World, club: ClubId, name: Option<String>) -> neofoot_i18n::Args<'static> {
-    let tactics = &world.club(club).tactics;
-    let at = |i: usize, max: i32| tactics.get(i).copied().unwrap_or(0).clamp(0, max);
-    let mut a = neofoot_i18n::Args::new();
-    if let Some(name) = name {
-        a.set("club", name);
-    }
-    a.set("style", at(1, 2));
-    a.set("marking", at(2, 2));
-    a.set("focus", at(3, 1));
-    a
 }
 
 #[cfg(test)]
@@ -1634,6 +1707,17 @@ mod tests {
 
     fn event(kind: i32, detail: i32, club: u32) -> MatchEvent {
         MatchEvent { kind, detail, club: Some(ClubId(club)), done: true, ..Default::default() }
+    }
+
+    #[test]
+    fn a_players_marks_are_what_the_match_has_shown_of_him() {
+        let of = |kind: i32, p: u32, other: Option<u32>| MatchEvent { player: Some(PlayerId(p)), other_player: other.map(PlayerId), ..event(kind, 0, 1) };
+        let to_come = MatchEvent { done: false, ..of(event_kind::GOAL, 7, None) };
+        let own_goal = MatchEvent { detail: match_view::OWN_GOAL, ..of(event_kind::GOAL, 7, None) };
+        let events = vec![of(event_kind::YELLOW, 7, None), of(event_kind::SUBSTITUTION, 3, Some(7)), of(event_kind::GOAL, 7, Some(5)), own_goal, to_come, of(event_kind::INJURY, 5, None)];
+        let g = Match { events, ..Default::default() };
+        assert_eq!(done_in_match(&g, PlayerId(7)), (false, vec![event_kind::SUBSTITUTION, event_kind::GOAL, event_kind::YELLOW]));
+        assert_eq!(done_in_match(&g, PlayerId(5)), (true, vec![]));
     }
 
     #[test]

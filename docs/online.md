@@ -52,6 +52,7 @@ Nas salas com horários fixos (`RoomRules::is_scheduled_daily`), Pronto quer diz
 
 - A rodada só roda no horário (`RoundAlarm` do servidor), nunca antes, mesmo com todos prontos (`RoomState::advances_when_ready`).
 - Se ninguém escalou, o horário passa sem rodada e sem contar AFK (`RoomState::plays_on_time`). Se alguém escalou, a rodada roda para todos, e quem não escalou joga com o assistente.
+- A agenda (`crates/online/src/schedule.rs`) é refeita a cada horário: conta as rodadas que faltam, com as fases da copa ainda não sorteadas, e escolhe o maior intervalo entre 10h e 23h que termina a temporada até domingo. Horário pulado só aproxima os próximos. Se a semana acabar com rodadas faltando, o servidor joga o resto em seguida e fecha o pódio; liga que ninguém jogou fecha sem pódio.
 - Quem escala e fecha o jogo continua na fila (`Host::left` mantém o `ready`).
 
 O save dessas salas mora no servidor (SQLite do Durable Object). Quem entra de outro aparelho com a mesma conta recebe a carreira inteira e o clube de volta.

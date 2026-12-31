@@ -29,7 +29,6 @@ const MAX_PEERS = 48; // 20 human coaches + spectators
 const MAX_OFFICIAL_ROOMS_PER_ACCOUNT = 4;
 const LISTING_TTL_MS = 10 * 60 * 1000;
 const REFRESH_MS = 4 * 60 * 1000;
-const DAILY_HOURS_UTC = [0, 2, 13, 16, 19, 22]; // 21h, 23h, 10h, 13h, 16h, 19h BRT
 
 interface WeeklyLeagueSpec {
   slug: string;
@@ -38,15 +37,16 @@ interface WeeklyLeagueSpec {
   division: number;
 }
 
+// `country` is the game's country id (`COUNTRY_FIFA` in crates/datapack/src/codes.rs)
 const WEEKLY_LEAGUES: WeeklyLeagueSpec[] = [
   { slug: "BRA", name: "Brasileirão Série A", country: 29, division: 1 },
-  { slug: "ENG", name: "Premier League", country: 66, division: 1 },
-  { slug: "ESP", name: "La Liga", country: 52, division: 1 },
-  { slug: "ITA", name: "Serie A Italiana", country: 77, division: 1 },
-  { slug: "GER", name: "Bundesliga", country: 5, division: 1 },
+  { slug: "ENG", name: "Premier League", country: 97, division: 1 },
+  { slug: "ESP", name: "La Liga", country: 65, division: 1 },
+  { slug: "ITA", name: "Serie A Italiana", country: 104, division: 1 },
+  { slug: "GER", name: "Bundesliga", country: 3, division: 1 },
   { slug: "ARG", name: "Liga Profesional Argentina", country: 11, division: 1 },
-  { slug: "POR", name: "Liga Portugal", country: 112, division: 1 },
-  { slug: "FRA", name: "Ligue 1", country: 57, division: 1 },
+  { slug: "POR", name: "Liga Portugal", country: 154, division: 1 },
+  { slug: "FRA", name: "Ligue 1", country: 72, division: 1 },
 ];
 
 function currentWeeklyLeague(nowMs = Date.now()) {
@@ -55,21 +55,18 @@ function currentWeeklyLeague(nowMs = Date.now()) {
   const offset = 4 * 86400 * 1000 + 3 * 3600 * 1000;
   const weekIndex = Math.floor((nowMs - offset) / weekMs);
   const spec = WEEKLY_LEAGUES[((weekIndex % WEEKLY_LEAGUES.length) + WEEKLY_LEAGUES.length) % WEEKLY_LEAGUES.length];
-  const d = new Date(nowMs);
-  const year = d.getUTCFullYear();
-  const weekNum = Math.max(1, Math.ceil((((nowMs - Date.UTC(year, 0, 1)) / 86400000) + 1) / 7));
+  // ISO week, taken from the week's Thursday: the id only changes on Mondays, never at New Year
+  const thursday = weekIndex * weekMs + offset + 3 * 86400 * 1000;
+  const year = new Date(thursday).getUTCFullYear();
+  const weekNum = Math.floor((thursday - Date.UTC(year, 0, 1)) / weekMs) + 1;
   const week_id = `${year}-W${String(weekNum).padStart(2, "0")}-${spec.slug}`;
   const ends_at_unix = Math.floor(((weekIndex + 1) * weekMs + offset) / 1000);
   return { week_id, ...spec, ends_at_unix };
 }
 
-function nextDailyRoundUnix(nowSec = Math.floor(Date.now() / 1000)): number {
-  const dayStart = nowSec - (nowSec % 86400);
-  for (const h of DAILY_HOURS_UTC) {
-    const t = dayStart + h * 3600;
-    if (t > nowSec + 60) return t;
-  }
-  return dayStart + 86400 + DAILY_HOURS_UTC[0] * 3600;
+/** What the kernel needs to fit the league's rounds in its week. */
+function weekClock(settings: Settings) {
+  return { now: Math.floor(Date.now() / 1000), end: settings.ends_at_unix ?? currentWeeklyLeague().ends_at_unix };
 }
 
 function randomCode(): string {
@@ -378,7 +375,7 @@ export default {
       env,
       `Nova Liga Oficial da Semana: ${weekly.name}`,
       `A **${weekly.name}** (${weekly.week_id}) começou nas Salas Oficiais do NeoFoot!\n\n` +
-        `- **Liga Diária (7 dias):** 6 rodadas/dia em horários fixos\n` +
+        `- **Liga Semanal (segunda a domingo):** rodadas das 10h às 23h, com a agenda ajustada para a liga terminar no domingo\n` +
         `- **Salas Relâmpago (1 noite):** rodadas a cada 3 minutos\n` +
         `- Até 20 técnicos por sala e modo Criar Próprio Time disponível\n\n` +
         `Entre agora em ${playUrl}`,
@@ -403,6 +400,8 @@ interface Settings {
   rules_json: string;
   next_round_unix?: number;
   week_id?: string;
+  /** End of the league's week: the season is over by then. */
+  ends_at_unix?: number;
   league_name?: string;
   country?: number;
   division?: number;
@@ -420,7 +419,7 @@ interface Attachment {
 
 const VIRTUAL_HOST_PEER = 1;
 
-const OFFICIAL_STATE_VERSION = 5; // country-scoped + after_day() season completion + 20-coach stress tested
+const OFFICIAL_STATE_VERSION = 6; // hours that fit the league in its week; seasons before it start over
 const SQL_CHUNK_BYTES = 512 * 1024;
 
 export class Room {
@@ -478,8 +477,8 @@ export class Room {
     const existing = this.loadOfficialStateFromSql();
     if (existing) return existing;
     const weekly = currentWeeklyLeague();
-    const nextRound = settings.next_round_unix ?? (settings.format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180);
-    const created = createOfficialRoomState({
+    let nextRound = Math.floor(Date.now() / 1000) + 180;
+    let created = createOfficialRoomState({
       code: settings.code,
       title: settings.title,
       week_id: settings.week_id || weekly.week_id,
@@ -490,7 +489,14 @@ export class Room {
       year: 2027,
       next_round_unix: nextRound,
     });
+    if (settings.format === "daily") {
+      settings.ends_at_unix ??= weekly.ends_at_unix;
+      const res = handleOfficialEvent(created, { kind: "Schedule", week: weekClock(settings) });
+      created = res.state;
+      nextRound = res.summary.next_round_unix ?? nextRound;
+    }
     this.saveOfficialStateToSql(created);
+    await this.state.storage.setAlarm(nextRound * 1000);
     settings.coaches = 0;
     settings.phase = "planning";
     settings.season = 1;
@@ -522,6 +528,8 @@ export class Room {
   }
 
   private async syncOfficialSummary(settings: Settings, summary: KernelSummary) {
+    // the podium is recorded once: the room can still be opened after it
+    const justFinished = summary.finished && settings.phase !== "finished";
     settings.coaches = summary.coaches;
     settings.phase = summary.phase;
     settings.season = summary.season;
@@ -550,7 +558,7 @@ export class Room {
       })
       .catch(() => {});
 
-    if (summary.finished && summary.podium) {
+    if (justFinished && summary.podium) {
       const weekly = currentWeeklyLeague();
       const accountByKey = new Map(summary.members.map((m) => [m.key, m.account_id || `coach:${m.name}`]));
       await hub
@@ -617,7 +625,6 @@ export class Room {
     const body = (await request.json()) as Record<string, unknown>;
     const weekly = currentWeeklyLeague();
     const format = clean(body.format, 16) || "daily";
-    const nextRound = format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
     const settings: Settings = {
       code: clean(body.code, 6),
       owner: "official-server",
@@ -633,8 +640,8 @@ export class Room {
       official: true,
       create_own_club: Boolean(body.create_own_club),
       rules_json: clean(body.rules_json, 4096),
-      next_round_unix: nextRound,
       week_id: clean(body.week_id, 32) || weekly.week_id,
+      ends_at_unix: weekly.ends_at_unix,
       league_name: clean(body.league_name, 48) || weekly.name,
       country: Number(body.country) || weekly.country,
       division: Number(body.division) || weekly.division,
@@ -645,8 +652,7 @@ export class Room {
     await this.save(settings);
     await this.ensureOfficialState(settings);
     await this.list();
-    await this.state.storage.setAlarm(nextRound * 1000);
-    return json({ ok: true, next_round_unix: nextRound });
+    return json({ ok: true, next_round_unix: settings.next_round_unix });
   }
 
   private async claim(request: Request): Promise<Response> {
@@ -754,8 +760,8 @@ export class Room {
       if (settings?.official) {
         try {
           const state = await this.ensureOfficialState(settings);
-          const nextDeadline =
-            settings.format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
+          // only the rooms without fixed hours play on a message
+          const nextDeadline = settings.format === "daily" ? null : Math.floor(Date.now() / 1000) + 180;
           const res = handleOfficialEvent(
             state,
             { kind: "PeerMessage", peer: me.peer, next_deadline_unix: nextDeadline },
@@ -874,12 +880,18 @@ export class Room {
   async alarm() {
     const settings = await this.load();
     if (settings?.official) {
-      const nextRound = settings.format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
-      settings.next_round_unix = nextRound;
-      await this.save(settings);
+      const daily = settings.format === "daily";
+      if (daily) settings.ends_at_unix ??= currentWeeklyLeague().ends_at_unix;
+      let nextRound = Math.floor(Date.now() / 1000) + (daily ? 600 : 180);
       try {
         const state = await this.ensureOfficialState(settings);
-        const res = handleOfficialEvent(state, { kind: "RoundAlarm", next_deadline_unix: nextRound });
+        const res = handleOfficialEvent(state, {
+          kind: "RoundAlarm",
+          next_deadline_unix: nextRound,
+          week: daily ? weekClock(settings) : null,
+        });
+        nextRound = res.summary.next_round_unix ?? nextRound;
+        settings.next_round_unix = nextRound;
         this.saveOfficialStateToSql(res.state);
         this.dispatchOfficialFrames(res.outFrames);
         await this.syncOfficialSummary(settings, res.summary);
@@ -1065,7 +1077,7 @@ export class OfficialHub {
       const label = format === "daily" ? "Semanal" : "Relâmpago";
       const suffix = create_own_club ? " · Criar Time" : "";
       const title = `${weekly.name} ${label}${suffix} #${count}`;
-      const next_round_unix = format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
+      const next_round_unix = Math.floor(Date.now() / 1000) + 180;
       const rec: OfficialRoomRecord = {
         code,
         week_id: weekly.week_id,
@@ -1084,7 +1096,7 @@ export class OfficialHub {
       };
       rooms.push(rec);
       changed = true;
-      await roomStub(this.env, code).fetch("https://room/init-official", {
+      const opened = await roomStub(this.env, code).fetch("https://room/init-official", {
         method: "POST",
         body: JSON.stringify({
           code,
@@ -1099,6 +1111,7 @@ export class OfficialHub {
           division: weekly.division,
         }),
       });
+      rec.next_round_unix = ((await opened.json()) as { next_round_unix?: number }).next_round_unix ?? rec.next_round_unix;
     };
 
     await ensureFormat("daily", false);
@@ -1287,7 +1300,7 @@ export class OfficialHub {
         const label = format === "daily" ? "Semanal" : "Relâmpago";
         const suffix = createOwn ? " · Criar Time" : "";
         const title = `${weekly.name} ${label}${suffix} #${count}`;
-        const next_round_unix = format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
+        const next_round_unix = Math.floor(Date.now() / 1000) + 180;
         target = {
           code,
           week_id: weekly.week_id,
@@ -1305,7 +1318,7 @@ export class OfficialHub {
           version: "0.3.0",
         };
         rooms.push(target);
-        await roomStub(this.env, code).fetch("https://room/init-official", {
+        const opened = await roomStub(this.env, code).fetch("https://room/init-official", {
           method: "POST",
           body: JSON.stringify({
             code,
@@ -1320,6 +1333,7 @@ export class OfficialHub {
             division: weekly.division,
           }),
         });
+      target.next_round_unix = ((await opened.json()) as { next_round_unix?: number }).next_round_unix ?? target.next_round_unix;
       }
       target.members.push(acc.id);
       await this.state.storage.put("official_rooms", rooms);

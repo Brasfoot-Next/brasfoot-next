@@ -784,7 +784,7 @@ impl MultiplayerScreen {
                 glyphs::CALENDAR,
                 &t.text("online-hub-daily-title", None),
                 &t.text("online-hub-daily-desc", None),
-                &[("RITMO", "6 rodadas/dia"), ("CICLO", "Seg a Dom"), ("AFK", "5 rodadas")],
+                &[("RODADAS", "10h às 23h"), ("CICLO", "Seg a Dom"), ("AFK", "1 dia")],
                 &catalog.daily_rooms,
                 authed,
                 can_join,
@@ -1622,7 +1622,7 @@ fn official_rules_guide(ui: &mut egui::Ui) {
                     guide_item(
                         ui,
                         "Liga Semanal (Segunda a Domingo)",
-                        "Toda segunda 00h (BRT) começa uma nova liga destaque. São 6 rodadas por dia nos horários fixos 10h, 13h, 16h, 19h, 21h e 23h (BRT). Você escala quando puder e pode fechar o jogo: seu time entra na fila e a rodada roda sozinha no horário. Se ninguém escalar, a rodada não acontece. Libera o clube após 5 rodadas AFK.",
+                        "Toda segunda 00h (BRT) começa uma nova liga destaque. As rodadas são das 10h às 23h (BRT), e a agenda se ajusta ao tamanho do campeonato para ele terminar no domingo. Você escala quando puder e pode fechar o jogo: seu time entra na fila e a rodada roda sozinha no horário. Se ninguém escalar, a rodada não acontece. Libera o clube após um dia inteiro de rodadas sem escalar.",
                     );
                     ui.add_space(6.0);
                     guide_item(

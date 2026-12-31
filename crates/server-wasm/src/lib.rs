@@ -14,8 +14,9 @@ use neofoot_model::runtime::Runtime;
 use neofoot_model::world::World;
 use neofoot_online::protocol::{PeerId, Phase, PlayerKey, RoomState, ToHost};
 use neofoot_online::rules::{
-    ClubSelectionMode, CompetitionScope, RoomPodium, RoomRules, apply_custom_club, compute_podium, season_limit_reached,
+    ClubSelectionMode, CompetitionScope, RoomFormat, RoomPodium, RoomRules, apply_custom_club, compute_podium, season_limit_reached,
 };
+use neofoot_online::schedule::{next_round, rounds_left};
 use neofoot_online::session::{Host, HostEvent, Out, Target};
 use neofoot_online::sync::{decode as wire_decode, encode as wire_encode};
 use neofoot_online::wire::{Assembler, frames as wire_frames};
@@ -94,8 +95,22 @@ pub enum KernelEvent {
     RoundAlarm {
         seed: i64,
         next_deadline_unix: Option<i64>,
+        /// The week of a league with fixed hours, which sets its own next hour.
+        week: Option<Week>,
     },
+    /// A league just created: its first hour, without playing.
+    Schedule { week: Week },
 }
+
+/// Now and the end of the league's week (unix seconds).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Week {
+    pub now: i64,
+    pub end: i64,
+}
+
+/// Between two rounds of a season closed after its week ended.
+const CLOSING_PAUSE: i64 = 5;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OutFrame {
@@ -124,6 +139,8 @@ pub struct KernelSummary {
     pub season: i32,
     pub round_number: u32,
     pub finished: bool,
+    /// When the room's next round is played.
+    pub next_round_unix: Option<i64>,
     pub podium: Option<RoomPodium>,
     pub evicted_keys: Vec<String>,
     pub members: Vec<MemberSummary>,
@@ -304,9 +321,22 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
                 }
             }
         }
-        KernelEvent::RoundAlarm { seed, next_deadline_unix } => {
+        KernelEvent::Schedule { week } => out_msgs.extend(schedule(&world, &mut host, week)),
+        KernelEvent::RoundAlarm { seed, next_deadline_unix, week } => {
             if !host.room.phase.is_finished() {
-                if host.room.coach_count() >= 1 && host.room.plays_on_time() {
+                let closing = week.is_some_and(|w| w.now >= w.end);
+                if closing {
+                    // the week is over: the rounds left are played one after the other, and the
+                    // assistant picks for who is away without counting it as AFK
+                    for m in &mut host.room.members {
+                        m.ready = m.coach.is_some();
+                    }
+                }
+                if closing && (host.room.coach_count() == 0 || host.room.round_number == 0) {
+                    // nobody played this league: it closes with no podium
+                    out_msgs.extend(host.finish_room(&world).1);
+                    finished = true;
+                } else if host.room.coach_count() >= 1 && host.room.plays_on_time() {
                     let (evicted, fin, pod) =
                         run_round_on_host(&mut world, &mut host, seed, next_deadline_unix, &mut out_msgs);
                     evicted_keys.extend(evicted);
@@ -318,6 +348,11 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
                     // No coaches joined yet, or nobody set a team for this hour: the round waits
                     // for the next one, and nobody counts as AFK for it.
                     out_msgs.extend(host.set_phase(Phase::Planning { deadline_unix: next_deadline_unix }));
+                }
+                if let Some(week) = week
+                    && !host.room.phase.is_finished()
+                {
+                    out_msgs.extend(schedule(&world, &mut host, week));
                 }
             }
         }
@@ -348,6 +383,7 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
         season: world.season(),
         round_number: host.room.round_number,
         finished,
+        next_round_unix: host.room.phase.deadline_unix(),
         podium,
         evicted_keys,
         members: host
@@ -396,6 +432,22 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
         out_frames,
         summary,
     })
+}
+
+/// The next hour of a league with fixed hours, so that every round left fits its week.
+fn schedule(world: &World, host: &mut Host, week: Week) -> Vec<Out> {
+    let at = if week.now >= week.end {
+        week.now + CLOSING_PAUSE
+    } else {
+        let next = next_round(week.now, week.end, rounds_left(world, &host.room.rules));
+        if let RoomFormat::DailyLeague { rounds_per_day, .. } = &mut host.room.rules.format {
+            *rounds_per_day = next.per_day;
+        }
+        // AFK is a whole day of rounds, however many the day has
+        host.room.rules.afk_evict_rounds = next.per_day.max(5);
+        next.at
+    };
+    host.set_phase(Phase::Planning { deadline_unix: Some(at) })
 }
 
 fn handle_host_event(
@@ -460,12 +512,24 @@ fn run_round_on_host(
     }
 }
 
+/// Not in the original, where the board sacks a human coach too: in an official room he would
+/// have no club, and no podium, until the week ends. Only being AFK takes his club.
+fn keep_human_coaches(world: &mut World) {
+    /// Far enough from the 10 that costs the job for one bad day not to reach it.
+    const SAFE: i32 = 40;
+    for id in world.game.human_coaches.clone() {
+        let coach = world.coach_mut(id);
+        coach.board_confidence = coach.board_confidence.max(SAFE as _);
+    }
+}
+
 fn simulate_one_matchday(world: &mut World, runtime: &mut Runtime, systems: &mut ModSystems) -> usize {
     let mut matches_played = 0usize;
     for _ in 0..45 {
         if world.game.season_over {
             break;
         }
+        keep_human_coaches(world);
         if today_has_human_match(world) {
             for (club, m) in unconfirmed_human_matches(world) {
                 auto_lineup(world, runtime, club, m);
@@ -477,6 +541,7 @@ fn simulate_one_matchday(world: &mut World, runtime: &mut Runtime, systems: &mut
                 sim.play_human_day();
             }
             systems.main_screen_tick(world, runtime);
+            finish_season(world, runtime, systems);
             break;
         }
 
@@ -489,6 +554,25 @@ fn simulate_one_matchday(world: &mut World, runtime: &mut Runtime, systems: &mut
         systems.main_screen_tick(world, runtime);
     }
     matches_played
+}
+
+/// After the humans' last match the season runs to its end, so that no round is left with
+/// nothing to play. A match drawn on the way (the cup) stops it.
+fn finish_season(world: &mut World, runtime: &mut Runtime, systems: &mut ModSystems) {
+    let human_match_ahead = |w: &World| {
+        w.game.days.iter().skip(w.game.day.max(0) as usize).flat_map(|d| &d.matches).any(|&m| {
+            let g = w.game_match(m);
+            !g.played && [g.home, g.away].into_iter().flatten().any(|c| w.club(c).human)
+        })
+    };
+    for _ in 0..400 {
+        if world.game.season_over || human_match_ahead(world) {
+            return;
+        }
+        keep_human_coaches(world);
+        Sim { world, runtime, hooks: systems, human: None }.advance();
+        systems.main_screen_tick(world, runtime);
+    }
 }
 
 /// Advances one full official matchday round headlessly (standalone helper & benchmark).
@@ -712,6 +796,8 @@ struct WasmEventHeader {
     seed: i64,
     #[serde(default)]
     next_deadline_unix: Option<i64>,
+    #[serde(default)]
+    week: Option<Week>,
 }
 
 /// Processes a `WasmEventHeader` (JSON) + optional raw binary `frame` against a persisted room state.
@@ -750,7 +836,9 @@ pub unsafe extern "C" fn wasm_handle_event(
         "RoundAlarm" => KernelEvent::RoundAlarm {
             seed: hdr.seed,
             next_deadline_unix: hdr.next_deadline_unix,
+            week: hdr.week,
         },
+        "Schedule" if let Some(week) = hdr.week => KernelEvent::Schedule { week },
         other => {
             store_result(format!("unknown event kind: {other}").into_bytes());
             return 1;
@@ -904,7 +992,7 @@ mod tests {
         assert_eq!(res2.summary.coaches, 1);
 
         // 3. The hour comes with no team set: the round is not played and nobody is AFK
-        let skipped = handle_official_event(&res2.state, KernelEvent::RoundAlarm { seed: 7, next_deadline_unix: Some(1_800_021_600) }).expect("empty hour");
+        let skipped = handle_official_event(&res2.state, KernelEvent::RoundAlarm { week: None, seed: 7, next_deadline_unix: Some(1_800_021_600) }).expect("empty hour");
         assert_eq!(skipped.summary.round_number, 0);
         assert_eq!(skipped.summary.coaches, 1);
 
@@ -927,7 +1015,7 @@ mod tests {
         // 5. He closes the game and stays queued; the hour plays the round and empties the queue
         let away = handle_official_event(&res3.state, KernelEvent::PeerLeave { peer: 2 }).expect("leave");
         assert!(away.summary.members[0].ready && !away.summary.members[0].online);
-        let played = handle_official_event(&away.state, KernelEvent::RoundAlarm { seed: 103, next_deadline_unix: Some(1_800_032_400) }).expect("the hour");
+        let played = handle_official_event(&away.state, KernelEvent::RoundAlarm { week: None, seed: 103, next_deadline_unix: Some(1_800_032_400) }).expect("the hour");
         assert_eq!(played.summary.round_number, 1);
         assert!(!played.summary.members[0].ready);
 
@@ -1061,6 +1149,7 @@ mod tests {
             let res = handle_official_event(
                 &state,
                 KernelEvent::RoundAlarm {
+                    week: None,
                     seed: 2000 + step,
                     next_deadline_unix: Some(1_800_010_800 + step * 10_800),
                 },
@@ -1093,4 +1182,104 @@ mod tests {
         assert!(finished, "expected 1-season room to finish within 80 rounds");
         assert!(max_kb < 1536, "persisted state grew too large for Cloudflare DO: {max_kb} KB");
     }
+}
+
+#[cfg(test)]
+mod week_tests {
+    use super::*;
+
+    /// Monday 2026-12-28, 00:00 in Brasília.
+    const MONDAY: i64 = 1_798_426_800;
+    const WEEK: i64 = 7 * 86_400;
+
+    fn say(state: &[u8], n: u32, message: &ToHost) -> KernelResponse {
+        let frame = wire_frames(message, n).pop().unwrap();
+        handle_official_event(state, KernelEvent::PeerMessage { peer: 2, frame, seed: 5, next_deadline_unix: None }).expect("message")
+    }
+
+    fn alarm(state: &[u8], now: i64) -> KernelResponse {
+        let week = Some(Week { now, end: MONDAY + WEEK });
+        handle_official_event(state, KernelEvent::RoundAlarm { seed: now, next_deadline_unix: None, week }).expect("alarm")
+    }
+
+    #[test]
+    fn the_week_s_end_closes_the_league() {
+        let Ok(zip) = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/relay/src/assets/official-db.zip")) else { return };
+        let end = MONDAY + WEEK;
+        let req: CreateRoomRequest = serde_json::from_str(r#"{"code":"ABCDEF","title":"Liga","week_id":"w","country":3,"division":1,"format":"daily","next_round_unix":null}"#).unwrap();
+        let state = create_official_room_state(&zip, &req).expect("room");
+        let opened = handle_official_event(&state, KernelEvent::Schedule { week: Week { now: MONDAY, end } }).expect("schedule");
+        assert!(opened.summary.next_round_unix.is_some_and(|t| t > MONDAY && t < MONDAY + 86_400));
+
+        // nobody played it: no podium
+        let empty = alarm(&opened.state, end);
+        assert!(empty.summary.finished && empty.summary.podium.is_none());
+
+        let hello = ToHost::Hello { key: "k-0123456789abcdef".into(), name: "Ana".into(), protocol: neofoot_online::protocol::PROTOCOL, app_version: "0.3.0".into(), copy: None, account_id: Some("discord:1".into()) };
+        let state = say(&opened.state, 1, &hello).state;
+        let state = say(&state, 2, &ToHost::TakeClub { club: None, coach_name: "Ana".into(), nationality: 29, custom_club: None }).state;
+        let queued = say(&state, 3, &ToHost::Ready(true));
+        assert_eq!((queued.summary.coaches, queued.summary.round_number), (1, 0));
+        let mut room = alarm(&queued.state, MONDAY + 10 * 3600);
+        assert_eq!(room.summary.round_number, 1);
+
+        // she played one round and went away: Sunday night plays the rest and gives the podium
+        let mut now = end;
+        while !room.summary.finished {
+            room = alarm(&room.state, now);
+            assert_eq!(room.summary.coaches, 1, "closing is no AFK");
+            assert!(room.summary.round_number < 80);
+            now = room.summary.next_round_unix.unwrap_or(now);
+        }
+        assert_eq!(room.summary.podium.expect("podium").rankings.iter().filter(|r| r.member_name == "Ana").count(), 1);
+    }
+
+    /// Plays a weekly league's whole season on its hours, with `coaches` humans.
+    fn plays_in_its_week(country: i32, coaches: usize, start: i64) {
+        let Ok(zip) = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/relay/src/assets/official-db.zip")) else { return };
+        let save = create_official_career(&zip, country, CompetitionScope::LeagueOnly, 2027, 42).expect("career");
+        let (_, mut world): (SaveMeta, World) = decode_save(save.as_slice()).expect("save");
+        let rules = RoomRules::official_daily(country, 1, "test".into());
+        let clubs = neofoot_online::rules::eligible_clubs(&world, &rules);
+        assert!(clubs.len() >= 18, "country {country} has only {} clubs to pick", clubs.len());
+        let mut runtime = Runtime::new(RandomSource::deterministic(1));
+        runtime.screens = false;
+        let mut systems = ModSystems::new(official_config());
+        for &club in clubs.iter().take(coaches) {
+            let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut systems, human: None };
+            sim.hire_new_human_coach(club, "Coach", 29);
+        }
+        let (mut now, end, mut rounds, mut paces) = (start, MONDAY + WEEK, 0, Vec::new());
+        while !world.game.season_over {
+            let next = next_round(now, end, rounds_left(&world, &rules));
+            assert!(next.at < end, "country {country}, {coaches} coaches: round {} does not fit", rounds + 1);
+            now = next.at;
+            if paces.last() != Some(&next.per_day) {
+                paces.push(next.per_day);
+            }
+            simulate_one_matchday(&mut world, &mut runtime, &mut systems);
+            rounds += 1;
+        }
+        assert_eq!(world.game.human_coaches.iter().filter(|&&c| world.coach(c).club_id.is_some()).count(), coaches.min(clubs.len()), "a coach lost his club");
+        println!("WEEK country={country} coaches={coaches} rounds={rounds} rounds/day={paces:?} spare={}h", (end - now) / 3600);
+    }
+
+    #[test]
+    fn brazil() { plays_in_its_week(29, 20, MONDAY); }
+    #[test]
+    fn england() { plays_in_its_week(97, 20, MONDAY); }
+    #[test]
+    fn spain() { plays_in_its_week(65, 20, MONDAY); }
+    #[test]
+    fn italy() { plays_in_its_week(104, 20, MONDAY); }
+    #[test]
+    fn germany() { plays_in_its_week(3, 18, MONDAY); }
+    #[test]
+    fn argentina() { plays_in_its_week(11, 20, MONDAY); }
+    #[test]
+    fn portugal() { plays_in_its_week(154, 18, MONDAY); }
+    #[test]
+    fn france() { plays_in_its_week(72, 18, MONDAY); }
+    #[test]
+    fn argentina_opened_on_thursday_with_one_coach() { plays_in_its_week(11, 1, MONDAY + 3 * 86_400 + 5 * 3600); }
 }

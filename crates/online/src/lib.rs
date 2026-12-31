@@ -4,5 +4,6 @@
 pub mod sync;
 pub mod protocol;
 pub mod rules;
+pub mod schedule;
 pub mod session;
 pub mod wire;

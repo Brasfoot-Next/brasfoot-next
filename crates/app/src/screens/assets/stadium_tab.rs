@@ -86,7 +86,7 @@ fn fact(ui: &egui::Ui, inner: Rect, caption: &str, value: &str, color: Color32) 
     line(ui, inner.left_bottom(), Align2::LEFT_BOTTOM, inner.width(), value, theme::bold(14.0), color)
 }
 
-fn bar(ui: &egui::Ui, rect: Rect, share: f32) {
+pub(super) fn bar(ui: &egui::Ui, rect: Rect, share: f32) {
     let round = rect.height() / 2.0;
     ui.painter().rect_filled(rect, round, theme::HEADER);
     if share > 0.0 {

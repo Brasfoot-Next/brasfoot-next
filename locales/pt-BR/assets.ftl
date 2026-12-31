@@ -173,6 +173,7 @@ assets-campaign-error-title = Marketing Global
 assets-ranking-filter = Filtrar clubes:
 assets-ranking-scope-country = Meu país
 assets-ranking-scope-world = Mundo todo (Reputação 3+)
+assets-ranking-scope-world-short = Reputação 3+
 assets-ranking-scope-all = Todos os clubes
 assets-ranking-sort = Ordenar por:
 assets-ranking-sort-capacity = Capacidade do Estádio

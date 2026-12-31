@@ -473,6 +473,7 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
         let Some(last) = goods.iter().map(|(_, day)| *day).max() else { continue };
         any = true;
         menu::panel().fill(theme::CARD).inner_margin(egui::Margin::symmetric(16, 9)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.set_height(ROW - 18.0);
             ui.horizontal_centered(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(290.0, 60.0), egui::Sense::hover());
@@ -490,7 +491,7 @@ fn mine(ui: &mut egui::Ui, s: &CareerScreen, catalog: &Catalog, t: &Translator, 
                             Kind::Crest => files.season_crest(ui.ctx(), &club),
                             Kind::Kit => files.kit(ui.ctx(), &club, 2),
                         };
-                        if let Some(choice) = choices(ui, t, &goods, own, used.as_deref(), vec2(84.0, 84.0)) {
+                        if let Some(choice) = choices(ui, t, &goods, own, used.as_deref(), vec2(114.0, 84.0)) {
                             store::with(|s| s.put_in_use(kind, &club, choice.as_deref()));
                         }
                     });

@@ -164,33 +164,40 @@ pub fn panel(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
     let Some(online) = s.online.as_ref() else { return };
     let open = online.panel_open;
     let phase = online.phase();
+    let official = online.rules().official;
     let screen = ctx.content_rect();
-    let width = 340.0;
-    let panel_h = if open { 500.0 } else { 52.0 };
+    let width = 360.0;
+    let panel_h = if open { 480.0 } else { 48.0 };
     let area = egui::Area::new(egui::Id::unique("online-room-panel"))
         .order(egui::Order::Foreground)
-        .fixed_pos(egui::pos2(screen.right() - width - 12.0, (screen.bottom() - panel_h).max(48.0)));
+        .fixed_pos(egui::pos2(screen.right() - width - 14.0, (screen.bottom() - panel_h).max(52.0)));
     area.show(ctx, |ui| {
         ui.set_width(width);
-        egui::Frame::new()
+        let accent = if official { GOLD } else { theme::ACCENT };
+        let frame_resp = egui::Frame::new()
             .fill(theme::PANEL)
             .stroke(Stroke::new(1.0, theme::BORDER))
             .corner_radius(12)
-            .inner_margin(12)
+            .inner_margin(egui::Margin::symmetric(14, 12))
             .show(ui, |ui| {
-                ui.set_width(width - 24.0);
+                ui.set_width(width - 28.0);
                 header(s, ui, t);
                 if s.online.as_ref().is_some_and(|o| o.panel_open) {
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     status(s, ui, t);
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     auto_sub_bar(s, ui, t);
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     members(s, ui, t, files);
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     chat(s, ui, t);
                 }
             });
+        let top_bar = egui::Rect::from_min_size(
+            egui::pos2(frame_resp.response.rect.left() + 12.0, frame_resp.response.rect.top()),
+            vec2((frame_resp.response.rect.width() - 24.0).max(0.0), 2.5),
+        );
+        ui.painter().rect_filled(top_bar, 2.0, accent);
     });
 
     if phase.is_lobby() {
@@ -213,26 +220,92 @@ pub fn panel(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &
 
 fn header(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
     let Some(online) = s.online.as_mut() else { return };
+    let accent = if online.rules().official { GOLD } else { theme::ACCENT };
+    let title = online
+        .room()
+        .map(|r| r.name.clone())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| t.text("online-room", None));
+
+    // Row 1: crisp vector icon + truncated title on left, dedicated minimize button on right (zero overlap)
     ui.horizontal(|ui| {
-        widgets::icon_glyph(ui, glyphs::USERS, 16.0, if online.rules().official { GOLD } else { theme::ACCENT });
-        let title = online.room().map(|r| r.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| t.text("online-room", None));
-        ui.label(RichText::new(title).font(theme::bold(13.0)));
-        ui.label(RichText::new(&online.code).font(theme::bold(12.5)).color(theme::ACCENT));
-        if widgets::icon_button(ui, glyphs::COPY, 14.0, theme::MUTED, true).on_hover_text(t.text("online-copy-invite", None)).clicked() {
-            ui.ctx().copy_text(invite_text(t, &online.code));
-            crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Info, crate::notices::Text::key("online-invite-copied")));
-        }
+        let total_w = ui.available_width();
+        let (icon_rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+        ui.painter().rect_filled(icon_rect, 6.0, accent.gamma_multiply(0.18));
+        widgets::paint_glyph(ui.painter(), icon_rect.shrink(4.0), glyphs::USERS, accent);
+        ui.add_space(4.0);
+
+        let right_reserve = if !online.panel_open && online.unread > 0 { 92.0 } else { 32.0 };
+        let title_w = (total_w - 22.0 - 12.0 - right_reserve).max(80.0);
+        let mut job = egui::text::LayoutJob::simple_singleline(title.clone(), theme::bold(13.0), Color32::WHITE);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(title_w);
+        let galley = ui.painter().layout_job(job);
+        let (t_rect, t_resp) = ui.allocate_exact_size(vec2(title_w, 22.0), egui::Sense::hover());
+        ui.painter().galley(egui::pos2(t_rect.left(), t_rect.center().y - galley.size().y * 0.5), galley, Color32::WHITE);
+        t_resp.on_hover_text(title);
+
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let (btn_rect, btn_resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+            let fill = if btn_resp.hovered() { theme::CARD_HOVER } else { theme::CARD };
+            ui.painter().rect_filled(btn_rect, 6.0, fill);
+            ui.painter().rect_stroke(btn_rect, 6.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
             let fold = if online.panel_open { "−" } else { "+" };
-            if ui.add(egui::Label::new(RichText::new(fold).font(theme::bold(16.0)).color(theme::MUTED)).sense(egui::Sense::click())).clicked() {
+            let f_galley = ui.painter().layout_no_wrap(fold.to_owned(), theme::bold(14.0), theme::TEXT);
+            ui.painter().galley(btn_rect.center() - f_galley.size() * 0.5, f_galley, theme::TEXT);
+            if btn_resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 online.panel_open = !online.panel_open;
                 online.unread = 0;
             }
             if !online.panel_open && online.unread > 0 {
-                ui.label(RichText::new(t.text("online-unread", Some(&args([("count", online.unread.to_string())])))).font(theme::bold(11.0)).color(theme::WARN));
+                small_badge(ui, &t.text("online-unread", Some(&args([("count", online.unread.to_string())]))), theme::WARN);
             }
         });
     });
+
+    // Row 2 (only when open): clickable room code copy chip + clean leave button on the right
+    if online.panel_open {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let code_label = format!("{}  Copiar", online.code);
+            let c_galley = ui.painter().layout_no_wrap(code_label, theme::bold(11.0), theme::ACCENT);
+            let chip_size = vec2(c_galley.size().x + 16.0, 22.0);
+            let (c_rect, c_resp) = ui.allocate_exact_size(chip_size, egui::Sense::click());
+            let c_fill = if c_resp.hovered() { theme::ACCENT.gamma_multiply(0.24) } else { theme::ACCENT.gamma_multiply(0.14) };
+            ui.painter().rect_filled(c_rect, 5.0, c_fill);
+            ui.painter().galley(c_rect.center() - c_galley.size() * 0.5, c_galley, theme::ACCENT);
+            if c_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t.text("online-copy-invite", None)).clicked() {
+                ui.ctx().copy_text(invite_text(t, &online.code));
+                crate::notices::push(crate::notices::Notice::new(crate::notices::Kind::Info, crate::notices::Text::key("online-invite-copied")));
+            }
+
+            let rules = online.rules();
+            let fmt_text = match rules.format {
+                RoomFormat::DailyLeague { rounds_per_day, .. } => format!("Diária {rounds_per_day}/dia"),
+                RoomFormat::Lightning { turn_seconds, .. } => format!("Relâmpago {}m", turn_seconds / 60),
+                RoomFormat::Private { turn_seconds: Some(sec) } => format!("Turno {}m", sec / 60),
+                RoomFormat::Private { turn_seconds: None } => "Livre".into(),
+            };
+            small_badge(ui, &fmt_text, accent);
+            if let Some(max) = rules.max_seasons {
+                small_badge(ui, &format!("T{}/{max}", s.career.world.season()), theme::MUTED);
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (key, tip) = if online.is_host() { ("online-close-room", "online-close-room-tip") } else { ("online-leave", "online-leave-tip") };
+                let s_galley = ui.painter().layout_no_wrap("Sair".to_owned(), theme::bold(11.0), theme::MUTED);
+                let (s_rect, s_resp) = ui.allocate_exact_size(vec2(s_galley.size().x + 14.0, 22.0), egui::Sense::click());
+                if s_resp.hovered() {
+                    ui.painter().rect_filled(s_rect, 5.0, theme::BAD.gamma_multiply(0.18));
+                }
+                let s_col = if s_resp.hovered() { theme::BAD } else { theme::MUTED };
+                ui.painter().galley(s_rect.center() - s_galley.size() * 0.5, s_galley, s_col);
+                if s_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t.text(tip, None)).clicked() {
+                    let _ = key;
+                    online.leave = true;
+                }
+            });
+        });
+    }
 }
 
 pub fn invite_text(t: &Translator, code: &str) -> String {
@@ -242,29 +315,41 @@ pub fn invite_text(t: &Translator, code: &str) -> String {
 fn status(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
     let ctx = ui.ctx().clone();
     let Some(online) = s.online.as_mut() else { return };
-    if let Some(why) = online.closed.clone() {
-        ui.label(RichText::new(why).font(theme::regular(12.0)).color(theme::BAD));
-        if controls::button(ui, &t.text("online-reconnect", None), Kind::Primary, true).clicked() {
-            online.reconnect(&ctx);
-        }
+    if online.is_reconnecting() {
+        egui::Frame::new()
+            .fill(theme::WARN.gamma_multiply(0.14))
+            .stroke(Stroke::new(1.0, theme::WARN.gamma_multiply(0.45)))
+            .corner_radius(7)
+            .inner_margin(egui::Margin::symmetric(10, 7))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Reconectando automaticamente à sala...").font(theme::bold(11.5)).color(theme::WARN));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if controls::compact_button(ui, "Agora", Kind::Secondary, true).clicked() {
+                            online.reconnect(&ctx);
+                        }
+                    });
+                });
+            });
         return;
     }
-    let rules = online.rules();
-    ui.horizontal_wrapped(|ui| {
-        let fmt_text = match rules.format {
-            RoomFormat::DailyLeague { rounds_per_day, .. } => format!("Diária ({rounds_per_day}/dia)"),
-            RoomFormat::Lightning { turn_seconds, .. } => format!("Relâmpago ({}m)", turn_seconds / 60),
-            RoomFormat::Private { turn_seconds: Some(s) } => format!("Privada ({}m)", s / 60),
-            RoomFormat::Private { turn_seconds: None } => "Privada".into(),
-        };
-        small_badge(ui, &fmt_text, if rules.official { GOLD } else { theme::ACCENT });
-        if let Some(max) = rules.max_seasons {
-            small_badge(ui, &format!("Temp {}/{max}", s.career.world.season()), theme::MUTED);
-        }
-        if rules.afk_evict_rounds > 0 {
-            small_badge(ui, &format!("AFK {}", rules.afk_evict_rounds), theme::WARN);
-        }
-    });
+    if let Some(why) = online.closed.clone() {
+        egui::Frame::new()
+            .fill(theme::BAD.gamma_multiply(0.14))
+            .stroke(Stroke::new(1.0, theme::BAD.gamma_multiply(0.45)))
+            .corner_radius(7)
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(egui::Label::new(RichText::new(why).font(theme::regular(11.5)).color(theme::BAD)).wrap());
+                ui.add_space(6.0);
+                if controls::compact_button(ui, &t.text("online-reconnect", None), Kind::Primary, true).clicked() {
+                    online.reconnect(&ctx);
+                }
+            });
+        return;
+    }
     let text = match online.phase() {
         Phase::Lobby => t.text("online-phase-lobby", None),
         Phase::Planning { .. } => t.text("online-phase-planning", None),
@@ -272,16 +357,13 @@ fn status(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
         Phase::Round => t.text("online-live-round", None),
         Phase::Finished { .. } => t.text("online-phase-finished", None),
     };
-    ui.label(RichText::new(text).font(theme::regular(11.5)).color(theme::MUTED));
+    ui.add(egui::Label::new(RichText::new(text).font(theme::regular(11.5)).color(theme::MUTED)).wrap());
     if online.host_away {
-        ui.label(RichText::new(t.text("online-host-away", None)).font(theme::regular(12.0)).color(theme::WARN));
-        if online.my_role() == Role::CoHost && controls::button(ui, &t.text("online-take-over", None), Kind::Primary, true).clicked() {
+        ui.add_space(4.0);
+        ui.label(RichText::new(t.text("online-host-away", None)).font(theme::regular(11.5)).color(theme::WARN));
+        if online.my_role() == Role::CoHost && controls::compact_button(ui, &t.text("online-take-over", None), Kind::Primary, true).clicked() {
             online.claim();
         }
-    }
-    let (key, tip) = if online.is_host() { ("online-close-room", "online-close-room-tip") } else { ("online-leave", "online-leave-tip") };
-    if controls::compact_button(ui, &t.text(key, None), Kind::Secondary, true).on_hover_text(t.text(tip, None)).clicked() {
-        online.leave = true;
     }
 }
 

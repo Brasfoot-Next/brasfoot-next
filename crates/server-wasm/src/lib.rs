@@ -144,7 +144,16 @@ pub fn create_official_career(
 ) -> Result<Vec<u8>, String> {
     let tree = neofoot_datapack::tree::MemTree::from_zip(datapack_zip).map_err(|e| format!("datapack zip: {e}"))?;
     let mut issues = Vec::new();
-    let content = neofoot_datapack::read::read_content(&tree, &mut issues);
+    let mut content = neofoot_datapack::read::read_content(&tree, &mut issues);
+    if scope == CompetitionScope::LeagueOnly
+        && let Some(country_slug) = neofoot_datapack::codes::country_code(country)
+    {
+        content.clubs.retain(|_, c| {
+            c.data.as_ref().is_some_and(|d| d.country.eq_ignore_ascii_case(country_slug))
+        });
+        content.leagues.retain(|code, _| code.eq_ignore_ascii_case(country_slug));
+        content.state_leagues.clear();
+    }
     let (teams, configs, _states) = neofoot_datapack::database::to_templates(&content);
     let mut new_game = NewGame::new(teams, configs);
     for league in &mut new_game.leagues {
@@ -272,11 +281,17 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
                     handle_host_event(&mut world, &mut host, ev, seed, &mut out_msgs);
                 }
 
-                // If all online human coaches clicked Ready in Planning phase, advance immediately!
+                // Advance early only when EVERY registered human coach is ready (for Daily,
+                // prevents 1 night-owl from advancing past sleeping offline coaches; for
+                // Lightning, checks online coaches since everyone plays live together).
+                let all_coaches_ready = if host.room.rules.is_scheduled_daily() {
+                    host.room.members.iter().filter(|m| m.coach.is_some()).all(|m| m.ready)
+                } else {
+                    host.room.coaches_online().count() >= 1 && host.room.all_ready()
+                };
                 if host.room.phase.is_planning()
                     && host.room.coach_count() >= 1
-                    && host.room.coaches_online().count() >= 1
-                    && host.room.all_ready()
+                    && all_coaches_ready
                 {
                     let (evicted, fin, pod) =
                         run_round_on_host(&mut world, &mut host, seed, next_deadline_unix, &mut out_msgs);
@@ -436,43 +451,25 @@ fn simulate_one_matchday(world: &mut World, runtime: &mut Runtime, systems: &mut
         if world.game.season_over {
             break;
         }
-        let waiting = waiting_human_matches(world);
-        if !waiting.is_empty() {
-            for (club, m) in waiting {
+        if today_has_human_match(world) {
+            for (club, m) in unconfirmed_human_matches(world) {
                 auto_lineup(world, runtime, club, m);
             }
-            let mut round = {
-                let mut sim = Sim { world, runtime, hooks: systems, human: None };
-                sim.start_human_day()
-            };
-            matches_played = round.rows().iter().filter(|r| r.game_match.is_some()).count();
-            while round.on {
-                let mut sim = Sim { world, runtime, hooks: systems, human: None };
-                sim.round_tick_step(&mut round);
-            }
-            systems.main_screen_tick(world, runtime);
-            // Advance calendar cursor past the finished matchday
+            let day_idx = world.game.day.max(0) as usize;
+            matches_played = world.game.days.get(day_idx).map_or(0, |d| d.matches.len());
             {
                 let mut sim = Sim { world, runtime, hooks: systems, human: None };
-                sim.find_next_day();
+                sim.play_human_day();
             }
             systems.main_screen_tick(world, runtime);
             break;
         }
 
-        let has_day = world
-            .game
-            .days
-            .get(world.game.day.max(0) as usize)
-            .is_some_and(|d| !d.matches.is_empty());
-        if has_day {
-            let mut sim = Sim { world, runtime, hooks: systems, human: None };
-            sim.play_today();
-            matches_played += 1;
-        }
+        let day_idx = world.game.day.max(0) as usize;
+        matches_played += world.game.days.get(day_idx).map_or(0, |d| d.matches.len());
         {
             let mut sim = Sim { world, runtime, hooks: systems, human: None };
-            sim.find_next_day();
+            sim.advance();
         }
         systems.main_screen_tick(world, runtime);
     }
@@ -556,7 +553,7 @@ fn official_config() -> ModConfig {
     cfg
 }
 
-fn waiting_human_matches(world: &World) -> Vec<(ClubId, MatchId)> {
+fn unconfirmed_human_matches(world: &World) -> Vec<(ClubId, MatchId)> {
     let mut out = Vec::new();
     let Some(day) = world.game.days.get(world.game.day.max(0) as usize) else { return out };
     for &m in &day.matches {
@@ -564,13 +561,24 @@ fn waiting_human_matches(world: &World) -> Vec<(ClubId, MatchId)> {
         if g.played {
             continue;
         }
-        for cid in [g.home, g.away].into_iter().flatten() {
-            if world.club(cid).human && !world.club(cid).lineup_set {
+        for (cid, played) in [(g.home, &g.home_played), (g.away, &g.away_played)] {
+            if let Some(cid) = cid
+                && world.club(cid).human
+                && (!world.club(cid).lineup_set || played.is_empty())
+            {
                 out.push((cid, m));
             }
         }
     }
     out
+}
+
+fn today_has_human_match(world: &World) -> bool {
+    let Some(day) = world.game.days.get(world.game.day.max(0) as usize) else { return false };
+    day.matches.iter().any(|&m| {
+        let g = world.game_match(m);
+        !g.played && [g.home, g.away].into_iter().flatten().any(|cid| world.club(cid).human)
+    })
 }
 
 fn auto_lineup(world: &mut World, runtime: &mut Runtime, club: ClubId, m: MatchId) {
@@ -895,5 +903,147 @@ mod tests {
         .expect("handle ready");
         assert_eq!(res3.summary.round_number, 1);
         assert!(!res3.out_frames.is_empty());
+    }
+
+    #[test]
+    fn stress_test_20_coaches_full_season_growth() {
+        let Some(zip_bytes) = load_test_official_db() else { return };
+        let req = CreateRoomRequest {
+            code: "STRESS".into(),
+            title: "Liga Profesional Argentina Stress 20".into(),
+            week_id: "2026-W53-ARG".into(),
+            country: 11,
+            division: 1,
+            format: "daily".into(),
+            create_own_club: false,
+            year: 2027,
+            seed: 777,
+            next_round_unix: Some(1_800_000_000),
+        };
+        let mut state = create_official_room_state(&zip_bytes, &req).expect("create");
+        let start_kb = state.len() / 1024;
+
+        // First peer fetches World to list 20 eligible clubs
+        let hello0 = ToHost::Hello {
+            key: "stress-coach-key-00000".into(),
+            name: "Coach0".into(),
+            protocol: neofoot_online::protocol::PROTOCOL,
+            app_version: "0.3.0".into(),
+            copy: None,
+            account_id: Some("discord:1000".into()),
+        };
+        let res0 = handle_official_event(
+            &state,
+            KernelEvent::PeerMessage { peer: 2, frame: wire_frames(&hello0, 1).pop().unwrap(), seed: 1, next_deadline_unix: Some(1_800_010_800) },
+        )
+        .expect("hello0");
+        state = res0.state;
+        let mut asm = Assembler::default();
+        let mut clubs = Vec::new();
+        for f in &res0.out_frames {
+            if let Some(Ok(ToPeer::World { save, room, .. })) = asm.push::<ToPeer>(1, &f.bytes) {
+                let (_, w) = decode_save(save.as_slice()).unwrap();
+                clubs = eligible_clubs(&w, &room.rules);
+            }
+        }
+        let n_coaches = clubs.len().min(20);
+        assert!(n_coaches >= 20, "expected >= 20 eligible clubs, got {n_coaches}");
+
+        // Join and assign all 20 human coaches
+        for i in 0..n_coaches {
+            let peer = (i as u32) + 2;
+            if i > 0 {
+                let hello = ToHost::Hello {
+                    key: format!("stress-coach-key-{i:05}"),
+                    name: format!("Coach{i}"),
+                    protocol: neofoot_online::protocol::PROTOCOL,
+                    app_version: "0.3.0".into(),
+                    copy: None,
+                    account_id: Some(format!("discord:{}", 1000 + i)),
+                };
+                state = handle_official_event(
+                    &state,
+                    KernelEvent::PeerMessage { peer, frame: wire_frames(&hello, 1).pop().unwrap(), seed: 10 + i as i64, next_deadline_unix: Some(1_800_010_800) },
+                )
+                .expect("hello")
+                .state;
+            }
+            let take = ToHost::TakeClub { club: Some(clubs[i]), coach_name: format!("Coach{i}"), nationality: 29, custom_club: None };
+            state = handle_official_event(
+                &state,
+                KernelEvent::PeerMessage { peer, frame: wire_frames(&take, 2).pop().unwrap(), seed: 50 + i as i64, next_deadline_unix: Some(1_800_010_800) },
+            )
+            .expect("take")
+            .state;
+        }
+
+        // Simulate full season keeping ALL 20 coaches active through the entire season!
+        let mut max_kb = start_kb;
+        let mut rounds = 0;
+        let mut finished = false;
+        for step in 1..=80 {
+            // Every 4th round send Ready(true) for all 20 coaches so nobody gets AFK-evicted
+            if step % 4 == 1 {
+                for i in 0..n_coaches {
+                    let peer = (i as u32) + 2;
+                    let ready = ToHost::Ready(true);
+                    let r = handle_official_event(
+                        &state,
+                        KernelEvent::PeerMessage {
+                            peer,
+                            frame: wire_frames(&ready, (step * 100 + i as i64) as u32).pop().unwrap(),
+                            seed: 1000 + step * 30 + i as i64,
+                            next_deadline_unix: Some(1_800_010_800 + step * 10_800),
+                        },
+                    )
+                    .expect("ready");
+                    state = r.state;
+                    if r.summary.finished {
+                        finished = true;
+                        rounds = r.summary.round_number;
+                        max_kb = max_kb.max(state.len() / 1024);
+                        break;
+                    }
+                }
+                if finished {
+                    break;
+                }
+                continue;
+            }
+            let t0 = Instant::now();
+            let res = handle_official_event(
+                &state,
+                KernelEvent::RoundAlarm {
+                    seed: 2000 + step,
+                    next_deadline_unix: Some(1_800_010_800 + step * 10_800),
+                },
+            )
+            .expect("round alarm");
+            let ms = t0.elapsed().as_millis();
+            state = res.state;
+            let kb = state.len() / 1024;
+            max_kb = max_kb.max(kb);
+            rounds = res.summary.round_number;
+            if step == 2 || step == 20 || step == 40 || res.summary.finished {
+                println!(
+                    "20-coach ACTIVE round={rounds}: state={kb} KB, step={ms} ms, coaches={}, finished={}",
+                    res.summary.coaches, res.summary.finished
+                );
+            }
+            if res.summary.finished {
+                finished = true;
+                let pod = res.summary.podium.as_ref().expect("podium");
+                println!(
+                    "PODIUM: champion={} ({:?}), rows={}",
+                    pod.champion_club,
+                    pod.champion_coach,
+                    pod.rankings.len()
+                );
+                break;
+            }
+        }
+        println!("20-COACH FULL SEASON RESULT: start={start_kb} KB, peak={max_kb} KB, rounds={rounds}, finished={finished}");
+        assert!(finished, "expected 1-season room to finish within 80 rounds");
+        assert!(max_kb < 1536, "persisted state grew too large for Cloudflare DO: {max_kb} KB");
     }
 }

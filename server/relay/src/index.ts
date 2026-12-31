@@ -420,7 +420,7 @@ interface Attachment {
 
 const VIRTUAL_HOST_PEER = 1;
 
-const OFFICIAL_STATE_VERSION = 3; // chunked SQLite storage (supports >2 MB full-squad saves)
+const OFFICIAL_STATE_VERSION = 5; // country-scoped + after_day() season completion + 20-coach stress tested
 const SQL_CHUNK_BYTES = 512 * 1024;
 
 export class Room {
@@ -549,6 +549,7 @@ export class Room {
 
     if (summary.finished && summary.podium) {
       const weekly = currentWeeklyLeague();
+      const accountByKey = new Map(summary.members.map((m) => [m.key, m.account_id || `coach:${m.name}`]));
       await hub
         .fetch("https://official/official/podium", {
           method: "POST",
@@ -559,13 +560,13 @@ export class Room {
             league_name: settings.league_name || weekly.name,
             champion_club: summary.podium.champion_club,
             champion_coach: summary.podium.champion_coach ?? undefined,
-            entries: summary.podium.rows.map((r) => ({
-              account_id: r.account_id || `coach:${r.coach_name}`,
-              handle: r.coach_name,
+            entries: summary.podium.rankings.map((r) => ({
+              account_id: accountByKey.get(r.key) || `coach:${r.member_name}`,
+              handle: r.member_name,
               club_name: r.club_name,
               position: r.position,
               expected_position: r.expected_position,
-              score: r.weighted_score,
+              score: r.official_score,
               is_champion: r.is_champion,
             })),
           }),

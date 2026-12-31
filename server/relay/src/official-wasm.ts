@@ -29,23 +29,31 @@ export interface OutFrame {
 }
 
 export interface PodiumCoachRow {
-  account_id: string | null;
-  coach_name: string;
+  key: string;
+  member_name: string;
   club_name: string;
+  club_id: number;
+  division: number;
   position: number;
   expected_position: number;
   points: number;
-  goal_diff: number;
-  weighted_score: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goals_for: number;
+  goals_against: number;
   is_champion: boolean;
+  official_score: number;
 }
 
 export interface RoomPodium {
   season: number;
-  competition_name: string;
+  year: number;
+  league_name: string;
   champion_club: string;
   champion_coach: string | null;
-  rows: PodiumCoachRow[];
+  runner_up_club: string;
+  rankings: PodiumCoachRow[];
 }
 
 export interface MemberSummary {

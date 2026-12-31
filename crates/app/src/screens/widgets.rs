@@ -1032,6 +1032,10 @@ pub enum ClubPicture {
     Points,
     Goals,
     Target,
+    /// A sector of the stands (0 to 3).
+    Sector(usize),
+    Competition,
+    Suggested,
 }
 
 /// The picture of something of the club, dim when it is out of reach; false in the classic layout.
@@ -1070,6 +1074,9 @@ pub fn paint_club_picture(ui: &egui::Ui, rect: egui::Rect, which: ClubPicture, r
         ClubPicture::Points => picture!("points"),
         ClubPicture::Goals => Some(("bytes://opening/ball.png", &include_bytes!("../../assets/opening/ball.png")[..])),
         ClubPicture::Target => picture!("target"),
+        ClubPicture::Sector(sector) => return paint_sector(ui.painter(), rect, sector),
+        ClubPicture::Competition => picture!("cup"),
+        ClubPicture::Suggested => picture!("lightbulb"),
     };
     menu::modern_picture(ui.painter(), rect, picture, reached)
 }

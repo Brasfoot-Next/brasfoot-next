@@ -961,9 +961,9 @@ pub fn paint_arena_level(painter: &egui::Painter, rect: egui::Rect, level: i32) 
     menu::modern_picture(painter, rect, picture, true)
 }
 
-/// What the marketing tab tells of, with its picture.
+/// What the tabs of the club tell of, with its picture.
 #[derive(Clone, Copy)]
-pub enum MarketingPicture {
+pub enum ClubPicture {
     /// A campaign (1 to 3).
     Campaign(usize),
     Sponsor,
@@ -974,23 +974,36 @@ pub enum MarketingPicture {
     Upkeep,
     Income,
     Squad,
+    Gate,
+    HomeGames,
+    InjuryTime,
+    YouthGrowth,
+    Fitness,
+    Trial,
+    Scouting,
 }
 
-/// The picture of something of the marketing tab, dim when it is out of reach; only the modern
-/// layout has the tab.
-pub fn paint_marketing_picture(ui: &egui::Ui, rect: egui::Rect, which: MarketingPicture, reached: bool) -> bool {
+/// The picture of something of the club, dim when it is out of reach; false in the classic layout.
+pub fn paint_club_picture(ui: &egui::Ui, rect: egui::Rect, which: ClubPicture, reached: bool) -> bool {
     let picture = match which {
-        MarketingPicture::Campaign(..=1) => picture!("campaign-members"),
-        MarketingPicture::Campaign(2) => picture!("campaign-tour"),
-        MarketingPicture::Campaign(_) => picture!("campaign-festival"),
-        MarketingPicture::Sponsor => picture!("sponsor"),
-        MarketingPicture::Members => picture!("members"),
-        MarketingPicture::Fans => picture!("heart"),
-        MarketingPicture::Crowd => picture!("crowd"),
-        MarketingPicture::Naming => picture!("naming-rights"),
-        MarketingPicture::Upkeep => picture!("stadium-upkeep"),
-        MarketingPicture::Income => picture!("cash"),
-        MarketingPicture::Squad => picture!("squad-value"),
+        ClubPicture::Campaign(..=1) => picture!("campaign-members"),
+        ClubPicture::Campaign(2) => picture!("campaign-tour"),
+        ClubPicture::Campaign(_) => picture!("campaign-festival"),
+        ClubPicture::Sponsor => picture!("sponsor"),
+        ClubPicture::Members => picture!("members"),
+        ClubPicture::Fans => picture!("heart"),
+        ClubPicture::Crowd => picture!("crowd"),
+        ClubPicture::Naming => picture!("naming-rights"),
+        ClubPicture::Upkeep => picture!("stadium-upkeep"),
+        ClubPicture::Income => picture!("cash"),
+        ClubPicture::Squad => picture!("squad-value"),
+        ClubPicture::Gate => picture!("stadium-gate"),
+        ClubPicture::HomeGames => picture!("home-games"),
+        ClubPicture::InjuryTime => picture!("injury-time"),
+        ClubPicture::YouthGrowth => picture!("youth-growth"),
+        ClubPicture::Fitness => picture!("fitness"),
+        ClubPicture::Trial => picture!("trial"),
+        ClubPicture::Scouting => picture!("scouting"),
     };
     menu::modern_picture(ui.painter(), rect, picture, reached)
 }

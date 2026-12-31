@@ -12,6 +12,7 @@ use super::pillar_card::{self, Gain};
 use super::stadium_tab::{GAP, card, line, place, title};
 use crate::screens::career::CareerScreen;
 use crate::screens::controls;
+use crate::screens::widgets::ClubPicture;
 use crate::{format, theme};
 
 const YOUTH: f32 = 58.0;
@@ -39,14 +40,14 @@ fn training(t: &Translator, level: i32, next: i32) -> Vec<Gain> {
         let points = level - (MAX_LEVEL - 2);
         if points > 0 { t.text("assets-training-growth-ceiling", Some(&args([("growth", share(v)), ("points", points.to_string())]))) } else { share(v) }
     };
-    let row = |key: &str, now: String, next: String| {
+    let row = |picture: ClubPicture, key: &str, now: String, next: String| {
         let better = now != next;
-        Gain { picture: None, caption: t.text(key, None), now, next, better }
+        Gain { picture, caption: t.text(key, None), now, next, better }
     };
     vec![
-        row("assets-training-injuries", less(a[0]), less(b[0])),
-        row("assets-training-growth", growth(level, a[1]), growth(next, b[1])),
-        row("assets-training-preparation", share(a[2]), share(b[2])),
+        row(ClubPicture::InjuryTime, "assets-training-injuries", less(a[0]), less(b[0])),
+        row(ClubPicture::YouthGrowth, "assets-training-growth", growth(level, a[1]), growth(next, b[1])),
+        row(ClubPicture::Fitness, "assets-training-preparation", share(a[2]), share(b[2])),
     ]
 }
 
@@ -55,11 +56,11 @@ fn academy(t: &Translator, level: i32, next: i32) -> Vec<Gain> {
     let kids = |n: i32| t.text("assets-academy-up-to", Some(&args([("count", n)])));
     let share = |v: f64| if v > 0.0 { format::percent(t, v) } else { t.text("assets-pillar-nothing", None) };
     let scouting = |level: i32| t.text(&format!("assets-academy-scouting-{level}"), None);
-    let row = |key: &str, now: String, next: String| Gain { picture: None, caption: t.text(key, None), now, next, better: true };
+    let row = |picture: ClubPicture, key: &str, now: String, next: String| Gain { picture, caption: t.text(key, None), now, next, better: true };
     vec![
-        row("assets-academy-kids", kids(a.0), kids(b.0)),
-        row("assets-academy-growth", share(a.1), share(b.1)),
-        row("assets-academy-scouting", scouting(level), scouting(next)),
+        row(ClubPicture::Trial, "assets-academy-kids", kids(a.0), kids(b.0)),
+        row(ClubPicture::YouthGrowth, "assets-academy-growth", share(a.1), share(b.1)),
+        row(ClubPicture::Scouting, "assets-academy-scouting", scouting(level), scouting(next)),
     ]
 }
 

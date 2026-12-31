@@ -15,7 +15,7 @@ use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::controls;
 use crate::screens::modkit::{self, GOLD, GREEN};
-use crate::screens::widgets;
+use crate::screens::widgets::{self, ClubPicture};
 use crate::layout::{self, Layout};
 use crate::{format, glyphs, theme};
 
@@ -333,20 +333,21 @@ fn arena_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mut A
     }
     let name = t.text(&format!("assets-pillar-arena-level-{next}"), None);
     line(ui, pos2(left, inner.top() + 42.0), Align2::LEFT_CENTER, inner.right() - left, &t.text("assets-arena-next", Some(&args([("level", next.to_string()), ("name", name)]))), theme::bold(13.0), theme::TEXT);
-    // smaller beside the picture, or the gains of the last levels would not fit
-    let (size, padding, gap) = if pictured { (11.0, 6.0, 5.0) } else { (12.0, 10.0, 8.0) };
+    // the gains in columns, as the campaigns have them
+    let column = (inner.right() - left) / 3.0;
     let mut x = left;
-    for (key, gain) in ["assets-gain-gate", "assets-gain-crowd", "assets-gain-home"].iter().zip(sys::arena_gains(next)) {
+    for ((key, picture), gain) in [("assets-gain-gate", ClubPicture::Gate), ("assets-gain-crowd", ClubPicture::Crowd), ("assets-gain-home", ClubPicture::HomeGames)].into_iter().zip(sys::arena_gains(next)) {
         if gain <= 0.0 {
             continue;
         }
-        let galley = ui.painter().layout_no_wrap(t.text(key, Some(&args([("gain", format::percent(t, gain))]))), theme::bold(size), GREEN);
-        let chip = Rect::from_min_size(pos2(x, inner.top() + 62.0), galley.size() + vec2(2.0 * padding, 9.0));
-        ui.painter().rect_filled(chip, chip.height() / 2.0, GREEN.gamma_multiply(0.16));
-        ui.painter().galley(chip.min + vec2(padding, 4.5), galley, GREEN);
-        x = chip.right() + gap;
+        line(ui, pos2(x, inner.top() + 66.0), Align2::LEFT_CENTER, column - 4.0, &t.text(key, None), theme::regular(11.0), theme::MUTED);
+        let middle = inner.top() + 86.0;
+        let pictured = widgets::paint_club_picture(ui, Rect::from_center_size(pos2(x + 8.0, middle), vec2(18.0, 18.0)), picture, true);
+        let room = if pictured { 21.0 } else { 0.0 };
+        line(ui, pos2(x + room, middle), Align2::LEFT_CENTER, column - room - 4.0, &format::percent(t, gain), theme::bold(13.0), GREEN);
+        x += column;
     }
-    let hover = Rect::from_min_max(pos2(inner.left(), inner.top() + 32.0), pos2(inner.right(), inner.top() + 88.0));
+    let hover = Rect::from_min_max(pos2(inner.left(), inner.top() + 32.0), pos2(inner.right(), inner.top() + 96.0));
     ui.interact(hover, ui.scope_id().with("arena-next"), egui::Sense::hover()).on_hover_text(t.text(&format!("assets-pillar-arena-effect-{next}"), None));
     let row = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 32.0), inner.max);
     let cost = t.text("assets-arena-upkeep", Some(&args([("upkeep", format::mi(t, upkeep(Pillar::Arena, next)))])));

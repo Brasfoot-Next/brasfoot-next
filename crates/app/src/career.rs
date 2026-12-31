@@ -873,6 +873,12 @@ pub fn own_saves() -> Vec<(PathBuf, SaveMeta)> {
     }
 }
 
+/// Whether a save is a career of the player's own. His copy of a room's career is not: only the
+/// room plays it, and the multiplayer screen opens it.
+pub fn is_own_career(meta: &SaveMeta) -> bool {
+    !meta.online.as_ref().is_some_and(|o| o.copy)
+}
+
 /// The name a save is kept under in the browser.
 #[cfg(target_arch = "wasm32")]
 pub fn save_stem(path: &Path) -> String {
@@ -883,6 +889,17 @@ pub fn save_stem(path: &Path) -> String {
 mod tests {
     use super::*;
     use neofoot_model::ids::CoachId;
+
+    #[test]
+    fn a_rooms_copy_is_not_an_own_career() {
+        let meta = |online: Option<bool>| SaveMeta {
+            online: online.map(|copy| neofoot_persistence::native::OnlineMeta { copy, ..Default::default() }),
+            ..Default::default()
+        };
+        assert!(is_own_career(&meta(None)));
+        assert!(is_own_career(&meta(Some(false))), "the host's own career");
+        assert!(!is_own_career(&meta(Some(true))));
+    }
 
     #[test]
     fn a_job_offered_during_the_day_waits_for_the_screen() {

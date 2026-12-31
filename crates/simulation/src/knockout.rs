@@ -450,4 +450,30 @@ mod tests {
         assert_eq!(final_round.first_leg.len(), 1);
         assert!(!final_round.two_legged);
     }
+
+    #[test]
+    fn a_new_careers_intercontinental_cup_has_a_third_place_match() {
+        let mut world = World::default();
+        world.game.plays_international_clubs = true;
+        world.game.season = 1;
+        world.game.days = (0..10).map(|_| Day { kind: 5, ..Default::default() }).collect();
+        world.clubs = (0..4).map(|i| Club { id: i + 1, name: format!("Club {i}"), ..Default::default() }).collect();
+        let clubs: Vec<ClubId> = (0..4).map(ClubId).collect();
+        let mut runtime = Runtime::new(RandomSource::deterministic(7));
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+        sim.ensure_continental_competitions();
+        let cup = sim.world.game.intercontinental_cup.unwrap();
+        let stage = sim.cup_knockout(cup, &clubs, 0, vec![false; 7], -1);
+        for m in sim.world.stage(stage).rounds[0].first_leg.clone() {
+            sim.world.game_match_mut(m).home_goals = 1;
+        }
+        sim.next_knockout_round(stage);
+        let last = &sim.world.stage(stage).rounds[1];
+        let pairs: Vec<_> = last.first_leg.iter().map(|&m| (sim.world.game_match(m).home.unwrap(), sim.world.game_match(m).away.unwrap())).collect();
+        // the final and the losers of the semi-finals
+        assert_eq!(pairs.len(), 2);
+        assert_eq!(pairs[0], (ClubId(0), ClubId(2)));
+        assert!([pairs[1].0, pairs[1].1].iter().all(|c| [ClubId(1), ClubId(3)].contains(c)));
+    }
 }

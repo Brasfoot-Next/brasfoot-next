@@ -438,7 +438,7 @@ impl Sim<'_> {
     /// `c.a.SR.aV()`, `aW()`: the Recopa Sudamericana (f.E: kind 8, subkind 1) and the European
     /// Super Cup (f.D: kind 8, subkind 0), made on first use (their names, "recopaS" and
     /// "recopaE", are the screens').
-    fn super_cup(&mut self, class: neofoot_model::saved::CompetitionKind) -> CompetitionId {
+    pub(crate) fn super_cup(&mut self, class: neofoot_model::saved::CompetitionKind) -> CompetitionId {
         use neofoot_model::saved::CompetitionKind::*;
         let existing = if class == SuperCupE { self.world.game.super_cup_e } else { self.world.game.super_cup_d };
         if let Some(c) = existing {

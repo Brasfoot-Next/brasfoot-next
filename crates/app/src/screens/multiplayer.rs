@@ -13,7 +13,7 @@ use neofoot_persistence::native::SaveMeta;
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
 
 use crate::Navigation;
-use crate::career::{Career, own_saves};
+use crate::career::{Career, is_own_career, own_saves};
 use crate::format;
 use crate::game_files::GameFiles;
 use crate::glyphs;
@@ -1525,7 +1525,7 @@ impl MultiplayerScreen {
     }
 
     fn host_saved_panel(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) {
-        let saves: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| !m.online.as_ref().is_some_and(|o| o.copy)).cloned().collect();
+        let saves: Vec<(PathBuf, SaveMeta)> = self.saves.iter().filter(|(_, m)| is_own_career(m)).cloned().collect();
         let count = saves.len();
         menu::panel().show(ui, |ui| {
             ui.set_width(ui.available_width());

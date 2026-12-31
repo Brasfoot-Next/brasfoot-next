@@ -245,6 +245,7 @@ mod tests {
     #[test]
     fn a_recopa_is_not_counted_as_an_intercontinental_cup() {
         let mut world = World::default();
+        world.game.plays_international_clubs = true;
         let mut runtime = Runtime::new(RandomSource::deterministic(1));
         crate::Sim { world: &mut world, runtime: &mut runtime, hooks: &mut NoSystems::default(), human: None }.ensure_continental_competitions();
         let find = |class| CompetitionId(world.competitions.iter().position(|c: &Competition| c.class == class).unwrap() as u32);

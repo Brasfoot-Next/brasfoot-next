@@ -10,7 +10,7 @@ use neofoot_model::saved::{CompetitionStats, Player};
 use neofoot_model::world::World;
 use eframe::egui::{self, Color32, Stroke, pos2, vec2};
 
-use crate::screens::{round, widgets};
+use crate::screens::{menu, round, widgets};
 use crate::{format, glyphs, theme, view};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,17 +89,26 @@ pub fn next_competition(world: &World, club: ClubId) -> Option<CompetitionId> {
     view::next_match(world, club).and_then(|m| world.game_match(m).competition).filter(|&c| world.competition(c).kind != 0)
 }
 
-/// Paints a mark in `rect`, a square of some 14 points; two yellow cards are one over the other.
+/// The side of the picture of two yellow cards, for one as tall as a card alone.
+const TWO_YELLOWS: f32 = 44.0 / 32.0;
+
+/// Paints a mark in `rect`, a square of some 14 points; two yellow cards are side by side, one
+/// partly over the other and both on the same base, a little wider than `rect`.
 pub fn paint_mark(painter: &egui::Painter, rect: egui::Rect, mark: StatusMark) {
     match mark {
         StatusMark::Injured => round::paint_event_kind(painter, rect, event_kind::INJURY),
         StatusMark::Suspended(kind) => round::paint_event_kind(painter, rect, kind),
         StatusMark::Yellows(count) => {
             if count >= 2 {
-                round::paint_event_kind(painter, rect.translate(vec2(-3.0, -1.0)), event_kind::YELLOW);
+                let both = egui::Rect::from_center_size(rect.center(), rect.size() * TWO_YELLOWS);
+                let picture = ("bytes://events/two-yellows.png", &include_bytes!("../../assets/events/two-yellows.png")[..]);
+                if menu::modern_picture(painter, both, Some(picture), true) {
+                    return;
+                }
+                round::paint_event_kind(painter, rect.translate(vec2(-2.5, 0.0)), event_kind::YELLOW);
                 // the edge between the two
-                painter.rect_filled(egui::Rect::from_center_size(rect.center() + vec2(1.5, 0.5), vec2(10.0, 13.0)), 2.0, theme::PANEL);
-                round::paint_event_kind(painter, rect.translate(vec2(2.5, 0.5)), event_kind::YELLOW);
+                painter.rect_filled(egui::Rect::from_center_size(rect.center() + vec2(2.5, 0.0), vec2(11.0, 13.0)), 2.0, theme::PANEL);
+                round::paint_event_kind(painter, rect.translate(vec2(2.5, 0.0)), event_kind::YELLOW);
             } else {
                 round::paint_event_kind(painter, rect, event_kind::YELLOW);
             }

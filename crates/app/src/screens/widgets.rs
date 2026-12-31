@@ -431,6 +431,45 @@ pub fn modern_bars() -> bool {
     layout::current() == Layout::Modern
 }
 
+/// The size of an Overall's badge.
+const OVERALL_BADGE: egui::Vec2 = egui::vec2(30.0, 16.0);
+
+/// The Overall on a badge of its color; in the classic layout only the number, in `font`.
+pub fn paint_overall(painter: &egui::Painter, center: egui::Pos2, value: i32, font: egui::FontId) {
+    if layout::current() == Layout::Classic {
+        painter.text(center, egui::Align2::CENTER_CENTER, value.to_string(), font, theme::rating_color(value));
+        return;
+    }
+    const RADIUS: u8 = 4;
+    let (left, right, text) = theme::overall_badge(value);
+    let badge = egui::Rect::from_center_size(center, OVERALL_BADGE);
+    if left == right {
+        painter.rect_filled(badge, RADIUS, left);
+    } else {
+        // the round ends in one color each, the passage from one to the other between them
+        let middle = badge.shrink2(egui::vec2(RADIUS as f32, 0.0));
+        painter.rect_filled(badge.with_max_x(middle.left()), egui::CornerRadius { nw: RADIUS, sw: RADIUS, ne: 0, se: 0 }, left);
+        painter.rect_filled(badge.with_min_x(middle.right()), egui::CornerRadius { nw: 0, sw: 0, ne: RADIUS, se: RADIUS }, right);
+        let mut mesh = egui::Mesh::default();
+        for (corner, color) in [(middle.left_top(), left), (middle.right_top(), right), (middle.right_bottom(), right), (middle.left_bottom(), left)] {
+            mesh.colored_vertex(corner, color);
+        }
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        painter.add(egui::Shape::mesh(mesh));
+    }
+    painter.text(center, egui::Align2::CENTER_CENTER, value.to_string(), theme::bold(11.0), text);
+}
+
+/// The color of an Overall drawn without its badge, over the dark panels: `light` for a text.
+pub fn overall_color(value: i32, light: bool) -> egui::Color32 {
+    if layout::current() == Layout::Classic {
+        return theme::rating_color(value);
+    }
+    let (_, color, _) = theme::overall_badge(value);
+    if light && value < 90 { color.lerp_to_gamma(egui::Color32::WHITE, 0.45) } else { color }
+}
+
 /// The height of [`paint_inset_bar`], and the dark edge the same all around its blue part.
 const INSET_BAR: f32 = 16.0;
 const INSET_EDGE: f32 = 2.0;

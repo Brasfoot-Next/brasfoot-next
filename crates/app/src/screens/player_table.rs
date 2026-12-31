@@ -58,6 +58,8 @@ pub enum Cell {
     Name { text: String, color: Color32, bold: bool, star: bool, world_class: bool, marks: Vec<(StatusMark, String)> },
     /// The energy bar.
     Energy(i32),
+    /// The Overall on its badge.
+    Overall(i32),
     /// The two traits.
     Traits([i32; 2]),
 }
@@ -365,6 +367,7 @@ fn paint_cell(ui: &egui::Ui, t: &Translator, files: &GameFiles, cell: egui::Rect
         }
         Cell::Traits(traits) => widgets::paint_traits_cell(&ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())), t, cell, traits, small.clone(), theme::TEXT),
         Cell::Energy(fitness) => widgets::paint_energy_bar(ui.painter(), cell, fitness),
+        Cell::Overall(value) => widgets::paint_overall(&ui.painter().with_clip_rect(cell.intersect(ui.clip_rect())), cell.center(), value, theme::bold(11.0)),
     }
 }
 
@@ -466,7 +469,7 @@ impl Standard {
             }
             Standard::Rating => {
                 let v = neofoot_engine::tactics::best_value(world, p);
-                vec![(Cell::Text(v.to_string(), theme::rating_color(v), true), n(v as f64))]
+                vec![(Cell::Overall(v), n(v as f64))]
             }
         }
     }

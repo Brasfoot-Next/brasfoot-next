@@ -456,7 +456,7 @@ fn player_row(ui: &egui::Ui, t: &Translator, world: &World, state: &LineupState,
             widgets::paint_position_badge(&painter, t, pos2(rect.left() + 16.0, rect.center().y), x.position);
             let right = rect.right() - 10.0;
             let overall = neofoot_engine::tactics::best_value(world, p);
-            painter.text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, overall.to_string(), theme::bold(12.0), theme::rating_color(overall));
+            widgets::paint_overall(&painter, pos2(right - 10.0, rect.center().y), overall, theme::bold(12.0));
             let energy = Rect::from_min_size(pos2(right - 74.0, rect.center().y - 3.0), vec2(42.0, 6.0));
             painter.rect_filled(energy, 3.0, theme::HEADER);
             painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));

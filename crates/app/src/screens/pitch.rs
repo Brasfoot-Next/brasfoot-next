@@ -378,7 +378,7 @@ pub fn player_tooltip(ui: &mut egui::Ui, t: &Translator, world: &World, p: Playe
     ui.label(egui::RichText::new(line).font(theme::regular(11.0)).color(theme::MUTED));
     ui.horizontal(|ui| {
         let overall = neofoot_engine::tactics::best_value(world, p);
-        ui.label(egui::RichText::new(t.text("pitch-tip-overall", Some(&args([("value", overall)])))).font(theme::bold(12.0)).color(theme::rating_color(overall)));
+        ui.label(egui::RichText::new(t.text("pitch-tip-overall", Some(&args([("value", overall)])))).font(theme::bold(12.0)).color(widgets::overall_color(overall, true)));
         ui.add_space(6.0);
         ui.label(egui::RichText::new(t.text("pitch-tip-energy", Some(&args([("value", x.fitness)])))).font(theme::bold(12.0)).color(theme::energy_color(x.fitness)));
     });

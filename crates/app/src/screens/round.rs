@@ -1669,7 +1669,7 @@ fn bench_row(ui: &egui::Ui, t: &Translator, world: &World, w: &SubstitutionsWind
     painter.rect_filled(energy, 3.0, theme::HEADER);
     painter.rect_filled(Rect::from_min_size(energy.min, vec2(energy.width() * x.fitness.clamp(0, 100) as f32 / 100.0, energy.height())), 3.0, theme::energy_color(x.fitness));
     let number = |x: f32, v: i32| painter.text(pos2(x, y), egui::Align2::CENTER_CENTER, v.to_string(), theme::bold(12.5), theme::TEXT);
-    number(overall, neofoot_engine::tactics::best_value(world, p));
+    widgets::paint_overall(&painter, pos2(overall, y), neofoot_engine::tactics::best_value(world, p), theme::bold(12.5));
     if place.is_some() {
         number(value, super::pitch::value_at(world, p, place));
     }

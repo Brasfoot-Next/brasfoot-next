@@ -328,7 +328,7 @@ const EMPTY_PART: f32 = 0.22;
 
 /// The overall inside an arc open at the bottom, filled up to it (out of 100) in its color.
 fn paint_overall(painter: &egui::Painter, rect: egui::Rect, overall: i32, text: Color32) {
-    let color = theme::rating_color(overall);
+    let color = widgets::overall_color(overall, false);
     let center = rect.center() + egui::vec2(0.0, 1.5);
     let arc = |part: f32| -> Vec<egui::Pos2> {
         // three quarters of a turn, from the bottom left

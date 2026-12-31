@@ -40,7 +40,9 @@ struct Negotiation {
 }
 
 /// `jc.Nl`: the part of a sale, in 100, the club pays for the contract it breaks, by the days
-/// left of it (`F.fR()`).
+/// left of it (`F.fR()`). Not the original's charge: `F.a` stopped at 30 in 100 for any contract
+/// of more than 180 days, while the window of the sale (`a.jc`) told 35 above 722. Here the club
+/// pays what the window tells.
 pub fn release_fee_percent(days: i32) -> i32 {
     match days {
         d if d <= 0 => 0,
@@ -56,7 +58,7 @@ pub fn release_fee_percent(days: i32) -> i32 {
 /// What a human club pays to break the contract of a player it sells for `price`.
 pub fn release_fee(world: &World, p: PlayerId, price: i32) -> i32 {
     let days = world.player(p).contract_days_left(world.today_millis());
-    (price as i64 * release_fee_percent(days) as i64 / 100) as i32
+    (price as f64 * release_fee_percent(days) as f64 / 100.0).round() as i32
 }
 
 impl Sim<'_> {
@@ -804,13 +806,19 @@ impl Sim<'_> {
         self.find_buyer(&mut n);
         let buyer = n.buyer?;
         let fee = n.value;
-        let (seller, release) = (n.seller, release_fee(self.world, p, fee));
-        self.transfer(p, buyer, fee);
-        // jc.Nl: the window of the sale tells of it, and nothing charged it
-        if release > 0 {
-            self.world.club_payment(seller, release, 9);
-        }
+        self.sell(p, buyer, fee);
         Some((buyer, fee))
+    }
+
+    /// A transfer out of the sale window or of the players for sale: a human seller pays the
+    /// release fee, among the terminations of its finances (`ah.w(int, 8)`).
+    pub(crate) fn sell(&mut self, p: PlayerId, buyer: ClubId, fee: i32) {
+        let seller = self.world.player(p).club.expect("a player sold has a club");
+        let release = release_fee(self.world, p, fee);
+        self.transfer(p, buyer, fee);
+        if release > 0 && self.world.club(seller).human {
+            self.world.club_payment(seller, release, 8);
+        }
     }
 
     /// `F.q(ah)`: the player goes on loan for a year (`new components.t(F, ah)`, 366 days from
@@ -930,7 +938,8 @@ mod tests {
         assert_eq!(sim.auction_player(PlayerId(0), 1_000_000), Some((ClubId(1), 1_000_000)));
         assert_eq!(sim.world.club(ClubId(0)).cash, 750_000);
         assert_eq!(sim.world.club(ClubId(0)).finances.income_transfers, 1_000_000);
-        assert_eq!(sim.world.club(ClubId(0)).finances.expense_other, 250_000);
+        assert_eq!(sim.world.club(ClubId(0)).finances.expense_type8, 250_000);
+        assert_eq!(sim.world.club(ClubId(0)).finances.expense_other, 0);
 
         assert_eq!(sim.auction_player(PlayerId(1), 1_000_000), Some((ClubId(1), 1_000_000)));
         assert_eq!(sim.world.club(ClubId(0)).cash, 1_750_000);

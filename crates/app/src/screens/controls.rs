@@ -14,6 +14,8 @@ pub enum Kind {
     Primary,
     /// Any other action.
     Secondary,
+    /// Something already done that can still be changed (the team set for an online round).
+    Done,
 }
 
 /// A button: `Primary` in the accent, `Secondary` as a card with a border.
@@ -58,14 +60,17 @@ pub fn stepper(ui: &mut egui::Ui, glyph: &str, enabled: bool) -> egui::Response 
 
 fn button_sized(ui: &mut egui::Ui, text: &str, kind: Kind, enabled: bool, width: f32) -> egui::Response {
     let primary = kind == Kind::Primary;
+    let done = kind == Kind::Done && enabled;
     let color = match (enabled, primary) {
         (false, _) => theme::MUTED,
         (true, true) => Color32::WHITE,
+        (true, false) if done => theme::GOOD,
         (true, false) => theme::TEXT,
     };
+    let border = if done { theme::GOOD } else { theme::BORDER };
     let button = egui::Button::new(egui::RichText::new(text).font(theme::bold(13.0)).color(color))
         .fill(if primary && enabled { theme::ACCENT } else { theme::CARD })
-        .stroke(if primary && enabled { Stroke::NONE } else { Stroke::new(1.0, theme::BORDER) })
+        .stroke(if primary && enabled { Stroke::NONE } else { Stroke::new(1.0, border) })
         .corner_radius(8)
         .min_size(vec2(width, 32.0))
         .wrap_mode(egui::TextWrapMode::Extend);

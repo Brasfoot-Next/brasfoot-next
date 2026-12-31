@@ -225,8 +225,10 @@ fn body(s: &mut CareerScreen, opt_state: &mut Option<LineupState>, ui: &mut egui
         match state.lineup.confirm(&mut s.career.world) {
             Ok(()) => {
                 state.error = None;
-                if s.online.is_some() && today_waiting {
-                    // online the round starts when everyone is ready
+                let scheduled = s.online.as_ref().is_some_and(|o| o.rules().is_scheduled_daily());
+                if s.online.is_some() && (today_waiting || scheduled) {
+                    // online the round starts when everyone is ready, or at the league's hour
+                    // (the match may be some days ahead, or the team set already)
                     *open = false;
                     *opt_state = None;
                     crate::online::lineup_confirmed(s);

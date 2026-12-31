@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 /// Bumped whenever the payload changes in a way `#[serde(default)]` cannot absorb; each bump adds
 /// a [`Migration`].
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 pub const EXTENSION: &str = "bfn";
 /// How many previous versions of a save are kept next to it (`<name>.bfn.bak1` is the newest).
 pub const BACKUPS: u32 = 3;
@@ -89,6 +89,7 @@ pub struct Migration {
 pub const MIGRATIONS: &[Migration] = &[
     Migration { from: 1, apply: crate::migrations::add_save_numbers },
     Migration { from: 2, apply: crate::migrations::name_national_tournaments },
+    Migration { from: 3, apply: crate::migrations::number_super_cups },
 ];
 
 #[derive(Debug)]

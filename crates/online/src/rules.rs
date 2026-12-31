@@ -377,12 +377,17 @@ pub fn season_progress_pct(world: &World) -> u8 {
     ((played * 100) / total).min(100) as u8
 }
 
-/// Whether a new player is allowed to take a club mid-season under `rules`.
+/// Whether a new player is allowed to take a club under `rules`.
+/// Before round 1 (`season_progress_pct == 0`), any non-full room still accepts coaches.
 pub fn can_join_mid_season(world: &World, rules: &RoomRules) -> bool {
+    let pct = season_progress_pct(world);
+    if pct == 0 {
+        return true;
+    }
     if !rules.allow_mid_season_join {
         return false;
     }
-    season_progress_pct(world) <= rules.mid_season_cutoff_pct
+    pct <= rules.mid_season_cutoff_pct
 }
 
 /// Whether the room has reached its configured season limit and should transition to `Finished`.

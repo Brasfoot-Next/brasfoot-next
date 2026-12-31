@@ -104,6 +104,62 @@ impl Host {
         }
     }
 
+    /// Creates a dedicated headless server host (e.g. Cloudflare Durable Object WASM) with no
+    /// fake human host member in `room.members`.
+    pub fn new_dedicated(
+        world: &World,
+        career_id: String,
+        room_name: String,
+        app_version: String,
+        rules: RoomRules,
+        initial_phase: Phase,
+    ) -> Self {
+        Host {
+            room: RoomState { name: room_name, members: Vec::new(), phase: initial_phase, rules, round_number: 0 },
+            key: "official-server".to_owned(),
+            career_id,
+            snapshot: Snapshot::of(world),
+            version: 0,
+            peers: BTreeMap::new(),
+            banned: Vec::new(),
+            app_version,
+            draw_counter: 1,
+        }
+    }
+
+    /// Restores a dedicated headless host from persisted Durable Object state.
+    #[allow(clippy::too_many_arguments)]
+    pub fn restore_dedicated(
+        world: &World,
+        room: RoomState,
+        career_id: String,
+        version: u64,
+        peers: BTreeMap<PeerId, PlayerKey>,
+        banned: Vec<PlayerKey>,
+        app_version: String,
+        draw_counter: u64,
+    ) -> Self {
+        Host {
+            room,
+            key: "official-server".to_owned(),
+            career_id,
+            snapshot: Snapshot::of(world),
+            version,
+            peers,
+            banned,
+            app_version,
+            draw_counter,
+        }
+    }
+
+    pub fn peers(&self) -> &BTreeMap<PeerId, PlayerKey> {
+        &self.peers
+    }
+
+    pub fn draw_counter(&self) -> u64 {
+        self.draw_counter
+    }
+
     pub fn peer_key(&self, peer: PeerId) -> Option<&PlayerKey> {
         self.peers.get(&peer)
     }
@@ -224,11 +280,35 @@ impl Host {
     pub fn receive(&mut self, world: &mut World, peer: PeerId, message: ToHost, save: impl FnOnce(&World) -> (Vec<u8>, String)) -> (Vec<Out>, Option<HostEvent>) {
         let mut out = Vec::new();
         if let ToHost::Hello { key, name, protocol, app_version, copy, account_id } = message {
-            if protocol != PROTOCOL || app_version != self.app_version {
+            if protocol != PROTOCOL || (!self.room.rules.official && app_version != self.app_version) {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Version))], None);
             }
             if self.banned.contains(&key) {
                 return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::Banned))], None);
+            }
+            if self.room.rules.official {
+                // the account is who he is; the key is no secret, every player of the room gets it
+                let Some(account) = account_id.clone().filter(|s| !s.is_empty()) else {
+                    return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::AccountRequired))], None);
+                };
+                if let Some(m) = self.room.member_mut(&key)
+                    && m.account_id.as_ref() != Some(&account)
+                {
+                    if m.online {
+                        return (vec![(Target::Peer(peer), ToPeer::Refused(Refusal::AccountRequired))], None);
+                    }
+                    // another account on the same computer: the first gets its place by account
+                    m.key = format!("{key}~{}", m.account_id.as_deref().unwrap_or_default());
+                }
+            }
+            // Re-attach by official account_id if the player logged in from another device/browser
+            // with a different local key, preserving their club & coach automatically!
+            if self.room.member(&key).is_none()
+                && let Some(aid) = account_id.as_deref().filter(|s| !s.is_empty())
+                && let Some(m) = self.room.members.iter_mut().find(|m| m.account_id.as_deref() == Some(aid))
+            {
+                let old_key = std::mem::replace(&mut m.key, key.clone());
+                self.peers.retain(|_, k| *k != old_key);
             }
             let existing = self.room.member(&key).is_some();
             if !existing {
@@ -456,11 +536,13 @@ impl Host {
     pub fn left(&mut self, peer: PeerId) -> Vec<Out> {
         let Some(key) = self.peers.remove(&peer) else { return Vec::new() };
         // the same player may be connected again already
+        let keeps_ready = self.room.rules.is_scheduled_daily();
         if !self.peers.values().any(|k| *k == key)
             && let Some(m) = self.room.member_mut(&key)
         {
             m.online = false;
-            m.ready = false;
+            // with fixed hours he sets his team, closes the game and the round is played later
+            m.ready &= keeps_ready;
         }
         vec![self.room_out()]
     }
@@ -854,6 +936,25 @@ mod tests {
         assert!(!host.room.all_ready());
         host.left(1);
         assert!(host.room.all_ready());
+    }
+
+    #[test]
+    fn a_league_with_fixed_hours_keeps_the_team_of_who_left_and_waits_for_the_hour() {
+        let mut hw = world();
+        let rules = RoomRules::official_daily(29, 1, "2027-W01-BRA".into());
+        let mut host = Host::new_dedicated(&hw, "c1".into(), "Liga".into(), "1.0".into(), rules, Phase::Planning { deadline_unix: None });
+        let mut a = Player::new("a".into(), "Ana".into()).with_account(Some("discord:1".into()));
+        let _aw = join(&mut host, &mut hw, &mut a, 2);
+        host.assign(&hw, "a", CoachId(0));
+        assert!(!host.room.plays_on_time(), "nobody set a team");
+
+        host.receive(&mut hw, 2, ToHost::Ready(true), |_| unreachable!());
+        assert!(host.room.all_ready() && !host.room.advances_when_ready());
+        host.left(2);
+        let ana = host.room.member("a").unwrap();
+        assert!(!ana.online && ana.ready);
+        assert!(host.room.plays_on_time());
+        assert_eq!(host.room.ready_count(), 1);
     }
 
     #[test]

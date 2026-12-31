@@ -108,6 +108,11 @@ pub struct Online {
     /// What the connection was opened with, to open it again.
     pub password: String,
     pub identity: identity::Identity,
+    /// Last keepalive ping sent to the relay (`clock()` seconds).
+    last_ping_at: f64,
+    /// Automatic silent reconnect schedule for transient network/edge drops.
+    pub reconnect_at: Option<f64>,
+    reconnect_attempts: u8,
 }
 
 /// What the screens hear from the room.
@@ -158,6 +163,9 @@ impl Online {
             next_offer: 0,
             password: String::new(),
             identity: identity::Identity::load(),
+            last_ping_at: clock(),
+            reconnect_at: None,
+            reconnect_attempts: 0,
         }
     }
 
@@ -169,11 +177,17 @@ impl Online {
             Ok(conn) => {
                 self.conn = conn;
                 self.closed = None;
+                self.reconnect_at = None;
+                self.last_ping_at = clock();
                 self.assembler = Assembler::default();
                 self.told = None;
             }
             Err(e) => self.closed = Some(e),
         }
+    }
+
+    pub fn is_reconnecting(&self) -> bool {
+        self.reconnect_at.is_some()
     }
 
     pub fn is_host(&self) -> bool {
@@ -448,10 +462,17 @@ impl Online {
     pub fn poll(&mut self, mut career: Option<&mut Career>, files: &GameFiles, t: &Translator, now: f64) -> (Vec<Happening>, Vec<HostEvent>) {
         let mut happenings = Vec::new();
         let mut host_events = Vec::new();
+        if self.conn.open && self.closed.is_none() && now - self.last_ping_at >= 25.0 {
+            self.last_ping_at = now;
+            self.conn.control(serde_json::json!({"t": "ping"}));
+        }
         for event in self.conn.poll() {
             match event {
                 NetEvent::Welcome { host, .. } => {
                     self.host_away = host == 0;
+                    self.reconnect_at = None;
+                    self.reconnect_attempts = 0;
+                    self.closed = None;
                     if host != 0 && !self.is_host() {
                         self.hello(career.as_deref());
                     }
@@ -492,9 +513,21 @@ impl Online {
                 }
                 NetEvent::Closed(why) => {
                     if self.closed.is_none() {
-                        let text = if why.is_empty() { t.text("online-closed-connection", None) } else { t.text("online-closed-error", Some(&args([("reason", why)]))) };
-                        self.closed = Some(text.clone());
-                        happenings.push(Happening::Closed(text));
+                        if !self.leave && self.reconnect_attempts < 6 {
+                            let delay = match self.reconnect_attempts {
+                                0 => 1.0,
+                                1 => 2.0,
+                                2 => 4.0,
+                                3 => 6.0,
+                                _ => 10.0,
+                            };
+                            self.reconnect_attempts = self.reconnect_attempts.saturating_add(1);
+                            self.reconnect_at = Some(now + delay);
+                        } else {
+                            let text = if why.is_empty() { t.text("online-closed-connection", None) } else { t.text("online-closed-error", Some(&args([("reason", why)]))) };
+                            self.closed = Some(text.clone());
+                            happenings.push(Happening::Closed(text));
+                        }
                     }
                 }
                 NetEvent::Data { from, frame } => {
@@ -609,6 +642,10 @@ impl Online {
             let id = c.online.as_ref()?.career_id.clone();
             Some((id, neofoot_online::sync::Snapshot::of(&c.world).digest()))
         });
+        if let Some(account) = &self.identity.account {
+            // the relay checks who he is before the hello reaches the room
+            self.conn.control(serde_json::json!({ "t": "auth", "token": account.token }));
+        }
         let hello = p.hello(env!("CARGO_PKG_VERSION"), copy);
         self.conn.to_host(&hello);
     }
@@ -748,6 +785,13 @@ pub fn clock() -> f64 {
 pub fn frame(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: &GameFiles) {
     let Some(mut online) = s.online.take() else { return };
     let now = clock();
+    if let Some(at) = online.reconnect_at {
+        if now >= at {
+            online.reconnect(ctx);
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+    }
     if ctx.input(|i| i.pointer.any_released() || !i.events.iter().all(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))) {
         online.touched(now);
     }
@@ -841,7 +885,12 @@ fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: 
             if timed_out {
                 ctx.request_repaint();
             }
-            if !(online.force || timed_out || online.room().is_some_and(RoomState::all_ready)) || s.round_open {
+            if !(online.force || timed_out || online.room().is_some_and(RoomState::advances_when_ready)) || s.round_open {
+                return;
+            }
+            if !online.force && !online.room().is_some_and(RoomState::plays_on_time) {
+                // nobody set a team for this hour: the round waits for the next one
+                stop_days(s, online);
                 return;
             }
             let was_forced_or_timed = online.force || timed_out;
@@ -899,6 +948,13 @@ fn host_days(s: &mut CareerScreen, online: &mut Online, ctx: &egui::Context, t: 
             online.advanced = true;
             host_chores(s, online);
             let now = clock();
+    if let Some(at) = online.reconnect_at {
+        if now >= at {
+            online.reconnect(ctx);
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+    }
             if now - online.progress_at > 1.0 {
                 online.progress_at = now;
                 set_phase(online, Phase::Simulating { day: s.career.world.game.day });

@@ -239,6 +239,8 @@ struct LeaderboardReply {
 pub struct OfficialProfile {
     pub account_id: String,
     pub handle: String,
+    #[serde(default)]
+    pub avatar_url: String,
     pub score: i32,
     pub titles: u32,
     pub rooms_played: u32,
@@ -256,14 +258,6 @@ pub struct TrophyEntry {
     pub position: i32,
     pub score: i32,
     pub finished_at_unix: i64,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct AuthReply {
-    pub account_id: String,
-    pub handle: String,
-    pub provider: String,
-    pub token: String,
 }
 
 #[derive(Deserialize)]
@@ -327,16 +321,43 @@ pub fn join_official(ctx: &egui::Context, token: &str, format: &str, create_own_
     Ok(fetch_json(ctx, req, |c: Created| c.code))
 }
 
-/// Lightweight email/password login or signup for Official Accounts (`POST /auth/email`).
-pub fn auth_email(ctx: &egui::Context, email: &str, password: &str, handle: &str, register: bool) -> Result<Pending<AuthReply>, String> {
-    let relay = relay_url().ok_or_else(|| "relay".to_owned())?;
-    let body = serde_json::to_vec(&serde_json::json!({ "email": email, "password": password, "handle": handle, "register": register })).map_err(|e| e.to_string())?;
-    let mut req = ehttp::Request::post(format!("{relay}/auth/email"), body);
-    req.headers.insert("content-type", "application/json");
-    Ok(fetch_json(ctx, req, |a: AuthReply| a))
+#[derive(Clone, Debug, Deserialize)]
+pub struct DiscordPollReply {
+    pub pending: bool,
+    #[serde(default)]
+    pub account_id: String,
+    #[serde(default)]
+    pub handle: String,
+    #[serde(default)]
+    pub avatar_url: String,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub token: String,
 }
 
-/// URL to start Discord OAuth login in the user's browser.
+/// Fetches raw image bytes (e.g. Discord avatar PNG) asynchronously.
+pub fn fetch_bytes(ctx: &egui::Context, url: &str) -> Pending<Vec<u8>> {
+    let pending: Pending<Vec<u8>> = Arc::new(Mutex::new(None));
+    let slot = pending.clone();
+    let ctx = ctx.clone();
+    ehttp::fetch(ehttp::Request::get(url), move |result| {
+        let value = result.and_then(|r| if r.ok { Ok(r.bytes) } else { Err(format!("HTTP {}", r.status)) });
+        if let Ok(mut s) = slot.lock() {
+            *s = Some(value);
+        }
+        ctx.request_repaint();
+    });
+    pending
+}
+
+/// Polls whether the browser Discord OAuth2 flow for `key` has finished (`GET /auth/discord/poll`).
+pub fn poll_discord_auth(ctx: &egui::Context, key: &str) -> Option<Pending<DiscordPollReply>> {
+    let relay = relay_url()?;
+    Some(fetch_json(ctx, ehttp::Request::get(format!("{relay}/auth/discord/poll?key={}", encode_query(key))), |r: DiscordPollReply| r))
+}
+
+/// URL to start Discord OAuth login in the user's browser (with `identify guilds.join`).
 pub fn discord_auth_url(key: &str) -> Option<String> {
     let relay = relay_url()?;
     Some(format!("{relay}/auth/discord?key={}", encode_query(key)))

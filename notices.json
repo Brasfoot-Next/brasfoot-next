@@ -1,3 +1,22 @@
 {
-  "notices": []
+  "notices": [
+    {
+      "id": "rebrand-neofoot-2026-12",
+      "kind": "info",
+      "title": {
+        "pt-BR": "Agora somos NeoFoot!"
+      },
+      "body": {
+        "pt-BR": "O Brasfoot Next agora se chama NeoFoot, com site novo em neofoot.app e play.neofoot.app. Seus saves e patches continuam funcionando normalmente."
+      },
+      "action": {
+        "label": {
+          "pt-BR": "Abrir neofoot.app"
+        },
+        "url": "https://neofoot.app"
+      },
+      "delay": 2,
+      "until": "2027-02-28"
+    }
+  ]
 }

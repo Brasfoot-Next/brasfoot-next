@@ -10,6 +10,7 @@ use neofoot_model::player::{Role, attribute};
 use neofoot_model::world::World;
 use neofoot_simulation::player_search::PlayerFilter;
 use eframe::egui::{self, Stroke};
+use serde::{Deserialize, Serialize};
 
 use crate::game_files::GameFiles;
 use crate::glyphs;
@@ -49,7 +50,10 @@ const VALUE_STEPS: i32 = 200;
 /// The row of buttons under the filters and under the table, with the space over it.
 const BUTTONS: f32 = 44.0;
 
-/// The controls of `components.O` and what the last search found.
+/// The controls of `components.O` and what the last search found. Not in the original: the
+/// controls of the last search are kept on this computer (or browser) for the next career.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct SearchState {
     name: String,
     position: Option<i32>,
@@ -61,6 +65,7 @@ pub struct SearchState {
     /// Places of the value's slider ([`value_at`]).
     value: (i32, i32),
     /// The dearest player's value and the day it was looked up.
+    #[serde(skip)]
     top_value: Option<(i64, i32)>,
     trait1: Option<i32>,
     trait2: Option<i32>,
@@ -68,17 +73,22 @@ pub struct SearchState {
     role: Option<Role>,
     any_trait: Option<i32>,
     nationality: Option<i32>,
-    playing_in: Option<usize>,
+    /// The country's id, as its place in the list changes from one career to another.
+    playing_in: Option<i32>,
     star: bool,
     world_class: bool,
     for_sale: bool,
     for_loan: bool,
     /// The filters used less are shown.
+    #[serde(skip)]
     more: bool,
     /// `uK`; `None` before the first search.
+    #[serde(skip)]
     results: Option<Vec<PlayerId>>,
+    #[serde(skip)]
     selected: Option<PlayerId>,
     /// The column the table is sorted by and whether it goes down.
+    #[serde(skip, default = "by_overall")]
     sort: Option<(Column, bool)>,
 }
 
@@ -107,12 +117,89 @@ impl Default for SearchState {
             more: false,
             results: None,
             selected: None,
-            sort: Some((Column::Overall, true)),
+            sort: by_overall(),
         }
     }
 }
 
+fn by_overall() -> Option<(Column, bool)> {
+    Some((Column::Overall, true))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn kept_path() -> std::path::PathBuf {
+    crate::game_files::data_dir().join("search.json")
+}
+
+#[cfg(target_arch = "wasm32")]
+const STORAGE_KEY: &str = "brasfoot-next-search";
+
+/// Tests and screenshots: nothing remembered, nothing written.
+fn keeps_nothing() -> bool {
+    cfg!(test) || std::env::var_os("BF_SCREENSHOT").is_some()
+}
+
 impl SearchState {
+    /// The screen with the last search made again in this career; empty before the first one.
+    fn load(world: &World) -> Self {
+        if keeps_nothing() {
+            return SearchState::default();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let text = std::fs::read_to_string(kept_path()).ok();
+        #[cfg(target_arch = "wasm32")]
+        let text = web_sys::window().and_then(|w| w.local_storage().ok().flatten()).and_then(|s| s.get_item(STORAGE_KEY).ok().flatten());
+        let Some(mut state) = text.and_then(|t| SearchState::parse(&t)) else { return SearchState::default() };
+        state.search(world);
+        state
+    }
+
+    /// The file is the player's to edit: a value no control can show goes back to "any".
+    fn parse(text: &str) -> Option<Self> {
+        let mut s: SearchState = serde_json::from_str(text).ok()?;
+        s.position = s.position.filter(|p| (0..5).contains(p));
+        s.side = s.side.filter(|x| (0..2).contains(x));
+        for x in [&mut s.trait1, &mut s.trait2, &mut s.any_trait] {
+            *x = x.filter(|i| (0..TRAITS).contains(i));
+        }
+        s.nationality = s.nationality.filter(|n| countries::COUNTRIES.iter().any(|c| c.id == *n));
+        let fix = |range: &mut (i32, i32), bounds: (i32, i32)| {
+            if !(bounds.0 <= range.0 && range.0 <= range.1 && range.1 <= bounds.1) {
+                *range = bounds;
+            }
+        };
+        fix(&mut s.strength, STRENGTH);
+        fix(&mut s.overall, STRENGTH);
+        fix(&mut s.age, AGE);
+        fix(&mut s.value, (0, VALUE_STEPS));
+        for range in &mut s.attributes {
+            fix(range, STRENGTH);
+        }
+        s.more = s.uses_more();
+        Some(s)
+    }
+
+    fn keep(&self) {
+        if keeps_nothing() {
+            return;
+        }
+        let Ok(text) = serde_json::to_string(self) else { return };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path = kept_path();
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Err(e) = std::fs::write(path, text) {
+                log::warn!("the last search could not be kept: {e}");
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+            let _ = storage.set_item(STORAGE_KEY, &text);
+        }
+    }
+
     /// The screen with a search already made with no filter (the development shortcut
     /// `BF_TAB=search`).
     pub fn searched(world: &World) -> Self {
@@ -128,6 +215,7 @@ impl SearchState {
         *self = SearchState { more: self.more, sort: self.sort, top_value: self.top_value, ..SearchState::default() };
         if searched {
             self.search(world);
+            self.keep();
         }
     }
 
@@ -150,7 +238,7 @@ impl SearchState {
     }
 
     /// `gx.nD()`: the filter the controls make.
-    fn filter(&self, skills: bool, top: i32) -> PlayerFilter {
+    fn filter(&self, world: &World, top: i32) -> PlayerFilter {
         let mut f = PlayerFilter {
             name: self.name.clone(),
             position: self.position,
@@ -160,14 +248,14 @@ impl SearchState {
             role: self.role,
             any_trait: self.any_trait,
             nationality: self.nationality,
-            playing_in: self.playing_in,
+            playing_in: self.playing_in.and_then(|id| world.game.league_countries.iter().position(|&c| world.country(c).country == id)),
             star: self.star,
             world_class: self.world_class,
             for_loan: self.for_loan,
             for_sale: self.for_sale,
             ..PlayerFilter::default()
         };
-        if skills {
+        if world.game.individual_skills {
             for (i, &(lo, hi)) in self.attributes.iter().enumerate() {
                 if lo > STRENGTH.0 || hi < STRENGTH.1 {
                     f.attributes[i] = Some((lo, hi));
@@ -190,7 +278,7 @@ impl SearchState {
 
     fn search(&mut self, world: &World) {
         let top = self.top_value(world);
-        let mut found = self.filter(world.game.individual_skills, top).search(world);
+        let mut found = self.filter(world, top).search(world);
         if let Some((column, down)) = self.sort {
             sort(world, &mut found, column, down);
         }
@@ -232,7 +320,7 @@ enum Column {
 }
 
 pub fn window(s: &mut CareerScreen, state: &mut Option<SearchState>, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
-    let state = state.get_or_insert_with(SearchState::default);
+    let state = state.get_or_insert_with(|| SearchState::load(&s.career.world));
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     motion::dialog(ctx, "player-search", open, motion::DialogSize::Large, frame, |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::SEARCH), &t.text("player-search-title", None)) {
@@ -334,7 +422,7 @@ fn filters(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         slider(ui, &t.text("player-search-label-value", None), shown, &mut state.value, (0, VALUE_STEPS));
         ui.add_space(6.0);
         menu::field_label(ui, &t.text("player-search-label-playing-in", None));
-        let leagues: Vec<(usize, String)> = world.game.league_countries.iter().enumerate().map(|(i, &c)| (i, country_name(t, world.country(c).country))).collect();
+        let leagues: Vec<(i32, String)> = world.game.league_countries.iter().map(|&c| world.country(c).country).map(|id| (id, country_name(t, id))).collect();
         combo(ui, "search-playing-in", t, &mut state.playing_in, &leagues);
         ui.add_space(10.0);
         let more = t.text(if skills { "player-search-more" } else { "player-search-more-classic" }, None);
@@ -375,6 +463,7 @@ fn filters(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
     });
     if run {
         state.search(world);
+        state.keep();
     }
 }
 
@@ -389,7 +478,7 @@ fn more_row(ui: &mut egui::Ui, text: &str, open: bool, on: bool) -> egui::Respon
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn triangle(painter: &egui::Painter, center: egui::Pos2, half: f32, down: bool, color: egui::Color32) {
+pub(super) fn triangle(painter: &egui::Painter, center: egui::Pos2, half: f32, down: bool, color: egui::Color32) {
     let y = if down { half * 0.7 } else { -half * 0.7 };
     // egui fills the points of a triangle clockwise
     let mut points = vec![center + egui::vec2(-half, -y), center + egui::vec2(half, -y), center + egui::vec2(0.0, y)];
@@ -472,6 +561,7 @@ fn results(s: &mut CareerScreen, state: &mut SearchState, ui: &mut egui::Ui, t: 
         let changed = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| boxes(ui, files, t, state)).inner;
         if changed {
             state.search(world);
+            state.keep();
         }
     });
     ui.add_space(6.0);
@@ -773,5 +863,24 @@ mod tests {
         assert!(!takes_offers(None, mine));
         assert!(!takes_offers(other, None));
         assert!(!takes_offers(None, None));
+    }
+
+    #[test]
+    fn the_last_search_comes_back_as_it_was_made() {
+        let made = SearchState { name: "Jo".into(), position: Some(3), role: Some(Role::Midfielder), age: (18, 23), value: (10, 90), playing_in: Some(29), for_sale: true, trait1: Some(4), ..SearchState::default() };
+        let text = serde_json::to_string(&made).expect("plain data");
+        let back = SearchState::parse(&text).expect("what was written");
+        assert_eq!(serde_json::to_string(&back).expect("plain data"), text);
+        // sorted as a new screen is, with the filters used less in sight as one is on
+        assert!(back.sort == by_overall() && back.more && back.results.is_none());
+    }
+
+    #[test]
+    fn a_value_no_control_can_show_goes_back_to_any() {
+        assert!(SearchState::parse("not json").is_none());
+        let text = r#"{"position":9,"side":-1,"trait1":50,"nationality":-7,"age":[40,20],"overall":[0,500],"value":[5,900],"star":true}"#;
+        let expected = SearchState { star: true, ..SearchState::default() };
+        let back = SearchState::parse(text).expect("an older file");
+        assert_eq!(serde_json::to_string(&back).expect("plain data"), serde_json::to_string(&expected).expect("plain data"));
     }
 }

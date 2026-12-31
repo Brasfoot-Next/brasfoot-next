@@ -25,7 +25,7 @@ pub mod traits {
 /// individual skills the engine finds it from the attributes (`Motor.melhorTipo`,
 /// `neofoot_engine::tactics::role`); without them every kind of a position is worth the same
 /// and [`Role::from_traits`] reads it from the traits instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Role {
     Goalkeeper,
     CentreBack,

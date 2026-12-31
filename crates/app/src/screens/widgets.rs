@@ -51,6 +51,16 @@ pub fn paint_club_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: C
     }
 }
 
+/// A club's crest in the row of a table, with volume even that small in the modern layout.
+pub fn paint_row_badge(ui: &egui::Ui, files: &GameFiles, world: &World, club: ClubId, rect: egui::Rect) {
+    let c = world.club(club);
+    if let Some(design) = designed_crest(world, club) {
+        crate::screens::crest_art::paint(ui, rect, design, &c.name);
+    } else if let Some(uri) = files.crest(ui.ctx(), &c.file_ref) {
+        crate::screens::crest_volume::small(ui.ctx(), uri, rect.height()).paint_at(ui, rect);
+    }
+}
+
 /// The crest a satellite's owner designed for it, worn instead of the game's picture.
 pub fn designed_crest(world: &World, club: ClubId) -> Option<&neofoot_model::mods::CrestDesign> {
     world.mods.satellites.as_ref().and_then(|s| s.management(world.club(club).id)).and_then(|m| m.crest_design.as_ref())
@@ -98,6 +108,19 @@ pub fn fit_text(painter: &egui::Painter, text: &str, font: egui::FontId, max_wid
         }
     }
     String::new()
+}
+
+/// A soft light behind a stadium's drawing.
+pub fn glow(ui: &egui::Ui, center: egui::Pos2, radius: egui::Vec2) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, theme::ACCENT.gamma_multiply(0.30));
+    const N: u32 = 48;
+    for i in 0..N {
+        let a = i as f32 / N as f32 * std::f32::consts::TAU;
+        mesh.colored_vertex(center + egui::vec2(a.cos() * radius.x, a.sin() * radius.y), egui::Color32::TRANSPARENT);
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % N);
+    }
+    ui.painter().add(mesh);
 }
 
 /// A country's flag from the game jar (`/aflags/{id}.png`).

@@ -15,7 +15,7 @@ use crate::screens::career::CareerScreen;
 use crate::screens::player_status::{next_competition, paint_mark, player_status};
 use crate::screens::{contract, offer, youth};
 use crate::screens::widgets::{self, crest, flag};
-use crate::{format, motion, theme};
+use crate::{format, motion, theme, view};
 use crate::screens::controls;
 
 const BRAZILIAN_STATES: [&str; 27] = [
@@ -42,6 +42,13 @@ const CONFIDENCE_GAP: f32 = 8.0;
 const MARKS: usize = 3;
 const MARK: f32 = 14.0;
 const MARK_STEP: f32 = 17.0;
+/// The crest of the club's header.
+const CREST: f32 = 56.0;
+/// The stadium at the right of the club's header: its drawing, how small it gets in a narrow
+/// window, and the spaces around its texts.
+const STADIUM_WIDTH: f32 = 140.0;
+const STADIUM_MIN_WIDTH: f32 = 90.0;
+const STADIUM_GAP: f32 = 14.0;
 /// Under the squad: the space and the row of buttons.
 const TABLE_GAP: f32 = 8.0;
 const BUTTONS_HEIGHT: f32 = 36.0;
@@ -50,6 +57,7 @@ pub fn window(s: &mut CareerScreen, ctx: &egui::Context, t: &Translator, files: 
     if !*open {
         // matches may be played before it opens again
         s.teams_next_competition = None;
+        s.teams_crowd = None;
     }
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, Color32::BLACK));
     motion::dialog(ctx, "teams", open, motion::DialogSize::Large, frame, |ui, open| {
@@ -443,14 +451,24 @@ fn right_column(
     human_club_id: Option<ClubId>,
     open: &mut bool,
 ) {
+    let crowd = match s.teams_crowd {
+        Some((club, crowd)) if club == viewed => crowd,
+        _ => {
+            let crowd = view::average_home_crowd(&s.career.world, viewed);
+            s.teams_crowd = Some((viewed, crowd));
+            crowd
+        }
+    };
+
     // Club Header Panel (`wf`)
     let mut tool = None;
     egui::Frame::new().fill(theme::PANEL_HIGH).inner_margin(12).corner_radius(6).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let world = &s.career.world;
         let club = world.club(viewed);
-        ui.horizontal(|ui| {
-            crest(ui, files, world, viewed, 56.0);
+        let header = ui.horizontal(|ui| {
+            // drawn after the rest, in the middle of the height the club's data takes
+            let crest_left = ui.allocate_exact_size(egui::vec2(CREST, CREST), egui::Sense::hover()).0.left();
             ui.add_space(10.0);
             ui.vertical(|ui| {
                 // the bars stay in place from one club to the next, unless its data is longer
@@ -496,7 +514,7 @@ fn right_column(
             let label_width = bars.iter().map(|(name, _)| ui.painter().layout_no_wrap(name.clone(), theme::regular(11.0), theme::TEXT).size().x).fold(0.0, f32::max).ceil();
             let block_width = label_width + CONFIDENCE_GAP + CONFIDENCE_BAR;
             ui.add_space(24.0);
-            ui.vertical(|ui| {
+            let bars_right = ui.vertical(|ui| {
                 for (name, value) in bars {
                     let (row, _) = ui.allocate_exact_size(egui::vec2(block_width, 18.0), egui::Sense::hover());
                     ui.painter().text(row.left_center(), egui::Align2::LEFT_CENTER, name, theme::regular(11.0), theme::TEXT);
@@ -505,8 +523,14 @@ fn right_column(
                 }
                 ui.add_space(2.0);
                 tool = club_tools(ui, t);
-            });
+            }).response.rect.right();
+            (crest_left, bars_right)
         });
+        let (crest_left, bars_right) = header.inner;
+        let row = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), header.response.rect.y_range());
+        let place = egui::Rect::from_min_size(egui::pos2(crest_left, row.center().y - CREST / 2.0), egui::vec2(CREST, CREST));
+        crest(&mut ui.new_child(egui::UiBuilder::new().max_rect(place)), files, world, viewed, CREST);
+        stadium(ui, egui::Rect::from_min_max(egui::pos2(bars_right + STADIUM_GAP, row.top()), row.max), t, files, world, viewed, crowd);
     });
 
     if let Some(tool) = tool {
@@ -571,6 +595,56 @@ fn right_column(
             }
         });
     });
+}
+
+/// The club's stadium at the right of `room`, its drawing centered with the crest, and before it
+/// its name, seats and average crowd. Not in the original.
+fn stadium(ui: &egui::Ui, room: egui::Rect, t: &Translator, files: &GameFiles, world: &World, club: ClubId, crowd: Option<i32>) {
+    let club = world.club(club);
+    let Some(ground) = club.stadium.map(|id| world.stadium(id)) else { return };
+    let painter = ui.painter();
+    let seats: i64 = ground.capacity.iter().map(|&n| n as i64).sum();
+    let facts = [
+        (t.text("teams-stadium-capacity", None), format::thousands(t, seats)),
+        (t.text("teams-stadium-crowd", None), crowd.map_or_else(|| "-".to_owned(), |n| format::thousands(t, n as i64))),
+    ]
+    .map(|(name, value)| (painter.layout_no_wrap(name, theme::regular(11.0), theme::MUTED), painter.layout_no_wrap(value, theme::bold(12.0), theme::TEXT)));
+    const VALUE_GAP: f32 = 7.0;
+    let facts_width = facts.iter().map(|(name, value)| name.size().x + VALUE_GAP + value.size().x).fold(0.0, f32::max);
+
+    // in a narrow window the drawing shrinks, and goes without the texts if they still do not fit
+    let texts_fit = room.width() >= facts_width + STADIUM_GAP + STADIUM_MIN_WIDTH;
+    let width = STADIUM_WIDTH.min(if texts_fit { room.width() - facts_width - STADIUM_GAP } else { room.width() });
+    if width < STADIUM_MIN_WIDTH {
+        return;
+    }
+    // over a part of the header's margins
+    let area = egui::Rect::from_min_max(egui::pos2(room.right() - width, room.top() - 8.0), room.max + egui::vec2(0.0, 8.0));
+    widgets::glow(ui, area.center(), area.size() * 0.55);
+    let image = egui::Image::new(files.stadium(ui.ctx(), &club.file_ref)).show_loading_spinner(false);
+    if let Some(size) = image.load_and_calc_size(ui, area.size()) {
+        image.paint_at(ui, egui::Rect::from_center_size(area.center(), size));
+    }
+    if !texts_fit {
+        return;
+    }
+    let right = area.left() - STADIUM_GAP;
+    // a long name gets smaller before it is cut
+    let name_width = right - room.left();
+    let fits = |size: &f32| painter.layout_no_wrap(ground.name.clone(), theme::bold(*size), Color32::WHITE).size().x <= name_width;
+    let font = theme::bold([14.0, 13.0, 12.0].into_iter().find(fits).unwrap_or(11.0));
+    let name = widgets::fit_text(painter, &ground.name, font.clone(), name_width);
+    let place = painter.text(egui::pos2(right, room.center().y - 23.0), egui::Align2::RIGHT_CENTER, &name, font, Color32::WHITE);
+    if name != ground.name {
+        ui.interact(place, ui.scope_id().with("stadium-name"), egui::Sense::hover()).on_hover_text(&ground.name);
+    }
+    for (i, (name, value)) in facts.into_iter().enumerate() {
+        let y = room.center().y + 2.0 + 22.0 * i as f32;
+        let value_left = right - value.size().x;
+        let name_left = value_left - VALUE_GAP - name.size().x;
+        painter.galley(egui::pos2(name_left, y - name.size().y / 2.0), name, theme::MUTED);
+        painter.galley(egui::pos2(value_left, y - value.size().y / 2.0), value, theme::TEXT);
+    }
 }
 
 /// The buttons of the club's toolbar (`wg`).

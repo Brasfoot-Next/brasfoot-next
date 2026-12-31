@@ -10,17 +10,17 @@ use neofoot_model::mods::{ClubAssets, Pillar};
 use neofoot_model::world::World;
 use neofoot_systems::assets::{self as sys, AssetsError, CAMPAIGN_COST, CAMPAIGN_MARKETING, LEVEL_COST, MAX_LEVEL};
 use neofoot_systems::config::ModConfig;
-use neofoot_systems::economy::is_national_team;
 use eframe::egui::{self, Color32, vec2};
 
 use crate::game_files::GameFiles;
 use crate::screens::career::CareerScreen;
 use crate::screens::form::{Question, Reply};
-use crate::screens::modkit::{self, Cell, GOLD, GOLD_DARK, GREEN, SOFT};
+use crate::screens::modkit::{self, GOLD, GOLD_DARK, GREEN, SOFT};
 use crate::{format, motion, theme};
 use crate::screens::{controls, widgets};
 
 mod prices;
+mod ranking;
 mod stadium_tab;
 
 /// `nomesSetores`
@@ -42,8 +42,7 @@ pub struct AssetsState {
     /// The ticket prices' spinners and the check box.
     prices: [i64; 4],
     auto: bool,
-    scope: usize,
-    sort: usize,
+    ranking: ranking::State,
     /// The naming-rights offer picked, not signed yet.
     offer: Option<usize>,
     /// The window of the prices by competition while it is open.
@@ -61,7 +60,7 @@ impl AssetsState {
     pub fn new(s: &mut CareerScreen, club: ClubId) -> Self {
         let career = &mut s.career;
         career.systems.with(&mut career.world, &mut career.runtime, |m| m.assets_tick());
-        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, scope: 0, sort: 0, offer: None, competition_prices: None, question: None, pending: None, open_youth: false, open_classic: false };
+        let mut state = AssetsState { tab: 0, add: [0; 4], prices: [0; 4], auto: true, ranking: ranking::State::default(), offer: None, competition_prices: None, question: None, pending: None, open_youth: false, open_classic: false };
         state.reset_prices(&career.world, club);
         state
     }
@@ -160,9 +159,11 @@ pub fn window(s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, ctx: 
             ui.set_min_height(body);
             // the ranking scrolls its own table
             if state.tab == 3 {
-                ranking_tab(ui, s, state, club, t, files);
+                ranking::show(ui, s, &mut state.ranking, club, t, files);
                 return;
             }
+            // the other tabs change what it lists
+            state.ranking.forget();
             egui::ScrollArea::vertical().id_salt(("assets-body", state.tab)).auto_shrink([false, false]).show(ui, |ui| match state.tab {
                 0 => stadium_tab::show(ui, s, state, club, &data, upkeep_total, t, files),
                 1 => infra_tab(ui, s, state, club, t),
@@ -371,96 +372,4 @@ fn marketing_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsStat
     if let Some(kind) = campaign {
         act(s, state, club, t, t.text("assets-campaign-error-title", None), Action::Campaign, |m| m.run_campaign(club, kind));
     }
-}
-
-// Tab 4: the ranking of stadiums and structures
-
-const RANKING_COLUMNS: [(&str, f32); 11] = [
-    ("assets-ranking-column-rank", 36.0),
-    ("assets-ranking-column-club", 165.0),
-    ("assets-ranking-column-reputation", 42.0),
-    ("assets-ranking-column-cash", 95.0),
-    ("assets-ranking-column-stadium", 195.0),
-    ("assets-ranking-column-capacity", 95.0),
-    ("assets-ranking-column-arena", 62.0),
-    ("assets-ranking-column-training-centre", 62.0),
-    ("assets-ranking-column-academy", 70.0),
-    ("assets-ranking-column-marketing", 74.0),
-    ("assets-ranking-column-total", 62.0),
-];
-
-fn ranking_tab(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, t: &Translator, files: &GameFiles) {
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(t.text("assets-ranking-filter", None)).font(theme::bold(12.0)));
-        let scopes = ["assets-ranking-scope-country", "assets-ranking-scope-world", "assets-ranking-scope-all"];
-        egui::ComboBox::from_id_salt("assets-scope").width(220.0).selected_text(t.text(scopes[state.scope], None)).show_ui(ui, |ui| {
-            for (i, k) in scopes.iter().enumerate() {
-                ui.selectable_value(&mut state.scope, i, t.text(k, None));
-            }
-        });
-        ui.add_space(12.0);
-        ui.label(egui::RichText::new(t.text("assets-ranking-sort", None)).font(theme::bold(12.0)));
-        let sorts = ["assets-ranking-sort-capacity", "assets-ranking-sort-infra", "assets-ranking-sort-cash"];
-        egui::ComboBox::from_id_salt("assets-sort").width(240.0).selected_text(t.text(sorts[state.sort], None)).show_ui(ui, |ui| {
-            for (i, k) in sorts.iter().enumerate() {
-                ui.selectable_value(&mut state.sort, i, t.text(k, None));
-            }
-        });
-    });
-    ui.add_space(8.0);
-    let career = &mut s.career;
-    let me = career.world.club(club).country;
-    let clubs: Vec<ClubId> = career
-        .world
-        .game
-        .clubs
-        .iter()
-        .copied()
-        .filter(|&c| !is_national_team(&career.world, c) && career.world.club(c).stadium.is_some())
-        .filter(|&c| match state.scope {
-            0 => career.world.club(c).country == me,
-            1 => career.world.club(c).reputation >= 3 || c == club,
-            _ => true,
-        })
-        .collect();
-    // Patrimonio.dados and Economia.estimativa for each, through the systems
-    let mut rows: Vec<(ClubId, ClubAssets, i64, i32)> = clubs
-        .into_iter()
-        .map(|c| {
-            let (data, estimate) = career.systems.with(&mut career.world, &mut career.runtime, |m| (m.assets_data(c), m.estimate(c)));
-            let capacity: i32 = career.world.club(c).stadium.map(|st| career.world.stadium(st).capacity.iter().sum()).unwrap_or(0);
-            (c, data, estimate, capacity)
-        })
-        .collect();
-    let total = |e: &ClubAssets| e.arena + e.training_centre + e.academy + e.marketing;
-    let sort = state.sort;
-    rows.sort_by(|a, b| match sort {
-        0 => b.3.cmp(&a.3).then(total(&b.1).cmp(&total(&a.1))),
-        1 => total(&b.1).cmp(&total(&a.1)).then(b.3.cmp(&a.3)),
-        _ => b.2.cmp(&a.2),
-    });
-    let world = &career.world;
-    let level = |n: i32| Cell::from(t.text("assets-ranking-level", Some(&args([("level", n)]))));
-    let cells: Vec<Vec<Cell>> = rows
-        .iter()
-        .enumerate()
-        .map(|(i, (c, e, estimate, capacity))| {
-            let x = world.club(*c);
-            let name = if *c == club { Cell::colored(t.text("assets-ranking-mine", Some(&args([("club", x.name.clone())]))), GOLD) } else { Cell::from(&x.name) };
-            vec![
-                Cell::from(i + 1),
-                name,
-                Cell::from(x.reputation),
-                Cell::from(format::approximate(t, *estimate)),
-                Cell::from(x.stadium.map(|st| world.stadium(st).name.clone()).unwrap_or_default()),
-                Cell::from(format::thousands(t, *capacity as i64)),
-                level(e.arena),
-                level(e.training_centre),
-                level(e.academy),
-                level(e.marketing),
-                Cell::from(t.text("assets-ranking-total", Some(&args([("sum", total(e))])))),
-            ]
-        })
-        .collect();
-    modkit::table(ui, files, "assets-ranking", &modkit::columns(t, &RANKING_COLUMNS), &cells, false);
 }

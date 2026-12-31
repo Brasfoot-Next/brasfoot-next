@@ -7,6 +7,7 @@ pub mod champions;
 pub mod club_history;
 pub mod club_ranking;
 pub mod coaches;
+pub mod credits;
 pub mod crest_art;
 pub mod crest_volume;
 pub mod career;

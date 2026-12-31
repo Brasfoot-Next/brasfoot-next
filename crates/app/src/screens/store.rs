@@ -238,7 +238,7 @@ pub fn window(s: &mut CareerScreen, state: &mut StoreState, ctx: &egui::Context,
 /// backdrop of `motion::dialog` is under every window, not only the one it belongs to.
 fn behind(ui: &mut egui::Ui) -> bool {
     let rect = ui.max_rect().expand(form::frame().inner_margin.sum().max_elem().max(32.0) / 2.0);
-    let cover = ui.interact(rect, ui.id().with("behind"), egui::Sense::click_and_drag());
+    let cover = ui.interact(rect, ui.scope_id().with("behind"), egui::Sense::click_and_drag());
     ui.painter().with_clip_rect(rect).rect_filled(rect, 12.0, Color32::from_black_alpha(110));
     cover.clicked()
 }

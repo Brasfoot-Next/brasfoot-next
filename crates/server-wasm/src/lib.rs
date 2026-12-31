@@ -110,6 +110,9 @@ pub struct MemberSummary {
     pub name: String,
     pub account_id: Option<String>,
     pub has_club: bool,
+    pub club_name: Option<String>,
+    pub position: Option<i32>,
+    pub points: Option<i32>,
     pub online: bool,
     pub ready: bool,
 }
@@ -335,6 +338,7 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
     }
 
     let save_bytes = encode_save(&meta, &world).map_err(|e| format!("encode_save: {e:?}"))?;
+    let live_table = compute_podium(&world, &host.room.members, host.room.rules.official);
     let summary = KernelSummary {
         coaches: host.room.coach_count(),
         phase: match host.room.phase {
@@ -351,13 +355,25 @@ pub fn handle_official_event(state_bytes: &[u8], event: KernelEvent) -> Result<K
             .room
             .members
             .iter()
-            .map(|m| MemberSummary {
-                key: m.key.clone(),
-                name: m.name.clone(),
-                account_id: m.account_id.clone(),
-                has_club: m.coach.is_some(),
-                online: m.online,
-                ready: m.ready,
+            .map(|m| {
+                let club_name = m
+                    .coach
+                    .and_then(|cid| world.coaches.get(cid.index()))
+                    .and_then(|c| c.club_id)
+                    .and_then(|cid| world.clubs.get(cid.index()))
+                    .map(|c| c.name.clone());
+                let row = live_table.rankings.iter().find(|r| r.key == m.key);
+                MemberSummary {
+                    key: m.key.clone(),
+                    name: m.name.clone(),
+                    account_id: m.account_id.clone(),
+                    has_club: m.coach.is_some(),
+                    club_name: club_name.or_else(|| row.map(|r| r.club_name.clone())),
+                    position: row.map(|r| r.position),
+                    points: row.map(|r| r.points),
+                    online: m.online,
+                    ready: m.ready,
+                }
             })
             .collect(),
     };

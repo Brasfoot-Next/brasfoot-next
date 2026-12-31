@@ -61,6 +61,9 @@ export interface MemberSummary {
   name: string;
   account_id: string | null;
   has_club: boolean;
+  club_name: string | null;
+  position: number | null;
+  points: number | null;
   online: boolean;
   ready: boolean;
 }

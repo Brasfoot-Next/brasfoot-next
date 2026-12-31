@@ -280,7 +280,7 @@ fn header(s: &mut CareerScreen, ui: &mut egui::Ui, t: &Translator) {
 
             let rules = online.rules();
             let fmt_text = match rules.format {
-                RoomFormat::DailyLeague { rounds_per_day, .. } => format!("Diária {rounds_per_day}/dia"),
+                RoomFormat::DailyLeague { rounds_per_day, .. } => format!("Semanal {rounds_per_day}/dia"),
                 RoomFormat::Lightning { turn_seconds, .. } => format!("Relâmpago {}m", turn_seconds / 60),
                 RoomFormat::Private { turn_seconds: Some(sec) } => format!("Turno {}m", sec / 60),
                 RoomFormat::Private { turn_seconds: None } => "Livre".into(),

@@ -815,6 +815,9 @@ impl MultiplayerScreen {
             );
         });
 
+        ui.add_space(14.0);
+        official_rules_guide(ui);
+
         if trigger_discord {
             self.start_discord_login(ctx);
         } else if let Some(code) = join_code {
@@ -959,6 +962,8 @@ impl MultiplayerScreen {
                 }
             });
         }
+        ui.add_space(14.0);
+        official_rules_guide(ui);
     }
 
     fn build_rules(&self) -> RoomRules {
@@ -1482,7 +1487,7 @@ impl MultiplayerScreen {
                                 ui.label(RichText::new(&room.title).font(theme::bold(14.0)).color(if same { theme::TEXT } else { theme::MUTED }));
                                 if !room.format.is_empty() {
                                     let label = match room.format.as_str() {
-                                        "daily" => "Diária",
+                                        "daily" => "Semanal",
                                         "lightning" => "Relâmpago",
                                         _ => "Privada",
                                     };
@@ -1591,6 +1596,76 @@ impl MultiplayerScreen {
             Err(e) => self.error = Some(t.text("online-error-relay", Some(&args([("reason", e)])))),
         }
     }
+}
+
+fn official_rules_guide(ui: &mut egui::Ui) {
+    egui::Frame::new()
+        .fill(theme::PANEL)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(12)
+        .inner_margin(egui::Margin::symmetric(18, 15))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (icon_rect, _) = ui.allocate_exact_size(vec2(26.0, 26.0), egui::Sense::hover());
+                ui.painter().rect_filled(icon_rect, 7.0, GOLD.gamma_multiply(0.16));
+                widgets::paint_glyph(ui.painter(), icon_rect.shrink(5.0), glyphs::INFO, GOLD);
+                ui.add_space(4.0);
+                ui.label(RichText::new("Como funciona o Multiplayer Oficial e o Ranking").font(theme::bold(14.5)).color(Color32::WHITE));
+            });
+            ui.add_space(10.0);
+
+            ui.columns(2, |cols| {
+                cols[0].vertical(|ui| {
+                    ui.label(RichText::new("MODOS E REGRAS").font(theme::bold(10.5)).color(GOLD));
+                    ui.add_space(5.0);
+                    guide_item(
+                        ui,
+                        "Liga Semanal (7 dias)",
+                        "6 rodadas por dia nos horários fixos 10h, 13h, 16h, 19h, 21h e 23h (BRT). Você escala quando puder e pode fechar o jogo: o servidor da Cloudflare simula sozinho no horário. Libera o clube após 5 rodadas AFK.",
+                    );
+                    ui.add_space(6.0);
+                    guide_item(
+                        ui,
+                        "Sala Relâmpago (1 noite)",
+                        "Timer de 3 minutos por rodada com 30s de substituições ao vivo. Fecha a temporada inteira na mesma sessão. Não aceita entrada após o início e libera o clube após 3 rodadas AFK.",
+                    );
+                    ui.add_space(6.0);
+                    guide_item(
+                        ui,
+                        "Fair play oficial",
+                        "Até 20 técnicos por sala e limite de 4 salas oficiais ativas por conta Discord. Transferências entre técnicos respeitam a faixa de 65% a 165% do valor de mercado.",
+                    );
+                });
+
+                cols[1].vertical(|ui| {
+                    ui.label(RichText::new("PONTUAÇÃO DO RANKING OFICIAL").font(theme::bold(10.5)).color(theme::ACCENT));
+                    ui.add_space(5.0);
+                    guide_item(
+                        ui,
+                        "Base por posição na tabela",
+                        "(Total de clubes - posição final + 1) x 10 pontos ao concluir a temporada.",
+                    );
+                    ui.add_space(6.0);
+                    guide_item(
+                        ui,
+                        "Bônus de título e G4",
+                        "+100 pts para o campeão da sala ou +35 pts terminando no Top 4.",
+                    );
+                    ui.add_space(6.0);
+                    guide_item(
+                        ui,
+                        "Expectativa do clube (ponderado)",
+                        "+12 pts por cada posição acima do previsto para o seu time (e +15 pts extras por posição abaixo do 4º previsto se for campeão com um azarão). Mínimo de 10 pts por temporada concluída.",
+                    );
+                });
+            });
+        });
+}
+
+fn guide_item(ui: &mut egui::Ui, heading: &str, body: &str) {
+    ui.label(RichText::new(heading).font(theme::bold(12.5)).color(theme::TEXT));
+    ui.add(egui::Label::new(RichText::new(body).font(theme::regular(11.5)).color(theme::MUTED)).wrap());
 }
 
 fn decode_circular_avatar(bytes: &[u8], size: u32) -> Option<egui::ColorImage> {

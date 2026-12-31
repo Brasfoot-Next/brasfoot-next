@@ -542,6 +542,9 @@ export class Room {
           members: summary.members.filter((m) => m.has_club).map((m) => ({
             account_id: m.account_id || m.key,
             handle: m.name,
+            club_name: m.club_name || "",
+            position: m.position ?? null,
+            points: m.points ?? null,
           })),
         }),
       })
@@ -966,6 +969,13 @@ interface AccountRecord {
   created_at: number;
 }
 
+interface OfficialRoomMemberDetail {
+  handle: string;
+  club_name?: string;
+  position?: number | null;
+  points?: number | null;
+}
+
 interface OfficialRoomRecord {
   code: string;
   week_id: string;
@@ -976,6 +986,7 @@ interface OfficialRoomRecord {
   create_own_club: boolean;
   max_coaches: number;
   members: string[]; // account_ids
+  member_details?: Record<string, OfficialRoomMemberDetail>;
   phase: "lobby" | "planning" | "finished";
   season: number;
   next_round_unix: number;
@@ -1044,7 +1055,7 @@ export class OfficialHub {
       if (open) return;
       const count = rooms.filter((r) => r.week_id === weekly.week_id && r.format === format && r.create_own_club === create_own_club).length + 1;
       const code = randomCode();
-      const label = format === "daily" ? "Diária" : "Relâmpago";
+      const label = format === "daily" ? "Semanal" : "Relâmpago";
       const suffix = create_own_club ? " · Criar Time" : "";
       const title = `${weekly.name} ${label}${suffix} #${count}`;
       const next_round_unix = format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
@@ -1217,6 +1228,14 @@ export class OfficialHub {
     // GET /official/catalog
     if (path === "/official/catalog" && request.method === "GET") {
       const { weekly, rooms } = await this.ensureWeeklyRooms();
+      let renamed = false;
+      for (const r of rooms) {
+        if (r.format === "daily" && r.title.includes(" Diária")) {
+          r.title = r.title.replace(" Diária", " Semanal");
+          renamed = true;
+        }
+      }
+      if (renamed) await this.state.storage.put("official_rooms", rooms);
       const weekRooms = rooms.filter((r) => r.week_id === weekly.week_id && r.phase !== "finished");
       return json({
         week_id: weekly.week_id,
@@ -1258,7 +1277,7 @@ export class OfficialHub {
       if (!target) {
         const count = rooms.filter((r) => r.week_id === weekly.week_id && r.format === format && r.create_own_club === createOwn).length + 1;
         const code = randomCode();
-        const label = format === "daily" ? "Diária" : "Relâmpago";
+        const label = format === "daily" ? "Semanal" : "Relâmpago";
         const suffix = createOwn ? " · Criar Time" : "";
         const title = `${weekly.name} ${label}${suffix} #${count}`;
         const next_round_unix = format === "daily" ? nextDailyRoundUnix() : Math.floor(Date.now() / 1000) + 180;
@@ -1354,10 +1373,19 @@ export class OfficialHub {
       ]);
       const room = rooms.find((r) => r.code === code);
       if (!room) return json({ error: "not found" }, 404);
-      const members = room.members.map((accId) => ({
-        account_id: accId,
-        handle: accounts[accId]?.handle ?? "Técnico",
-      }));
+      const details = room.member_details ?? {};
+      const members = room.members
+        .map((accId) => {
+          const d = details[accId];
+          return {
+            account_id: accId,
+            handle: d?.handle || accounts[accId]?.handle || "Técnico",
+            club_name: d?.club_name || "",
+            position: d?.position ?? null,
+            points: d?.points ?? null,
+          };
+        })
+        .sort((a, b) => (a.position ?? 999) - (b.position ?? 999));
       const podium = trophies
         .filter((t) => t.room_code === code)
         .sort((a, b) => a.position - b.position)
@@ -1416,7 +1444,7 @@ export class OfficialHub {
         phase?: "lobby" | "planning" | "finished";
         season?: number;
         next_round_unix?: number | null;
-        members?: Array<{ account_id: string; handle: string }>;
+        members?: Array<{ account_id: string; handle: string; club_name?: string; position?: number | null; points?: number | null }>;
       };
       const code = clean(body.code, 6).toUpperCase();
       const rooms = await this.officialRooms();
@@ -1428,10 +1456,15 @@ export class OfficialHub {
         if (Array.isArray(body.members)) {
           const accounts = await this.accounts();
           let accChanged = false;
+          room.members = body.members.map((m) => m.account_id);
+          const detailMap: Record<string, OfficialRoomMemberDetail> = {};
           for (const m of body.members) {
-            if (!room.members.includes(m.account_id)) {
-              room.members.push(m.account_id);
-            }
+            detailMap[m.account_id] = {
+              handle: clean(m.handle, 24) || accounts[m.account_id]?.handle || "Técnico",
+              club_name: clean(m.club_name, 40) || "",
+              position: typeof m.position === "number" ? m.position : null,
+              points: typeof m.points === "number" ? m.points : null,
+            };
             if (!accounts[m.account_id]) {
               accounts[m.account_id] = {
                 id: m.account_id,
@@ -1444,6 +1477,7 @@ export class OfficialHub {
               accChanged = true;
             }
           }
+          room.member_details = detailMap;
           if (accChanged) await this.state.storage.put("accounts", accounts);
         }
         await this.state.storage.put("official_rooms", rooms);

@@ -184,6 +184,12 @@ pub fn name_national_tournaments(world: &mut Value) {
     }
 }
 
+fn set_flag(map: &mut Value, name: &str) {
+    if let Some(flag) = field_mut(map, name) {
+        *flag = Value::Bool(true);
+    }
+}
+
 fn number(map: &Value, name: &str) -> Option<i64> {
     field(map, name).and_then(Value::as_integer).and_then(|i| i64::try_from(i).ok())
 }
@@ -192,7 +198,8 @@ fn number(map: &Value, name: &str) -> Option<i64> {
 /// started in the app until version 3 had them with the Intercontinental Cup's, 5, so the galleries
 /// counted the titles of one as the other's. The titles won and the clubs' season records follow;
 /// the reputation and the ranking points already given stay. The careers imported from the
-/// original have the right numbers and are left as they are.
+/// original have the right numbers and are left as they are. The Intercontinental Cup also gets
+/// the third-place match (`f.A`'s `O(true)`) those careers were without.
 pub fn number_super_cups(world: &mut Value) {
     // the class, the subkind it had with kind 5, and its kind and subkind
     const NUMBERS: [(&str, i64, (i64, i64)); 3] = [("SuperCupE", 0, (8, 1)), ("SuperCupD", 1, (8, 0)), ("IntercontinentalCup", 2, (5, 7))];
@@ -204,6 +211,9 @@ pub fn number_super_cups(world: &mut Value) {
         let class = field(c, "class").and_then(Value::as_text).unwrap_or_default();
         let old = (number(c, "kind"), number(c, "subkind"));
         let found = NUMBERS.iter().find(|(name, subkind, _)| *name == class && old == (Some(5), Some(*subkind)));
+        if class == "IntercontinentalCup" {
+            set_flag(c, "third_place_match");
+        }
         if let Some(&(_, subkind, new)) = found {
             set(c, "kind", new.0);
             set(c, "subkind", new.1);

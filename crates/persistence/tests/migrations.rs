@@ -58,12 +58,12 @@ fn version_1_gets_the_save_numbers() {
 }
 
 /// A career started in the app until version 3 had the super cups with the Intercontinental Cup's
-/// kind: the titles and the season records get the right one, and nothing else changes.
+/// kind and the latter without its third-place match: both are put right, and nothing else changes.
 #[test]
 fn version_3_tells_the_super_cups_from_the_intercontinental_cup() {
     use neofoot_model::ids::CompetitionId;
     use neofoot_model::saved::{Club, Coach, Competition, CompetitionKind::*, CompetitionRecord, Trophy};
-    let career = |numbers: [(i32, i32); 4]| {
+    let career = |numbers: [(i32, i32); 4], third_place: bool| {
         let trophies: Vec<Trophy> = (0u32..)
             .zip(numbers)
             .map(|(i, (kind, subkind))| Trophy { competition: Some(CompetitionId(i)), season: 3, competition_kind: kind, competition_subkind: subkind, ..Default::default() })
@@ -73,17 +73,17 @@ fn version_3_tells_the_super_cups_from_the_intercontinental_cup() {
             competitions: [Libertadores, SuperCupE, SuperCupD, IntercontinentalCup]
                 .into_iter()
                 .zip(numbers)
-                .map(|(class, (kind, subkind))| Competition { class, kind, subkind, ..Default::default() })
+                .map(|(class, (kind, subkind))| Competition { class, kind, subkind, third_place_match: third_place && class == IntercontinentalCup, ..Default::default() })
                 .collect(),
             clubs: vec![Club { trophies: trophies.clone(), competition_records: records, ..Default::default() }],
             coaches: vec![Coach { trophies, ..Default::default() }],
             ..Default::default()
         }
     };
-    let right = career([(4, 1), (8, 1), (8, 0), (5, 7)]);
+    let right = career([(4, 1), (8, 1), (8, 0), (5, 7)], true);
     let migration = MIGRATIONS.iter().find(|m| m.from == 3).unwrap();
     // the second is an imported career, right already
-    for old in [career([(4, 1), (5, 0), (5, 1), (5, 2)]), right.clone()] {
+    for old in [career([(4, 1), (5, 0), (5, 1), (5, 2)], false), right.clone()] {
         let mut value: Value = ciborium::from_reader(encode(&old).as_slice()).unwrap();
         (migration.apply)(&mut value);
         let back: World = value.deserialized().unwrap();

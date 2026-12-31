@@ -41,7 +41,7 @@ fn training(t: &Translator, level: i32, next: i32) -> Vec<Gain> {
     };
     let row = |key: &str, now: String, next: String| {
         let better = now != next;
-        Gain { caption: t.text(key, None), now, next, better }
+        Gain { picture: None, caption: t.text(key, None), now, next, better }
     };
     vec![
         row("assets-training-injuries", less(a[0]), less(b[0])),
@@ -55,7 +55,7 @@ fn academy(t: &Translator, level: i32, next: i32) -> Vec<Gain> {
     let kids = |n: i32| t.text("assets-academy-up-to", Some(&args([("count", n)])));
     let share = |v: f64| if v > 0.0 { format::percent(t, v) } else { t.text("assets-pillar-nothing", None) };
     let scouting = |level: i32| t.text(&format!("assets-academy-scouting-{level}"), None);
-    let row = |key: &str, now: String, next: String| Gain { caption: t.text(key, None), now, next, better: true };
+    let row = |key: &str, now: String, next: String| Gain { picture: None, caption: t.text(key, None), now, next, better: true };
     vec![
         row("assets-academy-kids", kids(a.0), kids(b.0)),
         row("assets-academy-growth", share(a.1), share(b.1)),

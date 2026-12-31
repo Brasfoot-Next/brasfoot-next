@@ -961,6 +961,40 @@ pub fn paint_arena_level(painter: &egui::Painter, rect: egui::Rect, level: i32) 
     menu::modern_picture(painter, rect, picture, true)
 }
 
+/// What the marketing tab tells of, with its picture.
+#[derive(Clone, Copy)]
+pub enum MarketingPicture {
+    /// A campaign (1 to 3).
+    Campaign(usize),
+    Sponsor,
+    Members,
+    Fans,
+    Crowd,
+    Naming,
+    Upkeep,
+    Income,
+    Squad,
+}
+
+/// The picture of something of the marketing tab, dim when it is out of reach; only the modern
+/// layout has the tab.
+pub fn paint_marketing_picture(ui: &egui::Ui, rect: egui::Rect, which: MarketingPicture, reached: bool) -> bool {
+    let picture = match which {
+        MarketingPicture::Campaign(..=1) => picture!("campaign-members"),
+        MarketingPicture::Campaign(2) => picture!("campaign-tour"),
+        MarketingPicture::Campaign(_) => picture!("campaign-festival"),
+        MarketingPicture::Sponsor => picture!("sponsor"),
+        MarketingPicture::Members => picture!("members"),
+        MarketingPicture::Fans => picture!("heart"),
+        MarketingPicture::Crowd => picture!("crowd"),
+        MarketingPicture::Naming => picture!("naming-rights"),
+        MarketingPicture::Upkeep => picture!("stadium-upkeep"),
+        MarketingPicture::Income => picture!("cash"),
+        MarketingPicture::Squad => picture!("squad-value"),
+    };
+    menu::modern_picture(ui.painter(), rect, picture, reached)
+}
+
 /// What a level (0 to 5) of the training centre, of the academy or of the marketing looks like, dim
 /// when it was not built; false in the classic layout.
 pub fn paint_pillar_level(ui: &egui::Ui, rect: egui::Rect, pillar: Pillar, level: i32, built: bool) -> bool {

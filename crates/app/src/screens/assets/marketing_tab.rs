@@ -11,18 +11,27 @@ use eframe::egui::{self, Align2, Color32, Rect, pos2, vec2};
 
 use super::pillar_card::{self, Gain};
 use super::price_button::{self, Offer};
-use super::stadium_tab::{GAP, NAMING_MARKETING, bar, card, fact, line, split, tile, title};
+use super::stadium_tab::{GAP, NAMING_MARKETING, bar, card, line, split, tile, title};
 use super::{Action, AssetsState, act};
 use crate::screens::career::CareerScreen;
 use crate::screens::modkit::GREEN;
-use crate::screens::widgets;
+use crate::screens::widgets::{self, MarketingPicture};
 use crate::{format, theme};
 
 const REVENUE: f32 = 132.0;
 /// The least height the cards need; past it they grow with the window up to the other bound.
 const HEIGHT: (f32, f32) = (528.0, 580.0);
-/// The gains of a campaign, and the campaigns that bring each.
-const CAMPAIGN_COLUMNS: [(&str, &[usize]); 5] = [("income", &[2, 3]), ("squad", &[2, 3]), ("fans", &[1, 2, 3]), ("members", &[1, 2, 3]), ("crowd", &[1, 3])];
+/// The gains of a campaign, with the picture of each and the campaigns that bring it.
+const CAMPAIGN_COLUMNS: [(&str, MarketingPicture, &[usize]); 5] = [
+    ("income", MarketingPicture::Income, &[2, 3]),
+    ("squad", MarketingPicture::Squad, &[2, 3]),
+    ("fans", MarketingPicture::Fans, &[1, 2, 3]),
+    ("members", MarketingPicture::Members, &[1, 2, 3]),
+    ("crowd", MarketingPicture::Crowd, &[1, 3]),
+];
+/// A picture beside a text, and the room it takes with the gap.
+const PICTURE: f32 = 18.0;
+const PICTURE_ROOM: f32 = 22.0;
 
 pub(super) fn show(ui: &mut egui::Ui, s: &mut CareerScreen, state: &mut AssetsState, club: ClubId, data: &ClubAssets, t: &Translator) {
     let height = ui.available_height().clamp(HEIGHT.0, HEIGHT.1);
@@ -48,12 +57,12 @@ fn gains(t: &Translator, level: i32, next: i32) -> Vec<Gain> {
         };
         t.text(key, None)
     };
-    let mut rows: Vec<Gain> = ["assets-marketing-members", "assets-marketing-sponsor", "assets-prices-crowd"]
+    let mut rows: Vec<Gain> = [("assets-marketing-members", MarketingPicture::Members), ("assets-marketing-sponsor", MarketingPicture::Sponsor), ("assets-prices-crowd", MarketingPicture::Crowd)]
         .iter()
         .enumerate()
-        .map(|(i, key)| Gain { caption: t.text(key, None), now: share(a[i]), next: share(b[i]), better: a[i] != b[i] })
+        .map(|(i, &(key, picture))| Gain { picture: Some(picture), caption: t.text(key, None), now: share(a[i]), next: share(b[i]), better: a[i] != b[i] })
         .collect();
-    rows.push(Gain { caption: t.text("assets-naming-title", None), now: naming(level), next: naming(next), better: naming(level) != naming(next) });
+    rows.push(Gain { picture: Some(MarketingPicture::Naming), caption: t.text("assets-naming-title", None), now: naming(level), next: naming(next), better: naming(level) != naming(next) });
     rows
 }
 
@@ -74,9 +83,15 @@ fn revenue_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, t
         line(ui, at.left_bottom(), Align2::LEFT_BOTTOM, at.width() - taken - 4.0, text, theme::regular(11.0), theme::TEXT);
     };
 
+    let caption = |ui: &egui::Ui, cell: Rect, picture: MarketingPicture, key: &str| {
+        let middle = cell.top() + 7.0;
+        widgets::paint_marketing_picture(ui, Rect::from_center_size(pos2(cell.left() + PICTURE / 2.0 - 1.0, middle), vec2(PICTURE, PICTURE)), picture, true);
+        line(ui, pos2(cell.left() + PICTURE_ROOM - 1.0, middle), Align2::LEFT_CENTER, cell.width() - PICTURE_ROOM + 5.0, &t.text(key, None), theme::regular(11.0), theme::MUTED);
+    };
+
     let at = split(row, 0, 3);
     let cell = tile(ui, at, false);
-    fact(ui, cell, &t.text("assets-marketing-sponsor", None), "", theme::TEXT);
+    caption(ui, cell, MarketingPicture::Sponsor, "assets-marketing-sponsor");
     let bonus = sys::sponsorship_factor_now(world, config, club);
     if let Some(k) = world.mods.master_sponsor.active() {
         amount(ui, cell, &format::mi(t, k.yearly), &t.text("assets-marketing-per-year", None), theme::TEXT);
@@ -88,14 +103,14 @@ fn revenue_card(ui: &mut egui::Ui, rect: Rect, s: &CareerScreen, club: ClubId, t
     }
 
     let cell = tile(ui, split(row, 1, 3), false);
-    fact(ui, cell, &t.text("assets-marketing-members", None), "", theme::TEXT);
+    caption(ui, cell, MarketingPicture::Members, "assets-marketing-members");
     let monthly = neofoot_systems::fans::monthly_members(world, config);
     amount(ui, cell, &format::mi(t, monthly), &t.text("assets-per-month-short", None), theme::TEXT);
     let yearly = t.text("assets-per-year", Some(&args([("amount", format::mi(t, monthly * 12))])));
     below(ui, cell, &yearly, sys::members_factor_now(world, config, club));
 
     let cell = tile(ui, split(row, 2, 3), false);
-    fact(ui, cell, &t.text("assets-marketing-fans", None), "", theme::TEXT);
+    caption(ui, cell, MarketingPicture::Fans, "assets-marketing-fans");
     let confidence = neofoot_systems::fans::confidence(world);
     amount(ui, cell, &format!("{confidence}%"), "", theme::TEXT);
     bar(ui, Rect::from_min_max(pos2(cell.left(), cell.bottom() - 9.0), pos2(cell.right(), cell.bottom() - 3.0)), confidence as f32 / 100.0);
@@ -116,8 +131,8 @@ fn campaign_card(ui: &mut egui::Ui, rect: Rect, s: &mut CareerScreen, state: &mu
         let needed = CAMPAIGN_MARKETING[kind];
         let reached = data.marketing >= needed;
         tile(ui, row, chosen);
-        let picture = Rect::from_center_size(pos2(row.left() + 42.0, row.center().y), vec2(72.0, 72.0));
-        widgets::paint_pillar_level(ui, picture, Pillar::Marketing, needed, reached);
+        let picture = Rect::from_center_size(pos2(row.left() + 42.0, row.center().y), vec2(66.0, 66.0));
+        widgets::paint_marketing_picture(ui, picture, MarketingPicture::Campaign(kind), reached);
         let about = ["", "-cost", "-effect"].map(|end| t.text(&format!("assets-campaign-{kind}{end}"), None)).join("\n");
         ui.interact(row, ui.scope_id().with(("campaign", kind)), egui::Sense::hover()).on_hover_text(about);
 
@@ -153,15 +168,17 @@ fn campaign_gains(ui: &egui::Ui, rect: Rect, kind: usize, t: &Translator) {
     // the income is a range, wider than the others
     let share = rect.width() / (CAMPAIGN_COLUMNS.len() as f32 + 0.45);
     let mut left = rect.left();
-    for (column, campaigns) in CAMPAIGN_COLUMNS {
+    for (column, picture, campaigns) in CAMPAIGN_COLUMNS {
         let width = if column == "income" { share * 1.45 } else { share };
         line(ui, pos2(left, rect.top() + 7.0), Align2::LEFT_CENTER, width - 4.0, &t.text(&format!("assets-campaign-{column}"), None), theme::regular(11.0), theme::MUTED);
-        let (value, color) = if campaigns.contains(&kind) {
-            (t.text(&format!("assets-campaign-{kind}-{column}"), None), GREEN)
+        let middle = rect.top() + 27.0;
+        if campaigns.contains(&kind) {
+            widgets::paint_marketing_picture(ui, Rect::from_center_size(pos2(left + PICTURE / 2.0 - 1.0, middle), vec2(PICTURE, PICTURE)), picture, true);
+            let value = t.text(&format!("assets-campaign-{kind}-{column}"), None);
+            line(ui, pos2(left + PICTURE_ROOM - 1.0, middle), Align2::LEFT_CENTER, width - PICTURE_ROOM - 1.0, &value, theme::bold(13.0), GREEN);
         } else {
-            ("–".to_owned(), theme::GRID)
-        };
-        line(ui, pos2(left, rect.top() + 26.0), Align2::LEFT_CENTER, width - 4.0, &value, theme::bold(13.0), color);
+            line(ui, pos2(left, middle), Align2::LEFT_CENTER, width - 4.0, "–", theme::bold(13.0), theme::GRID);
+        }
         left += width;
     }
 }

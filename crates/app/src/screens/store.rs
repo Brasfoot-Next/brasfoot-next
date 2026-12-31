@@ -563,7 +563,7 @@ pub fn wardrobe(ctx: &egui::Context, state: &mut Wardrobe, t: &Translator, files
     let catalog = store::with(|s| s.catalog());
     let goods: Vec<&Good> = catalog.of(Kind::Kit, club).filter(|g| owned(&g.id)).collect();
     let mut wear = false;
-    motion::dialog(ctx, "wardrobe", open, vec2(580.0, 340.0), form::frame(), |ui, open| {
+    motion::dialog(ctx, "wardrobe", open, vec2(580.0, 296.0), form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::TEAMS), &t.text("store-wardrobe-title", None)) {
             *open = false;
         }

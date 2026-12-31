@@ -122,19 +122,6 @@ impl SellState {
     }
 }
 
-/// `jc.Nl`: the release fee, by the days of contract left (`F.fR()`).
-fn release_fee_percent(days: i32) -> i32 {
-    match days {
-        d if d <= 0 => 0,
-        1..=30 => 12,
-        31..=60 => 20,
-        61..=90 => 22,
-        91..=180 => 25,
-        181..=722 => 30,
-        _ => 35,
-    }
-}
-
 pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     let frame = egui::Frame::new().fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(12);
     let mut listed = None;
@@ -219,7 +206,7 @@ pub fn sell_window(s: &mut CareerScreen, state: &mut SellState, ctx: &egui::Cont
         ui.add_space(12.0);
         let days = neofoot_model::player::days_between(world.today_millis(), x.contract_until);
         ui.label(egui::RichText::new(t.text("sell-player-note-contract-fee", None)).font(theme::regular(12.0)).color(theme::MUTED));
-        ui.label(egui::RichText::new(t.text("sell-player-note-estimated-fee", Some(&args([("percent", release_fee_percent(days))])))).font(theme::regular(12.0)).color(theme::MUTED));
+        ui.label(egui::RichText::new(t.text("sell-player-note-estimated-fee", Some(&args([("percent", neofoot_simulation::market::release_fee_percent(days))])))).font(theme::regular(12.0)).color(theme::MUTED));
         if state.error {
             ui.add_space(6.0);
             menu::error(ui, &t.text("sell-player-error-invalid-price", None));

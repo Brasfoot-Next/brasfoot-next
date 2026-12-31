@@ -50,6 +50,10 @@ pub struct CareerScreen {
     pub preferences_open: bool,
     /// The window "Créditos" (not in the original).
     pub credits_open: bool,
+    /// The window "Patches" (not in the original).
+    pub patches: Option<super::career_patches::CareerPatches>,
+    /// The season and what was to enter the next, to tell the player when it does.
+    expansion: Option<super::career_patches::Seen>,
     pub training_open: bool,
     pub newspaper_open: bool,
     pub newspaper_state: Option<newspaper::NewspaperState>,
@@ -161,6 +165,8 @@ impl CareerScreen {
             search_open: false,
             preferences_open: false,
             credits_open: false,
+            patches: None,
+            expansion: None,
             training_open: false,
             newspaper_open: false,
             newspaper_state: None,
@@ -271,6 +277,7 @@ impl CareerScreen {
             self.mod_tick();
             self.contract_checks();
         }
+        super::career_patches::tell_what_entered(&self.career.world, &mut self.expansion, t);
         // Not in the original: the game is 1280 wide; here it takes the whole window
         let toolbar = egui::Frame::new().fill(theme::HEADER).inner_margin(egui::Margin::symmetric(6, 2)).outer_margin(egui::Margin { left: 0, right: 0, top: 4, bottom: 0 });
         egui::Panel::top("toolbar").frame(egui::Frame::new().fill(theme::OUTER)).show(ui, |ui| {
@@ -535,6 +542,13 @@ impl CareerScreen {
             self.preferences_open = open;
         }
         super::credits::window(&ctx, t, files, &mut self.credits_open);
+        if let Some(mut state) = self.patches.take() {
+            let mut open = true;
+            super::career_patches::window(self, &mut state, &ctx, t, files, &mut open);
+            if open {
+                self.patches = Some(state);
+            }
+        }
         let mut open = self.coaches_open;
         if open {
             let mut state = self.coaches_state.take();
@@ -916,6 +930,10 @@ impl CareerScreen {
                     self.preferences_open = true;
                     ui.close();
                 }
+                if widgets::menu_entry(ui, &t.text("options-patches", None), true, "") {
+                    self.patches = Some(Default::default());
+                    ui.close();
+                }
                 widgets::menu_separator(ui);
                 if widgets::menu_entry(ui, &t.text("options-save", None), true, "") {
                     if !self.career.saving() {
@@ -1098,6 +1116,7 @@ impl CareerScreen {
             || self.messages_open
             || self.preferences_open
             || self.credits_open
+            || self.patches.is_some()
             || self.retire.is_some()
             || self.sell.is_some()
             || self.market.is_some()

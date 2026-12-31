@@ -70,6 +70,7 @@ impl Sim<'_> {
         self.runtime.checkpoint("best.f.af");
         self.players_year();
         self.runtime.checkpoint("af end");
+        self.expand_world();
         if self.world.season() >= 5 {
             // f.W(): the transfer history keeps ten years
             let oldest = self.world.game.start_year - 1;
@@ -657,10 +658,13 @@ impl Sim<'_> {
                 }
                 self.world.competition_mut(c).scorers.clear();
             }
-            return;
         }
+        // the first time, every league country; later only one that entered the career since
         for country in self.world.game.league_countries.clone() {
             let id = self.world.country(country).country;
+            if self.world.game.national_super_cups.iter().any(|&c| self.world.competition(c).country == id) {
+                continue;
+            }
             let cup = Competition {
                 class: CompetitionKind::NationalSuperCup,
                 kind: 11,

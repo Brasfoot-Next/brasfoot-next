@@ -2,7 +2,7 @@
 
 Times, elencos, ligas e imagens do NeoFoot ficam em **pacotes de dados**: pastas de arquivos de texto (TOML e CSV) e PNG, versionadas no git. Eles substituem os `teams/*.ban`, `conf_ligas_nacionais/*.cfg` e `conf_estadual/*.ces` do jogo original.
 
-Um pacote é uma **base** (um banco completo) ou um **patch** (mudanças sobre uma base). No jogo, a tela Patches empilha as fontes: a base embaixo e os patches por cima, na ordem escolhida. Os dados só entram no **Novo jogo**, e carreiras em andamento nunca mudam.
+Um pacote é uma **base** (um banco completo) ou um **patch** (mudanças sobre uma base). No jogo, a tela Patches empilha as fontes: a base embaixo e os patches por cima, na ordem escolhida. Os dados entram no **Novo jogo**. Numa carreira em andamento, a janela **Opções > Patches** marca ligas e times novos para a **próxima temporada**: os clubes que a carreira já tem ficam como estão (elenco, dinheiro, histórico), e só entram os que faltam. Não vale em salas online nem em carreiras importadas do Brasfoot original.
 
 O **Editor** integrado ao jogo (acessível na tela inicial, pela tela **Patches**, pelos botões **Configurar** no **Novo jogo**, por `--editor` no desktop ou por `?editor` na versão web) cria e edita clubes, jogadores, elencos, ligas nacionais, estaduais, escudos e camisas diretamente nesse formato, salvando automaticamente uma camada de patch local pronta para jogar ou exportar em `.zip`.
 

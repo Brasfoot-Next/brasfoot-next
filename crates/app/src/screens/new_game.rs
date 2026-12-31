@@ -90,7 +90,7 @@ pub fn country_name(t: &Translator, id: i32) -> String {
     t.text(&format!("country-{code}"), None)
 }
 
-fn flag(ui: &mut egui::Ui, files: &GameFiles, id: i32, size: f32) {
+pub fn flag(ui: &mut egui::Ui, files: &GameFiles, id: i32, size: f32) {
     if let Some(uri) = files.jar_image(ui.ctx(), &format!("aflags/{id}.png")) {
         ui.add(egui::Image::new(uri).fit_to_exact_size(egui::vec2(size, size)));
     } else {

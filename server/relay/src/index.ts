@@ -871,6 +871,41 @@ export class OfficialHub {
       });
     }
 
+    // GET /official/room/:code
+    if (path.startsWith("/official/room/") && request.method === "GET") {
+      const code = path.slice("/official/room/".length).trim().toUpperCase();
+      if (!validCode(code)) return json({ error: "code" }, 400);
+      const [rooms, accounts, trophies] = await Promise.all([
+        this.officialRooms(),
+        this.accounts(),
+        this.trophies(),
+      ]);
+      const room = rooms.find((r) => r.code === code);
+      if (!room) return json({ error: "not found" }, 404);
+      const members = room.members.map((accId) => ({
+        account_id: accId,
+        handle: accounts[accId]?.handle ?? "Técnico",
+      }));
+      const podium = trophies
+        .filter((t) => t.room_code === code)
+        .sort((a, b) => a.position - b.position)
+        .map((t) => ({
+          position: t.position,
+          handle: t.handle,
+          club_name: t.club_name,
+          score: t.score,
+          expected_position: t.expected_position,
+          is_champion: t.is_champion,
+        }));
+      return json({
+        room: this.toListing(room),
+        week_id: room.week_id,
+        league_name: room.league_name,
+        members,
+        podium,
+      });
+    }
+
     // GET /official/ranking
     if (path === "/official/ranking" && request.method === "GET") {
       const trophies = await this.trophies();

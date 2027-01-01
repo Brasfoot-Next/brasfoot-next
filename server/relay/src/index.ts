@@ -641,7 +641,7 @@ export class Room {
       password: "",
       listed: true,
       title: clean(body.title, 48),
-      version: clean(body.version, 20) || "0.3.0",
+      version: clean(body.version, 20) || "0.3.1",
       coaches: Number(body.coaches) || 0,
       max_coaches: Math.min(20, Math.max(2, Number(body.max_coaches) || 20)),
       format,
@@ -1116,7 +1116,7 @@ export class OfficialHub {
         season: 1,
         next_round_unix,
         title,
-        version: "0.3.0",
+        version: "0.3.1",
       };
       rooms.push(rec);
       changed = true;
@@ -1339,7 +1339,7 @@ export class OfficialHub {
           season: 1,
           next_round_unix,
           title,
-          version: "0.3.0",
+          version: "0.3.1",
         };
         rooms.push(target);
         const opened = await roomStub(this.env, code).fetch("https://room/init-official", {

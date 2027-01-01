@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::labels::CompetitionLabel;
+use crate::templates::{LeagueConfig, StateLeagueConfig, TeamTemplate};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ModState {
@@ -119,6 +120,23 @@ pub struct ModState {
     /// keyed by `Club::id`. Checked ahead of bundled crests and synced cleanly via CBOR.
     #[serde(default)]
     pub custom_crests: std::collections::BTreeMap<i32, CrestDesign>,
+    /// Not in the mod: the leagues and clubs that enter the career in the next season.
+    #[serde(default)]
+    pub expansion: Option<Expansion>,
+}
+
+/// What enters a running career when its next season starts. It carries the clubs themselves, as
+/// the database can change, or not be there, by then.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Expansion {
+    /// The countries whose national leagues start to be played.
+    pub countries: Vec<i32>,
+    /// Whether the database's new clubs of the leagues already played enter too.
+    pub new_clubs: bool,
+    /// The clubs the career does not have.
+    pub teams: Vec<TeamTemplate>,
+    pub configs: Vec<LeagueConfig>,
+    pub state_configs: Vec<StateLeagueConfig>,
 }
 
 /// Isolated per-club mod state for human coaches beyond the primary one in multiplayer.

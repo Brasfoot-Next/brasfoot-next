@@ -15,6 +15,7 @@ pub mod store;
 pub mod crest_art;
 pub mod crest_volume;
 pub mod career;
+pub mod career_patches;
 pub mod contract;
 pub mod editor;
 pub mod finances;

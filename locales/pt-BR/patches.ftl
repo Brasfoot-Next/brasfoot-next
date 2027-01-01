@@ -6,7 +6,7 @@ opening-patches-detail = Times, ligas e elencos do GitHub
 patches-title = Patches
 patches-subtitle = De onde vêm os times, elencos e ligas do Novo jogo
 patches-sources = Fontes
-patches-order-hint = A primeira é a base. Cada fonte seguinte troca ou acrescenta times, elencos e ligas sobre as anteriores. Carreiras em andamento não mudam.
+patches-order-hint = A primeira é a base. Cada fonte seguinte troca ou acrescenta times, elencos e ligas sobre as anteriores. Numa carreira em andamento, ligas e times novos entram por Opções, Patches.
 patches-kind-base = Base
 patches-kind-patch = Patch
 patches-official = Oficial
@@ -76,6 +76,48 @@ patches-show-issues = Ver problemas
 patches-hide-issues = Esconder problemas
 patches-issues-more = e mais { $count }
 patches-help = Como montar um patch
+
+# The window "Patches" of a running career (menu Opções)
+options-patches = Patches
+career-patches-tab-season = Próxima temporada
+career-patches-tab-sources = Fontes
+career-patches-intro = Marque as ligas que entram na carreira em { $year }. O que já existe não muda: elencos, dinheiro e histórico continuam como estão.
+career-patches-new-clubs = Times novos nas ligas que você já joga
+career-patches-new-clubs-detail = { $count ->
+    [one] 1 time. Começa fora das divisões e sobe jogando
+   *[other] { $count } times. Começam fora das divisões e sobem jogando
+}
+career-patches-no-new-clubs = As fontes ativas não têm times novos para essas ligas
+career-patches-playing = Na carreira
+career-patches-select-all = Marcar todas
+career-patches-clear = Desmarcar todas
+career-patches-nothing = Nada marcado para a próxima temporada
+career-patches-summary = Em { $year }: { $leagues ->
+    [0] nenhuma liga nova
+    [one] 1 liga nova
+   *[other] { $leagues } ligas novas
+} e { $clubs ->
+    [0] nenhum time novo
+    [one] 1 time novo
+   *[other] { $clubs } times novos
+}
+career-patches-save-hint = Salve o jogo para guardar a escolha. Quanto mais ligas, mais tempo cada dia leva para passar.
+career-patches-online = Numa sala online não dá para mudar as ligas da carreira.
+career-patches-imported = Esta carreira veio do Brasfoot original e usa outros códigos de times, então não dá para juntar com o banco daqui.
+career-patches-order-hint = A primeira é a base. Cada fonte seguinte troca ou acrescenta times e ligas sobre as anteriores. Vale também para o Novo jogo. Escudos e camisas mudam na hora.
+career-patches-database = Banco montado
+career-patches-enabled = Usar esta fonte
+career-patches-local = Patch local criado no Editor
+career-patches-folder = Pasta lida do disco
+notice-expansion-title = Novidades na temporada { $year }
+notice-expansion-body = Entraram { $leagues ->
+    [0] { $clubs ->
+        [one] 1 time novo
+       *[other] { $clubs } times novos
+    }
+    [one] 1 liga e { $clubs } times
+   *[other] { $leagues } ligas e { $clubs } times
+}.
 
 new-game-no-data = Nenhum banco de times baixado
 new-game-no-data-detail = Os times, elencos e ligas vêm da tela Patches. Baixe o banco oficial (ou outra fonte) para começar.

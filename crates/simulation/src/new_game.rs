@@ -90,7 +90,7 @@ impl NewGame {
     }
 
     /// `f.t(int)`: the country's league is chosen.
-    fn selected(&self, country: i32) -> bool {
+    pub(crate) fn selected(&self, country: i32) -> bool {
         self.leagues.iter().any(|l| l.country == country && l.selected)
     }
 
@@ -180,7 +180,7 @@ fn by_level_and_reputation(world: &World, a: ClubId, b: ClubId) -> Ordering {
 }
 
 /// `best.n.f(String)` as `h.a.VS` compares club names: without accents.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     name.chars()
         .map(|c| match c {
             'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
@@ -296,18 +296,7 @@ impl Sim<'_> {
         }
         // f.c(false): the youth teams
         for c in clubs {
-            let club = self.world.club(c);
-            if club.league_club && club.reputation >= 3 {
-                if club.youth_squad.len() < 12 {
-                    for position in [0, 1, 2, 3, 3, 4] {
-                        self.new_youth_player(c, position, None, false);
-                    }
-                }
-            } else if club.youth_squad.len() < 5 {
-                for position in [0, 1, 2, 3, 4] {
-                    self.new_youth_player(c, position, None, false);
-                }
-            }
+            self.first_youth_team(c);
         }
         tournament_cycles(&mut self.world.game, year);
         self.coach_market_clubs();
@@ -331,15 +320,35 @@ impl Sim<'_> {
                 }
             }
         }
-        // the clubs by name (h.a.VS)
+        self.sort_clubs_by_name();
+    }
+
+    /// The clubs by name (`h.a.VS`).
+    pub(crate) fn sort_clubs_by_name(&mut self) {
         let mut clubs = self.world.game.clubs.clone();
         clubs.sort_by(|&a, &b| java_compare(&plain(&self.world.club(a).name), &plain(&self.world.club(b).name)));
         self.world.game.clubs = clubs;
     }
 
+    /// `f.c(false)` for one club: the juniors its team file lacks.
+    pub(crate) fn first_youth_team(&mut self, c: ClubId) {
+        let club = self.world.club(c);
+        if club.league_club && club.reputation >= 3 {
+            if club.youth_squad.len() < 12 {
+                for position in [0, 1, 2, 3, 3, 4] {
+                    self.new_youth_player(c, position, None, false);
+                }
+            }
+        } else if club.youth_squad.len() < 5 {
+            for position in [0, 1, 2, 3, 4] {
+                self.new_youth_player(c, position, None, false);
+            }
+        }
+    }
+
     /// `new ah(e.t)`: a club from its team file, with its ground, its coach, its players and
     /// youth players.
-    fn club_from_template(&mut self, t: &TeamTemplate) -> ClubId {
+    pub(crate) fn club_from_template(&mut self, t: &TeamTemplate) -> ClubId {
         let id = ClubId(self.world.clubs.len() as u32);
         // ah.hr, a field initialiser
         let tiebreak_number = self.runtime.rng.fresh_int(1000) + 1;
@@ -459,7 +468,7 @@ impl Sim<'_> {
     }
 
     /// `ah.kH()`: the division's base cash and yearly income.
-    fn base_books(&mut self, club: ClubId) {
+    pub(crate) fn base_books(&mut self, club: ClubId) {
         let division = self.world.club(club).division as usize;
         let cash = self.starting_cash(club);
         let c = self.world.club_mut(club);
@@ -481,7 +490,7 @@ impl Sim<'_> {
 
     /// `Z.Ar()`: the country's divisions from its best clubs down, each with its table and
     /// fixtures, the clubs outside them, and the cup.
-    fn create_leagues(&mut self, country: CountryId, new_game: &NewGame, options: &GameOptions) {
+    pub(crate) fn create_leagues(&mut self, country: CountryId, new_game: &NewGame, options: &GameOptions) {
         let id = self.world.country(country).country;
         let mut remaining = self.world.country(country).clubs_hv.clone();
         for &c in &remaining {
@@ -712,7 +721,7 @@ impl Sim<'_> {
     }
 
     /// `Z.a(ArrayList, false, String)` with no cup yet: `new f.f(Z)` and its draw.
-    fn new_cup(&mut self, country: CountryId, clubs: Vec<ClubId>, options: &GameOptions) {
+    pub(crate) fn new_cup(&mut self, country: CountryId, clubs: Vec<ClubId>, options: &GameOptions) {
         let id = self.world.country(country).country;
         let _ = options;
         if clubs.len() >= 8 && self.world.country(country).cup.is_none() {

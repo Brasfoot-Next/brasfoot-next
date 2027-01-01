@@ -168,6 +168,7 @@ impl App {
                     #[cfg(feature = "store")]
                     Ok("store") => screen.store = Some(Default::default()),
                     Ok("credits") => screen.credits_open = true,
+                    Ok("patches") => screen.patches = Some(Default::default()),
                     Ok("training") => screen.training_open = true,
                     Ok("stadium") => screen.open_stadium(),
                     Ok(tab) if tab.starts_with("market-") => screen.market = Some(screens::market::MarketState::new(tab["market-".len()..].parse().unwrap_or(0))),

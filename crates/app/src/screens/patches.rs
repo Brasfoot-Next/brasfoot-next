@@ -28,6 +28,8 @@ pub struct PatchesScreen {
     message: Option<String>,
     show_issues: bool,
     checked: bool,
+    /// Shown over a running career (`career_patches`): without the editor, which would close it.
+    in_career: bool,
 }
 
 /// An issue of the validator as text.
@@ -113,8 +115,12 @@ impl PatchesScreen {
         PatchesScreen::default()
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
-        let library = &files.patches;
+    pub fn in_career() -> Self {
+        PatchesScreen { in_career: true, ..Default::default() }
+    }
+
+    /// The updates looked for once, and the downloads followed while they run.
+    fn follow(&mut self, ui: &egui::Ui, library: &Library) {
         if !self.checked && library.list().is_some() {
             library.check_updates();
             self.checked = true;
@@ -122,32 +128,44 @@ impl PatchesScreen {
         if library.busy() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
         }
+    }
+
+    /// The sources, a new one, and the database they make: true to open the editor.
+    pub fn sources(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library) -> bool {
+        self.follow(ui, library);
+        let mut open_editor = false;
+        menu::section(ui, &t.text("patches-sources", None));
+        muted(ui, t.text(if self.in_career { "career-patches-order-hint" } else { "patches-order-hint" }, None));
+        ui.add_space(8.0);
+        match library.list() {
+            Some(list) => {
+                let count = list.sources.len();
+                for (i, source) in list.sources.iter().enumerate() {
+                    open_editor |= self.source_card(ui, t, library, source, i, count);
+                    ui.add_space(8.0);
+                }
+            }
+            None => {
+                ui.spinner();
+            }
+        }
+        menu::section(ui, &t.text("patches-add", None));
+        self.add_panel(ui, t, library);
+        menu::section(ui, &t.text(if self.in_career { "career-patches-database" } else { "patches-database" }, None));
+        self.database_panel(ui, t, library);
+        open_editor
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, t: &Translator, files: &GameFiles) -> Navigation {
+        let library = &files.patches;
         let mut navigation = Navigation::Stay;
         menu::page(ui, 680.0, |ui| {
             if menu::header(ui, t, &t.text("patches-title", None), &t.text("patches-subtitle", None), true) {
                 navigation = Navigation::Opening;
             }
-            menu::section(ui, &t.text("patches-sources", None));
-            muted(ui, t.text("patches-order-hint", None));
-            ui.add_space(8.0);
-            match library.list() {
-                Some(list) => {
-                    let count = list.sources.len();
-                    for (i, source) in list.sources.iter().enumerate() {
-                        if self.source_card(ui, t, library, source, i, count) {
-                            navigation = Navigation::Editor;
-                        }
-                        ui.add_space(8.0);
-                    }
-                }
-                None => {
-                    ui.spinner();
-                }
+            if self.sources(ui, t, library) {
+                navigation = Navigation::Editor;
             }
-            menu::section(ui, &t.text("patches-add", None));
-            self.add_panel(ui, t, library);
-            menu::section(ui, &t.text("patches-database", None));
-            self.database_panel(ui, t, library);
             ui.add_space(12.0);
             ui.hyperlink_to(RichText::new(t.text("patches-help", None)).font(theme::regular(13.0)).color(theme::TEXT_BLUE), HELP);
             ui.add_space(24.0);
@@ -162,7 +180,7 @@ impl PatchesScreen {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let mut enabled = source.enabled;
-                if ui.checkbox(&mut enabled, "").on_hover_text(t.text("patches-enabled", None)).changed() {
+                if ui.checkbox(&mut enabled, "").on_hover_text(t.text(if self.in_career { "career-patches-enabled" } else { "patches-enabled" }, None)).changed() {
                     library.set_enabled(location, enabled);
                 }
                 let name = source.installed.as_ref().map(|i| i.manifest.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| location.label());
@@ -208,12 +226,16 @@ impl PatchesScreen {
     fn source_state(&mut self, ui: &mut egui::Ui, t: &Translator, library: &Library, source: &Source) -> bool {
         let location = &source.location;
         if matches!(location, Location::Folder { .. }) {
-            muted(ui, t.text("patches-folder-live", None));
+            muted(ui, t.text(if self.in_career { "career-patches-folder" } else { "patches-folder-live" }, None));
             return false;
         }
         if location.is_local() {
             let mut open = false;
             ui.horizontal(|ui| {
+                if self.in_career {
+                    muted(ui, t.text("career-patches-local", None));
+                    return;
+                }
                 muted(ui, t.text("patches-local-live", None));
                 if controls::button(ui, &t.text("patches-open-editor", None), controls::Kind::Secondary, true).clicked() {
                     open = true;
@@ -289,7 +311,7 @@ impl PatchesScreen {
             ui.set_width(ui.available_width());
             menu::field_label(ui, &t.text("patches-add-github", None));
             ui.horizontal(|ui| {
-                let edit = egui::TextEdit::singleline(&mut self.github).hint_text(t.text("patches-add-github-hint", None)).desired_width(ui.available_width() - 110.0);
+                let edit = egui::TextEdit::singleline(&mut self.github).hint_text(t.text("patches-add-github-hint", None)).desired_width(ui.available_width() - 120.0 - 2.0 * ui.spacing().item_spacing.x);
                 let response = ui.add(edit);
                 let submitted = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if controls::button(ui, &t.text("patches-add-button", None), controls::Kind::Primary, !self.github.trim().is_empty()).clicked() || submitted {

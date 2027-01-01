@@ -11,6 +11,7 @@ pub mod coaches;
 pub mod continental;
 pub mod cup;
 pub mod evolution;
+pub mod expansion;
 pub mod fixture_tables;
 pub mod fixtures;
 pub mod friendlies;

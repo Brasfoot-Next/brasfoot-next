@@ -178,6 +178,63 @@ impl Catalog {
     }
 }
 
+/// What goes in the cart at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Item {
+    Good(String),
+    /// By its place in the catalog.
+    Bundle(usize),
+}
+
+impl Item {
+    pub fn cents(&self, catalog: &Catalog) -> u32 {
+        match self {
+            Item::Good(id) => catalog.good(id).map_or(0, |g| g.cents),
+            Item::Bundle(i) => catalog.bundles.get(*i).map_or(0, |b| b.cents),
+        }
+    }
+
+    pub fn goods<'a>(&self, catalog: &'a Catalog) -> Vec<&'a Good> {
+        match self {
+            Item::Good(id) => catalog.good(id).into_iter().collect(),
+            Item::Bundle(i) => catalog.bundles.get(*i).into_iter().flat_map(|b| &b.goods).filter_map(|id| catalog.good(id)).collect(),
+        }
+    }
+}
+
+/// What is to be paid together, of any club, in the order it was put in. Kept until it is paid
+/// or the game is closed.
+#[derive(Clone, Debug, Default)]
+pub struct Cart {
+    pub items: Vec<Item>,
+}
+
+impl Cart {
+    /// Whether a bundle of the cart brings the good: it is not to be charged again.
+    pub fn bundled(&self, catalog: &Catalog, id: &str) -> bool {
+        self.items.iter().any(|item| matches!(item, Item::Bundle(i) if catalog.bundles.get(*i).is_some_and(|b| b.goods.iter().any(|g| g == id))))
+    }
+
+    /// Puts an item in, or takes it out.
+    fn toggle(&mut self, catalog: &Catalog, item: Item) {
+        if let Some(at) = self.items.iter().position(|i| *i == item) {
+            self.items.remove(at);
+            return;
+        }
+        if matches!(&item, Item::Good(id) if self.bundled(catalog, id)) {
+            return;
+        }
+        self.items.push(item);
+        // the goods a bundle brings leave, now that it does
+        let bundles = Cart { items: self.items.iter().filter(|i| matches!(i, Item::Bundle(_))).cloned().collect() };
+        self.items.retain(|i| !matches!(i, Item::Good(id) if bundles.bundled(catalog, id)));
+    }
+
+    pub fn cents(&self, catalog: &Catalog) -> u32 {
+        self.items.iter().map(|i| i.cents(catalog)).sum()
+    }
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Purchases {
@@ -192,6 +249,7 @@ pub struct Store {
     dir: PathBuf,
     catalog: Arc<Catalog>,
     purchases: Purchases,
+    cart: Cart,
     /// The purchases could not be read nor set aside: writing would lose them.
     locked: bool,
     /// The pictures already handed to egui, and whether they could be read.
@@ -224,7 +282,7 @@ impl Store {
                 (Purchases::default(), true)
             }
         };
-        Store { dir, catalog: Arc::new(catalog.indexed()), purchases, locked, pictures: HashSet::new(), missing: HashSet::new() }
+        Store { dir, catalog: Arc::new(catalog.indexed()), purchases, cart: Cart::default(), locked, pictures: HashSet::new(), missing: HashSet::new() }
     }
 
     pub fn catalog(&self) -> Arc<Catalog> {
@@ -240,13 +298,29 @@ impl Store {
         self.catalog.of(kind, club).any(|g| self.bought(&g.id).is_some())
     }
 
-    pub fn buy(&mut self, ids: &[String], now: i64) {
+    fn buy(&mut self, ids: &[String], now: i64) {
         for id in ids {
             if self.catalog.good(id).is_some() {
                 self.purchases.bought.entry(id.clone()).or_insert(now);
             }
         }
         self.save();
+    }
+
+    pub fn cart(&self) -> Cart {
+        self.cart.clone()
+    }
+
+    /// Puts an item in the cart, or takes it out.
+    pub fn toggle(&mut self, item: Item) {
+        self.cart.toggle(&self.catalog, item);
+    }
+
+    /// Buys all that is in the cart, which is left empty.
+    pub fn buy_cart(&mut self, now: i64) {
+        let cart = std::mem::take(&mut self.cart);
+        let ids: Vec<String> = cart.items.iter().flat_map(|i| i.goods(&self.catalog)).map(|g| g.id.clone()).collect();
+        self.buy(&ids, now);
     }
 
     /// The bought good a club uses; `None` with the season's own.
@@ -407,6 +481,24 @@ mod tests {
         assert_eq!(store.in_use(Kind::Crest, CLUB), Some("old-crest"));
         store.put_in_use(Kind::Crest, CLUB, None);
         assert_eq!(store.in_use(Kind::Crest, CLUB), None);
+    }
+
+    #[test]
+    fn the_cart_charges_once_what_a_bundle_brings() {
+        let (_dir, mut store) = store();
+        let good = |id: &str| Item::Good(id.to_owned());
+        store.toggle(good("old-kit"));
+        store.toggle(good("older-kit"));
+        assert_eq!(store.cart().cents(&store.catalog), 200);
+        store.toggle(Item::Bundle(0));
+        store.toggle(good("old-crest"));
+        assert_eq!(store.cart().items, [good("older-kit"), Item::Bundle(0)]);
+        assert_eq!(store.cart().cents(&store.catalog), 250);
+        store.toggle(good("older-kit"));
+        assert_eq!(store.cart().items, [Item::Bundle(0)]);
+        store.buy_cart(7);
+        assert!(store.cart().items.is_empty());
+        assert_eq!(["old-crest", "old-kit", "older-kit"].map(|id| store.bought(id)), [Some(7), Some(7), None]);
     }
 
     #[test]

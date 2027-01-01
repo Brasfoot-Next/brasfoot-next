@@ -36,6 +36,9 @@ pub const OPTIONS: &str = "\u{E272}";
 /// shopping bag
 #[cfg(feature = "store")]
 pub const STORE: &str = "\u{E416}";
+/// Phosphor `shopping-cart`
+#[cfg(feature = "store")]
+pub const CART: &str = "\u{E41E}";
 /// Phosphor `tag`
 pub const FOR_SALE: &str = "\u{E478}";
 /// Phosphor `signature`

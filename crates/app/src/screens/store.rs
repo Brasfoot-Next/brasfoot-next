@@ -4,8 +4,6 @@
 //! The payment is only a rehearsal: no code is charged and no provider is asked anything, the
 //! button that confirms it hands the goods over.
 
-use std::collections::BTreeSet;
-
 use eframe::egui::{self, Align2, Color32, Rect, Stroke, StrokeKind, pos2, vec2};
 use neofoot_i18n::{Translator, args};
 
@@ -14,7 +12,7 @@ use crate::screens::career::CareerScreen;
 use crate::screens::controls::{self, Kind as Button};
 use crate::screens::pitch::{Kits, kit_texture};
 use crate::screens::{crest_volume, form, menu, widgets};
-use crate::store::{self, Catalog, Good, Kind, Look};
+use crate::store::{self, Cart, Catalog, Good, Item, Kind, Look};
 use crate::format::{self, price};
 use crate::{glyphs, motion, theme};
 
@@ -56,26 +54,14 @@ impl Offer {
         }
     }
 
-    /// `goods` of this offer about to be paid; a bundle has its own price.
-    fn cart(&self, t: &Translator, catalog: &Catalog, goods: &[&Good]) -> Cart {
-        let cents = match self {
-            Offer::Bundle(i) => catalog.bundles.get(*i).map_or(0, |b| b.cents),
-            Offer::Group(..) => sum(goods),
-        };
-        Cart { name: self.name(t, catalog), goods: goods.iter().map(|&g| g.clone()).collect(), cents }
+    /// What goes whole in the cart: a bundle or a lone good. The rest is picked first.
+    fn whole(&self, goods: &[&Good]) -> Option<Item> {
+        match (self, goods) {
+            (Offer::Bundle(i), _) => Some(Item::Bundle(*i)),
+            (Offer::Group(..), [good]) => Some(Item::Good(good.id.clone())),
+            _ => None,
+        }
     }
-}
-
-/// What is about to be paid.
-struct Cart {
-    name: String,
-    goods: Vec<Good>,
-    cents: u32,
-}
-
-/// What the goods cost one by one.
-fn sum(goods: &[&Good]) -> u32 {
-    goods.iter().map(|g| g.cents).sum()
 }
 
 /// "Escudo de 1920": a good's name away from its page.
@@ -99,30 +85,19 @@ pub struct StoreState {
     page: Page,
     /// The offer whose details are open, in a window over the store's.
     offer: Option<Offer>,
-    picked: BTreeSet<String>,
     search: String,
-    cart: Option<Cart>,
+    /// Whether the payment of the cart is open.
+    paying: bool,
 }
 
 impl StoreState {
     pub fn new() -> Self {
-        StoreState { page: Page::Front, offer: None, picked: BTreeSet::new(), search: String::new(), cart: None }
-    }
-
-    fn open_offer(&mut self, catalog: &Catalog, offer: Offer) {
-        self.picked.clear();
-        // a lone good needs no picking
-        if let [good] = offer.goods(catalog).as_slice()
-            && !owned(&good.id)
-        {
-            self.picked.insert(good.id.clone());
-        }
-        self.offer = Some(offer);
+        StoreState { page: Page::Front, offer: None, search: String::new(), paying: false }
     }
 
     /// Closes the payment, or the details when there is none.
     fn close_front(&mut self) {
-        if self.cart.take().is_none() {
+        if !std::mem::take(&mut self.paying) {
             self.offer = None;
         }
     }
@@ -203,7 +178,7 @@ fn paint_row<'a>(ui: &egui::Ui, goods: impl Iterator<Item = &'a Good>, rect: Rec
 
 pub fn window(s: &mut CareerScreen, state: &mut StoreState, ctx: &egui::Context, t: &Translator, files: &GameFiles, open: &mut bool) {
     // Esc closes the window in front alone
-    if (state.cart.is_some() || state.offer.is_some()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    if (state.paying || state.offer.is_some()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         state.close_front();
     }
     let catalog = store::with(|s| s.catalog());
@@ -211,13 +186,13 @@ pub fn window(s: &mut CareerScreen, state: &mut StoreState, ctx: &egui::Context,
         if widgets::dialog_title(ui, files, Some(glyphs::STORE), &t.text("store-title", None)) {
             *open = false;
         }
-        tabs(ui, state, t);
+        tabs(ui, state, &catalog, t);
         ui.add_space(12.0);
         egui::ScrollArea::vertical().id_salt(("store", state.page as usize)).auto_shrink([false, false]).show(ui, |ui| match state.page {
             Page::Mine => mine(ui, s, &catalog, t, files),
             page => shelf(ui, state, &catalog, t, page),
         });
-        if (state.offer.is_some() || state.cart.is_some()) && behind(ui) {
+        if (state.offer.is_some() || state.paying) && behind(ui) {
             state.close_front();
         }
     });
@@ -228,18 +203,15 @@ pub fn window(s: &mut CareerScreen, state: &mut StoreState, ctx: &egui::Context,
             state.offer = None;
         }
     }
-    if let Some(cart) = &state.cart {
+    if state.paying {
         let mut open = true;
-        if payment(ctx, cart, t, files, &mut open) {
-            store::with(|s| s.buy(&cart.goods.iter().map(|g| g.id.clone()).collect::<Vec<_>>(), now()));
-            state.picked.clear();
+        if payment(ctx, &catalog, t, files, &mut open) {
+            store::with(|s| s.buy_cart(now()));
             state.offer = None;
             state.page = Page::Mine;
             open = false;
         }
-        if !open {
-            state.cart = None;
-        }
+        state.paying = open && !cart().items.is_empty();
     }
 }
 
@@ -257,7 +229,7 @@ fn keep_in_front(ctx: &egui::Context, name: &str) {
     ctx.move_to_top(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique(("dialog", name))));
 }
 
-fn tabs(ui: &mut egui::Ui, state: &mut StoreState, t: &Translator) {
+fn tabs(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Translator) {
     let names: Vec<String> = PAGES.iter().map(|(_, key)| t.text(key, None)).collect();
     let active = PAGES.iter().position(|(p, _)| *p == state.page).unwrap_or(0);
     ui.horizontal(|ui| {
@@ -265,11 +237,33 @@ fn tabs(ui: &mut egui::Ui, state: &mut StoreState, t: &Translator) {
             state.page = PAGES[i].0;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            state.paying |= cart_button(ui, catalog, t);
+            ui.add_space(4.0);
             if state.page != Page::Mine {
                 ui.add(egui::TextEdit::singleline(&mut state.search).hint_text(t.text("store-search", None)).desired_width(230.0));
             }
         });
     });
+}
+
+fn cart() -> Cart {
+    store::with(|s| s.cart())
+}
+
+/// The cart, with how many items it has and what they cost; true when it is to be paid.
+fn cart_button(ui: &mut egui::Ui, catalog: &Catalog, t: &Translator) -> bool {
+    let cart = cart();
+    let some = !cart.items.is_empty();
+    let text = if some { t.text("store-cart-total", Some(&args([("count", cart.items.len().to_string()), ("price", price(t, cart.cents(catalog)))]))) } else { t.text("store-cart", None) };
+    let color = if some { Color32::WHITE } else { theme::MUTED };
+    let galley = ui.painter().layout_no_wrap(text.clone(), theme::bold(13.0), color);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 50.0, 30.0), if some { egui::Sense::click() } else { egui::Sense::hover() });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, some, &text));
+    let (fill, stroke) = if some { (theme::ACCENT, Stroke::NONE) } else { (theme::CARD, Stroke::new(1.0, theme::BORDER)) };
+    ui.painter().rect(rect, 8.0, fill, stroke, StrokeKind::Inside);
+    widgets::paint_icon(ui.painter(), Rect::from_center_size(pos2(rect.left() + 21.0, rect.center().y), vec2(18.0, 18.0)), glyphs::CART, color);
+    ui.painter().galley(pos2(rect.left() + 36.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    some && response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 fn shelf(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Translator, page: Page) {
@@ -296,7 +290,7 @@ fn shelf(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Trans
     if let Some((kind, club)) = banner
         && show_banner(ui, catalog, t, *kind, club)
     {
-        state.open_offer(catalog, Offer::Group(*kind, club.clone()));
+        state.offer = Some(Offer::Group(*kind, club.clone()));
     }
     if items.is_empty() && banner.is_none() {
         nothing(ui, &t.text("store-nothing", None));
@@ -345,23 +339,28 @@ fn show_banner(ui: &mut egui::Ui, catalog: &Catalog, t: &Translator, kind: Kind,
         paint_good(ui, &good.id, Rect::from_center_size(pos2(x, room.center().y), vec2(side, side)));
     }
     let button = Rect::from_min_size(rect.left_top() + vec2(28.0, 126.0), vec2(120.0, 34.0));
-    let clicked = button_at(ui, button, &t.text("store-button-pick", None));
+    let clicked = button_at(ui, button, &t.text("store-button-pick", None), Button::Primary);
     ui.add_space(GAP);
     clicked || response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-/// A main button over what is already drawn, as wide as `rect`: it takes no room of the page.
-fn button_at(ui: &mut egui::Ui, rect: Rect, text: &str) -> bool {
+/// A button over what is already drawn, as wide as `rect`: it takes no room of the page.
+fn button_at(ui: &mut egui::Ui, rect: Rect, text: &str, kind: Button) -> bool {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    controls::wide_button(&mut child, text, Button::Primary, true).clicked()
+    controls::wide_button(&mut child, text, kind, true).clicked()
 }
 
-/// An offer of the page: a click on it opens its details, its button buys what needs no picking.
+/// An offer of the page: a click on it opens its details, its button puts in the cart what
+/// needs no picking.
 fn card(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Translator, offer: &Offer, width: f32) {
     let name = offer.name(t, catalog);
-    let goods = offer.goods(catalog);
     let (rect, response) = ui.allocate_exact_size(vec2(width, CARD_HEIGHT), egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    // the pictures of a card are only read when the scrolling brings it
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let goods = offer.goods(catalog);
     let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
     ui.painter().rect(rect, 12.0, theme::CARD, Stroke::new(1.0, motion::mix(theme::BORDER, theme::ACCENT, hover)), StrokeKind::Inside);
     let art = Rect::from_min_size(rect.min, vec2(width, ART_HEIGHT)).shrink(1.0);
@@ -373,11 +372,9 @@ fn card(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
             (count(t, *kind, goods.len()), group_price(t, goods.iter().copied()))
         }
         // the two first kits and a crest tell what a bundle has
-        Offer::Bundle(_) => {
+        Offer::Bundle(i) => {
             paint_row(ui, of(Kind::Kit, 2).chain(of(Kind::Crest, 1)), art, 104.0);
-            let many = |kind| of(kind, usize::MAX).count();
-            let parts = [Kind::Kit, Kind::Crest].into_iter().filter(|&k| many(k) > 0).map(|k| count(t, k, many(k)));
-            (parts.collect::<Vec<_>>().join(" + "), price(t, offer.cart(t, catalog, &goods).cents))
+            (contents(t, &goods), price(t, catalog.bundles.get(*i).map_or(0, |b| b.cents)))
         }
     };
     let left = rect.left() + 12.0;
@@ -390,52 +387,82 @@ fn card(ui: &mut egui::Ui, state: &mut StoreState, catalog: &Catalog, t: &Transl
         ui.painter().text(pos2(left, bottom), Align2::LEFT_CENTER, t.text("store-owned", None), theme::bold(15.0), theme::GOOD);
     } else {
         ui.painter().text(pos2(left, bottom), Align2::LEFT_CENTER, cost, theme::bold(15.0), theme::TEXT);
-        // a lone good is bought at once, the rest is picked first
-        let alone = goods.len() == 1 || matches!(offer, Offer::Bundle(_));
-        let key = if alone { "store-button-buy" } else { "store-button-pick" };
+        let whole = offer.whole(&goods);
+        let (key, kind) = match &whole {
+            Some(item) if cart().items.contains(item) => ("store-button-remove", Button::Secondary),
+            Some(_) => ("store-button-add", Button::Primary),
+            None => ("store-button-pick", Button::Primary),
+        };
         let button = Rect::from_min_max(pos2(rect.right() - 108.0, bottom - 16.0), pos2(rect.right() - 12.0, bottom + 16.0));
-        if button_at(ui, button, &t.text(key, None)) {
-            if alone {
-                state.cart = Some(offer.cart(t, catalog, &goods));
-            } else {
-                state.open_offer(catalog, offer.clone());
+        if button_at(ui, button, &t.text(key, None), kind) {
+            match whole {
+                Some(item) => store::with(|s| s.toggle(item)),
+                None => state.offer = Some(offer.clone()),
             }
         }
     }
     if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-        state.open_offer(catalog, offer.clone());
+        state.offer = Some(offer.clone());
     }
+}
+
+/// "3 camisas + 6 escudos"
+fn contents(t: &Translator, goods: &[&Good]) -> String {
+    let many = |kind| goods.iter().filter(|g| g.kind == kind).count();
+    let parts = [Kind::Kit, Kind::Crest].into_iter().filter(|&k| many(k) > 0).map(|k| count(t, k, many(k)));
+    parts.collect::<Vec<_>>().join(" + ")
 }
 
 const ITEM_HEIGHT: f32 = 42.0;
 
-/// The goods one under the other, each with its picture, its name and its price.
-fn item_rows(ui: &mut egui::Ui, t: &Translator, goods: &[&Good]) {
+/// What is in the cart, one under the other, each with its picture, its name, its club, its
+/// price and the button that takes it out.
+fn cart_rows(ui: &mut egui::Ui, catalog: &Catalog, t: &Translator, cart: &Cart) {
     ui.spacing_mut().item_spacing.y = 0.0;
-    for good in goods {
+    for (i, item) in cart.items.iter().enumerate() {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ITEM_HEIGHT), egui::Sense::hover());
+        let goods = item.goods(catalog);
+        let Some(good) = goods.iter().find(|g| g.kind == Kind::Kit).or(goods.first()).filter(|_| ui.is_rect_visible(rect)) else { continue };
+        let (name, detail, cents) = match item {
+            Item::Good(_) => {
+                let club = catalog.club_name(&good.club).to_owned();
+                (full_name(t, good), good.detail.iter().fold(club, |club, detail| format!("{club} · {detail}")), good.cents)
+            }
+            Item::Bundle(i) => (catalog.bundles[*i].name.clone(), contents(t, &goods), item.cents(catalog)),
+        };
+        let out = Rect::from_center_size(rect.right_center() - vec2(9.0, 0.0), vec2(22.0, 28.0));
+        if remove_button(ui, out, i, &format!("{} {name}", t.text("store-button-remove", None))) {
+            store::with(|s| s.toggle(item.clone()));
+        }
         let kit = good.kind == Kind::Kit;
         let picture = if kit { vec2(48.0, 38.0) } else { vec2(30.0, 30.0) };
         paint_set(ui, &good.id, Rect::from_center_size(pos2(rect.left() + picture.x / 2.0, rect.center().y), picture));
-        let cost = ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, price(t, good.cents), theme::bold(13.0), theme::TEXT);
+        let cost = ui.painter().text(pos2(out.left() - 6.0, rect.center().y), Align2::RIGHT_CENTER, price(t, cents), theme::bold(13.0), theme::TEXT);
         let left = rect.left() + picture.x + 12.0;
         let line = |y: f32, text: &str, size: f32, color| {
             let text = widgets::fit_text(ui.painter(), text, theme::regular(size), cost.left() - left - 10.0);
             ui.painter().text(pos2(left, rect.center().y + y), Align2::LEFT_CENTER, text, theme::regular(size), color);
         };
-        match &good.detail {
-            Some(detail) => {
-                line(-7.5, &full_name(t, good), 13.0, theme::TEXT);
-                line(8.5, detail, 11.5, theme::MUTED);
-            }
-            None => line(0.0, &full_name(t, good), 13.0, theme::TEXT),
-        }
+        line(-7.5, &name, 13.0, theme::TEXT);
+        line(8.5, &detail, 11.5, theme::MUTED);
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::BORDER));
     }
 }
 
+fn remove_button(ui: &mut egui::Ui, rect: Rect, row: usize, name: &str) -> bool {
+    let response = ui.interact(rect, ui.scope_id().with(("store-remove", row)), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let hover = motion::toward(ui.ctx(), response.id, response.hovered(), motion::HOVER);
+    let (c, stroke) = (rect.center(), Stroke::new(1.6, motion::mix(theme::MUTED, theme::BAD, hover)));
+    ui.painter().line_segment([c + vec2(-4.5, -4.5), c + vec2(4.5, 4.5)], stroke);
+    ui.painter().line_segment([c + vec2(-4.5, 4.5), c + vec2(4.5, -4.5)], stroke);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
 /// The total, after what the goods cost one by one when that is more.
-fn total_row(ui: &mut egui::Ui, t: &Translator, cents: u32, apart: u32) {
+fn total_row(ui: &mut egui::Ui, catalog: &Catalog, t: &Translator, cart: &Cart) {
+    let cents = cart.cents(catalog);
+    let apart: u32 = cart.items.iter().flat_map(|i| i.goods(catalog)).map(|g| g.cents).sum();
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), egui::Sense::hover());
     ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, t.text("store-total", None), theme::bold(15.0), theme::TEXT);
     let cost = ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, price(t, cents), theme::bold(26.0), theme::TEXT);
@@ -445,13 +472,21 @@ fn total_row(ui: &mut egui::Ui, t: &Translator, cents: u32, apart: u32) {
     }
 }
 
+fn cart_title(t: &Translator, cart: &Cart) -> String {
+    if cart.items.is_empty() {
+        return t.text("store-cart", None);
+    }
+    t.text("store-cart-count", Some(&args([("count", cart.items.len().to_string())])))
+}
+
 /// The window of an offer: its goods, to pick from unless they are a bundle's, and on the right
-/// what is to be bought.
+/// the cart, with what was picked of every club.
 fn details(ctx: &egui::Context, state: &mut StoreState, catalog: &Catalog, offer: &Offer, t: &Translator, files: &GameFiles, open: &mut bool) {
     const SIDE: f32 = 320.0;
     const MARGIN: f32 = 18.0;
     let goods = offer.goods(catalog);
-    let whole = matches!(offer, Offer::Bundle(_));
+    let bundle = offer.whole(&goods).filter(|i| matches!(i, Item::Bundle(_)));
+    let cart = cart();
     motion::dialog(ctx, "store-offer", open, motion::DialogSize::Medium, form::frame(), |ui, open| {
         if widgets::dialog_title(ui, files, Some(glyphs::STORE), &offer.name(t, catalog)) {
             *open = false;
@@ -469,45 +504,78 @@ fn details(ctx: &egui::Context, state: &mut StoreState, catalog: &Catalog, offer
             for row in goods.chunks(columns) {
                 ui.horizontal(|ui| {
                     for good in row {
-                        let on = !whole && state.picked.contains(&good.id);
-                        if tile(ui, t, good, size, owned(&good.id), on, whole) && !state.picked.remove(&good.id) {
-                            state.picked.insert(good.id.clone());
+                        let item = Item::Good(good.id.clone());
+                        let is = if bundle.is_some() {
+                            Tile::Shown
+                        } else if owned(&good.id) {
+                            Tile::Owned
+                        } else if cart.bundled(catalog, &good.id) {
+                            Tile::Bundled
+                        } else if cart.items.contains(&item) {
+                            Tile::Picked
+                        } else {
+                            Tile::Free
+                        };
+                        if tile(ui, t, good, size, is) {
+                            store::with(|s| s.toggle(item));
                         }
                     }
                 });
             }
         });
-        // in the catalog's order, not the picking's
-        let taken: Vec<&Good> = goods.iter().copied().filter(|g| whole || state.picked.contains(&g.id)).collect();
-        let cart = offer.cart(t, catalog, &taken);
         ui.painter().rect(side, 12.0, theme::CARD, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(side.shrink(MARGIN)));
         {
             let ui = &mut child;
             ui.spacing_mut().item_spacing.y = 0.0;
+            let (title, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
+            widgets::paint_icon(ui.painter(), Rect::from_center_size(title.left_center() + vec2(10.0, -4.0), vec2(20.0, 20.0)), glyphs::CART, theme::TEXT);
+            ui.painter().text(title.left_center() + vec2(28.0, -4.0), Align2::LEFT_CENTER, cart_title(t, &cart), theme::bold(16.0), theme::TEXT);
             let rows = ui.available_height() - 92.0;
-            egui::ScrollArea::vertical().id_salt("store-taken").max_height(rows).auto_shrink([false, false]).show(ui, |ui| item_rows(ui, t, &taken));
+            egui::ScrollArea::vertical().id_salt("store-taken").max_height(rows).auto_shrink([false, false]).show(ui, |ui| cart_rows(ui, catalog, t, &cart));
             ui.add_space(8.0);
-            total_row(ui, t, cart.cents, sum(&taken));
+            total_row(ui, catalog, t, &cart);
             ui.add_space(ui.available_height() - 34.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let left = taken.iter().any(|g| !owned(&g.id));
-                if controls::button(ui, &t.text("store-button-pay", None), Button::Primary, left).clicked() {
-                    state.cart = Some(cart);
+                state.paying |= controls::button(ui, &t.text("store-button-pay", None), Button::Primary, !cart.items.is_empty()).clicked();
+                let Some(item) = bundle else { return };
+                ui.add_space(8.0);
+                let (text, kind) = if cart.items.contains(&item) {
+                    (t.text("store-button-remove", None), Button::Secondary)
+                } else {
+                    (t.text("store-button-add-for", Some(&args([("price", price(t, item.cents(catalog)))]))), Button::Primary)
+                };
+                if !goods.iter().all(|g| owned(&g.id)) && controls::compact_button(ui, &text, kind, true).clicked() {
+                    store::with(|s| s.toggle(item));
                 }
             });
         }
-        if state.cart.is_some() && behind(ui) {
-            state.cart = None;
+        if state.paying && behind(ui) {
+            state.paying = false;
         }
     });
     keep_in_front(ctx, "store-offer");
 }
 
-/// A good to pick; true when it was clicked. One already bought can't be bought again, and one
-/// of a bundle (`fixed`) is only shown.
-fn tile(ui: &mut egui::Ui, t: &Translator, good: &Good, size: egui::Vec2, has: bool, on: bool, fixed: bool) -> bool {
-    let still = has || fixed;
+/// How a good stands in the window of its offer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tile {
+    /// To pick, or already in the cart.
+    Free,
+    Picked,
+    /// In the cart with a bundle: it only leaves with it.
+    Bundled,
+    /// Already bought: not to be bought again.
+    Owned,
+    /// Of the bundle whose window it is.
+    Shown,
+}
+
+/// A good to pick; true when it was clicked.
+fn tile(ui: &mut egui::Ui, t: &Translator, good: &Good, size: egui::Vec2, is: Tile) -> bool {
+    let (has, fixed) = (is == Tile::Owned, is == Tile::Shown);
+    let on = matches!(is, Tile::Picked | Tile::Bundled);
+    let still = !matches!(is, Tile::Free | Tile::Picked);
     let (rect, response) = ui.allocate_exact_size(size, if still { egui::Sense::hover() } else { egui::Sense::click() });
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, !still, on, &good.name));
     let hover = motion::toward(ui.ctx(), response.id, response.hovered() && !still, motion::HOVER);
@@ -532,7 +600,7 @@ fn tile(ui: &mut egui::Ui, t: &Translator, good: &Good, size: egui::Vec2, has: b
         let (text, color) = if has { (t.text("store-owned", None), theme::GOOD) } else { (price(t, good.cents), theme::TEXT) };
         ui.painter().text(pos2(rect.center().x, top + side + 46.0 + detail), Align2::CENTER_CENTER, text, theme::regular(13.5), color);
     }
-    if !still {
+    if !has && !fixed {
         let mark = Rect::from_min_size(rect.right_top() + vec2(-32.0, 12.0), vec2(20.0, 20.0));
         ui.painter().rect(mark, 5.0, if on { theme::ACCENT } else { theme::HEADER }, Stroke::new(1.5, if on { theme::ACCENT } else { theme::GRID }), StrokeKind::Inside);
         if on {
@@ -546,15 +614,15 @@ fn tile(ui: &mut egui::Ui, t: &Translator, good: &Good, size: egui::Vec2, has: b
 
 /// The payment's window: all that is being bought and the code beside it; true once it is
 /// confirmed.
-fn payment(ctx: &egui::Context, cart: &Cart, t: &Translator, files: &GameFiles, open: &mut bool) -> bool {
+fn payment(ctx: &egui::Context, catalog: &Catalog, t: &Translator, files: &GameFiles, open: &mut bool) -> bool {
     const CODE: f32 = 270.0;
     const TITLE: f32 = 32.0;
     const TOTAL: f32 = 48.0;
     const MARGIN: f32 = 14.0;
-    let goods: Vec<&Good> = cart.goods.iter().collect();
+    let cart = cart();
     // as tall as what is bought, scrolled when the screen is too small for it
     let most = (ctx.content_rect().height() - 300.0).max(ITEM_HEIGHT * 3.0);
-    let rows = (goods.len() as f32 * ITEM_HEIGHT).min(most);
+    let rows = (cart.items.len() as f32 * ITEM_HEIGHT).min(most);
     let tall = (TITLE + rows + TOTAL + 2.0 * MARGIN).max(CODE);
     let mut paid = false;
     motion::dialog(ctx, "store-payment", open, vec2(730.0, tall + 92.0), form::frame(), |ui, open| {
@@ -571,12 +639,12 @@ fn payment(ctx: &egui::Context, cart: &Cart, t: &Translator, files: &GameFiles, 
             let ui = &mut child;
             ui.spacing_mut().item_spacing.y = 0.0;
             let (title, _) = ui.allocate_exact_size(vec2(ui.available_width(), TITLE), egui::Sense::hover());
-            let name = widgets::fit_text(ui.painter(), &cart.name, theme::bold(16.0), title.width());
+            let name = widgets::fit_text(ui.painter(), &cart_title(t, &cart), theme::bold(16.0), title.width());
             ui.painter().text(title.left_center() - vec2(0.0, 4.0), Align2::LEFT_CENTER, name, theme::bold(16.0), theme::TEXT);
             let room = ui.available_height() - TOTAL;
-            egui::ScrollArea::vertical().id_salt("store-paid").max_height(room).auto_shrink([false, false]).show(ui, |ui| item_rows(ui, t, &goods));
+            egui::ScrollArea::vertical().id_salt("store-paid").max_height(room).auto_shrink([false, false]).show(ui, |ui| cart_rows(ui, catalog, t, &cart));
             ui.add_space(TOTAL - 40.0);
-            total_row(ui, t, cart.cents, sum(&goods));
+            total_row(ui, catalog, t, &cart);
         }
         let (cancel, confirm) = form::footer(ui, &t.text("store-button-cancel", None), &t.text("store-button-confirm", None));
         *open &= !cancel;

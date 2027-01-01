@@ -95,6 +95,9 @@ pub struct MultiplayerScreen {
     profile_loaded: bool,
     /// Discord OAuth browser flow polling state
     discord_waiting_until: f64,
+    /// Ask once for a login finished elsewhere: in the browser, "Voltar ao NeoFoot" opens the
+    /// game anew, and the tab that started the login sleeps while it is behind the others.
+    discord_check: bool,
     discord_next_poll: f64,
     discord_poll_pending: Option<Pending<DiscordPollReply>>,
     /// Circular Discord avatar texture & inline nickname edit state
@@ -176,6 +179,7 @@ impl MultiplayerScreen {
             profile: None,
             profile_loaded: false,
             discord_waiting_until: 0.0,
+            discord_check: true,
             discord_next_poll: 0.0,
             discord_poll_pending: None,
             avatar_url_loaded: String::new(),
@@ -356,17 +360,29 @@ impl MultiplayerScreen {
     }
 
     fn tick_discord_poll(&mut self, ctx: &egui::Context) {
-        if self.identity.account.is_some() || self.discord_waiting_until <= 0.0 {
+        if self.identity.account.is_some() {
             return;
         }
         let now = crate::online::clock();
-        if now >= self.discord_waiting_until {
-            self.discord_waiting_until = 0.0;
-            return;
+        if self.discord_waiting_until > 0.0 {
+            if now >= self.discord_waiting_until {
+                self.discord_waiting_until = 0.0;
+                self.discord_check = true;
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(500));
+            }
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
-        if self.discord_poll_pending.is_none() && now >= self.discord_next_poll {
+        let due = self.discord_check || (self.discord_waiting_until > 0.0 && now >= self.discord_next_poll);
+        if self.discord_poll_pending.is_none() && due {
+            self.discord_check = false;
             self.discord_next_poll = now + 1.5;
+            // another tab of the game may have taken the login
+            if let Some(account) = Identity::load().account {
+                self.identity.account = Some(account);
+                self.discord_waiting_until = 0.0;
+                self.profile_loaded = false;
+                return;
+            }
             self.discord_poll_pending = net::poll_discord_auth(ctx, &self.identity.key);
         }
     }

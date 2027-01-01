@@ -7,12 +7,13 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use neofoot_model::ids::{ClubId, MatchId};
+use neofoot_model::ids::{ClubId, MatchId, StageId};
 use neofoot_model::options::GameOptions;
 use neofoot_model::rng::RandomSource;
 use neofoot_model::runtime::Runtime;
+use neofoot_model::saved::StageKind;
 use neofoot_model::world::World;
-use neofoot_online::protocol::{PeerId, Phase, PlayerKey, RoomState, ToHost};
+use neofoot_online::protocol::{Member, PeerId, Phase, PlayerKey, RoomState, ToHost};
 use neofoot_online::rules::{
     ClubSelectionMode, CompetitionScope, RoomFormat, RoomPodium, RoomRules, apply_custom_club, compute_podium, season_limit_reached,
 };
@@ -22,6 +23,7 @@ use neofoot_online::sync::{decode as wire_decode, encode as wire_encode};
 use neofoot_online::wire::{Assembler, frames as wire_frames};
 use neofoot_persistence::native::{FORMAT_VERSION, SaveMeta, decode_save, encode_save};
 use neofoot_simulation::Sim;
+use neofoot_simulation::clubs::stage_record_numbers;
 use neofoot_simulation::human::lineup::LineupScreen;
 use neofoot_simulation::new_game::NewGame;
 use neofoot_systems::ModSystems;
@@ -132,6 +134,21 @@ pub struct MemberSummary {
     pub ready: bool,
 }
 
+/// A club's line in the table of the room's league.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StandingRow {
+    pub club: String,
+    /// The name of the human who coaches it.
+    pub coach: Option<String>,
+    pub points: i32,
+    pub games: i32,
+    pub wins: i32,
+    pub draws: i32,
+    pub losses: i32,
+    pub goals_for: i32,
+    pub goals_against: i32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct KernelSummary {
     pub coaches: usize,
@@ -144,6 +161,8 @@ pub struct KernelSummary {
     pub podium: Option<RoomPodium>,
     pub evicted_keys: Vec<String>,
     pub members: Vec<MemberSummary>,
+    /// The league's table, in order: one per group, or a single one.
+    pub standings: Vec<Vec<StandingRow>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -379,6 +398,7 @@ pub fn handle_event(state_bytes: &[u8], event: KernelEvent, account: Option<Stri
 
     let save_bytes = encode_save(&meta, &world).map_err(|e| format!("encode_save: {e:?}"))?;
     let live_table = compute_podium(&world, &host.room.members, host.room.rules.official);
+    let standings = league_standings(&world, &host.room.members, &host.room.rules);
     let summary = KernelSummary {
         coaches: host.room.coach_count(),
         phase: match host.room.phase {
@@ -417,6 +437,7 @@ pub fn handle_event(state_bytes: &[u8], event: KernelEvent, account: Option<Stri
                 }
             })
             .collect(),
+        standings,
     };
 
     let peers = host.peers().clone();
@@ -438,6 +459,32 @@ pub fn handle_event(state_bytes: &[u8], event: KernelEvent, account: Option<Stri
         out_frames,
         summary,
     })
+}
+
+/// The tables of the league the room is about: the division its clubs are picked from.
+fn league_standings(world: &World, members: &[Member], rules: &RoomRules) -> Vec<Vec<StandingRow>> {
+    let filter = &rules.club_filter;
+    let of_the_room = |c: ClubId| {
+        let club = world.club(c);
+        filter.countries.first().is_none_or(|&x| club.country == x) && filter.divisions.first().is_none_or(|&x| club.division == x)
+    };
+    let Some((i, stage)) = world.stages.iter().enumerate().find(|(_, s)| s.class == StageKind::League && s.clubs.first().is_some_and(|&c| of_the_room(c))) else {
+        return Vec::new();
+    };
+    let id = StageId(i as u32);
+    let table = |clubs: &[ClubId]| {
+        let mut clubs = clubs.to_vec();
+        clubs.sort_by(|&a, &b| neofoot_simulation::sorting::standings(world, id, a, b));
+        clubs
+            .into_iter()
+            .map(|c| {
+                let [points, games, wins, draws, losses, goals_for, goals_against, _] = stage_record_numbers(world, c, id);
+                let coach = members.iter().find(|m| m.coach.and_then(|x| world.coaches.get(x.index())).is_some_and(|x| x.club_id == Some(c)));
+                StandingRow { club: world.club(c).name.clone(), coach: coach.map(|m| m.name.clone()), points, games, wins, draws, losses, goals_for, goals_against }
+            })
+            .collect()
+    };
+    if stage.groups.is_empty() { vec![table(&stage.clubs)] } else { stage.groups.iter().map(|g| table(&g.clubs)).collect() }
 }
 
 /// The next hour of a league with fixed hours, so that every round left fits its week.
@@ -1277,6 +1324,10 @@ mod week_tests {
         assert_eq!((queued.summary.coaches, queued.summary.round_number), (1, 0));
         let mut room = alarm(&queued.state, MONDAY + 10 * 3600);
         assert_eq!(room.summary.round_number, 1);
+        let table = &room.summary.standings[0];
+        assert_eq!((room.summary.standings.len(), table.len()), (1, 18));
+        assert!(table.is_sorted_by_key(|r| -r.points) && table.iter().all(|r| r.games == 1 && r.games == r.wins + r.draws + r.losses));
+        assert_eq!(table.iter().filter(|r| r.coach.as_deref() == Some("Ana")).count(), 1);
 
         // she played one round and went away: Sunday night plays the rest and gives the podium
         let mut now = end;
@@ -1286,7 +1337,18 @@ mod week_tests {
             assert!(room.summary.round_number < 80);
             now = room.summary.next_round_unix.unwrap_or(now);
         }
+        assert!(room.summary.standings[0].iter().all(|r| r.games == 34), "the final table stays");
+        assert_eq!(room.summary.standings[0][0].club, room.summary.podium.as_ref().expect("podium").champion_club);
         assert_eq!(room.summary.podium.expect("podium").rankings.iter().filter(|r| r.member_name == "Ana").count(), 1);
+    }
+
+    #[test]
+    fn a_league_in_groups_has_a_table_for_each() {
+        let Ok(zip) = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../server/relay/src/assets/official-db.zip")) else { return };
+        let save = create_official_career(&zip, 11, CompetitionScope::LeagueOnly, 2027, 42).expect("career");
+        let (_, world): (SaveMeta, World) = decode_save(save.as_slice()).expect("save");
+        let tables = league_standings(&world, &[], &RoomRules::official_daily(11, 1, "w".into()));
+        assert_eq!(tables.iter().map(Vec::len).collect::<Vec<_>>(), [15, 15]);
     }
 
     /// Plays a weekly league's whole season on its hours, with `coaches` humans.

@@ -8,10 +8,12 @@
 //! So `zstdcat career.bfn | jq` shows the whole save. Payloads are versioned: an older save is
 //! upgraded by the [`Migration`]s on its JSON before it is deserialized.
 
+use std::any::Any;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
+use neofoot_model::world::World;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -85,11 +87,15 @@ pub struct Migration {
     pub apply: fn(&mut ciborium::Value),
 }
 
-/// Payload upgrades, in order.
+/// From this version on the payload has the shape of today's `World`: it is read straight into it,
+/// as the CBOR value a [`Migration`] needs takes several times its memory (and a browser's tab
+/// stopped on the careers of some seasons).
+const SAME_SHAPE: u32 = 3;
+
+/// Payload upgrades, in order, up to [`SAME_SHAPE`].
 pub const MIGRATIONS: &[Migration] = &[
     Migration { from: 1, apply: crate::migrations::add_save_numbers },
     Migration { from: 2, apply: crate::migrations::name_national_tournaments },
-    Migration { from: 3, apply: crate::migrations::number_super_cups },
 ];
 
 #[derive(Debug)]
@@ -215,28 +221,33 @@ pub fn read_meta(path: &Path) -> Result<SaveMeta, SaveError> {
 }
 
 /// Decodes a save from a reader, upgrading older payloads.
-pub fn decode_save<T: DeserializeOwned>(reader: impl Read) -> Result<(SaveMeta, T), SaveError> {
+pub fn decode_save<T: DeserializeOwned + Any>(reader: impl Read) -> Result<(SaveMeta, T), SaveError> {
     let mut reader = BufReader::new(reader);
     let meta = read_header(&mut reader)?;
     let decoder = zstd::Decoder::with_buffer(reader)?;
     let cbor = |e: &dyn std::fmt::Display| SaveError::Cbor(e.to_string());
-    let payload = if meta.format_version == FORMAT_VERSION {
+    let mut payload: T = if meta.format_version >= SAME_SHAPE {
         ciborium::from_reader(BufReader::new(decoder)).map_err(|e| cbor(&e))?
     } else {
         let mut value: ciborium::Value = ciborium::from_reader(BufReader::new(decoder)).map_err(|e| cbor(&e))?;
-        for version in meta.format_version..FORMAT_VERSION {
+        for version in meta.format_version..SAME_SHAPE {
             for migration in MIGRATIONS.iter().filter(|m| m.from == version) {
                 (migration.apply)(&mut value);
             }
         }
         value.deserialized().map_err(|e| cbor(&e))?
     };
+    if meta.format_version < 4
+        && let Some(world) = (&mut payload as &mut dyn Any).downcast_mut::<World>()
+    {
+        crate::migrations::number_super_cups(world);
+    }
     Ok((meta, payload))
 }
 
 /// Reads a save, upgrading older payloads. The returned meta keeps the version it was written
 /// with.
-pub fn read_save<T: DeserializeOwned>(path: &Path) -> Result<(SaveMeta, T), SaveError> {
+pub fn read_save<T: DeserializeOwned + Any>(path: &Path) -> Result<(SaveMeta, T), SaveError> {
     decode_save(BufReader::with_capacity(1 << 20, File::open(path)?))
 }
 

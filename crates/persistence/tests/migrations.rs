@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use neofoot_model::world::World;
-use neofoot_persistence::native::MIGRATIONS;
+use neofoot_persistence::native::{MIGRATIONS, SaveMeta, decode_save, encode_save};
 use ciborium::Value;
 
 fn encode(w: &impl serde::Serialize) -> Vec<u8> {
@@ -81,12 +81,14 @@ fn version_3_tells_the_super_cups_from_the_intercontinental_cup() {
         }
     };
     let right = career([(4, 1), (8, 1), (8, 0), (5, 7)], true);
-    let migration = MIGRATIONS.iter().find(|m| m.from == 3).unwrap();
     // the second is an imported career, right already
     for old in [career([(4, 1), (5, 0), (5, 1), (5, 2)], false), right.clone()] {
-        let mut value: Value = ciborium::from_reader(encode(&old).as_slice()).unwrap();
-        (migration.apply)(&mut value);
-        let back: World = value.deserialized().unwrap();
+        let mut file = encode_save(&SaveMeta::default(), &old).unwrap();
+        let version = b"\"format_version\":";
+        let at = file.windows(version.len()).position(|w| w == version).unwrap() + version.len();
+        file[at] = b'3';
+        let (meta, back) = decode_save::<World>(file.as_slice()).unwrap();
+        assert_eq!(meta.format_version, 3);
         assert!(encode(&back) == encode(&right));
     }
 }

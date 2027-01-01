@@ -251,11 +251,6 @@ pub fn push(notice: Notice) {
     }
 }
 
-/// Takes a notice off the screen because what it said is no longer so.
-pub fn withdraw(id: &str) {
-    with(|c| c.queue.retain(|l| l.notice.id.as_deref() != Some(id)));
-}
-
 /// What the notices clicked asked of the app since the last call.
 pub fn take_requests() -> Vec<Request> {
     with(|c| std::mem::take(&mut c.requests))

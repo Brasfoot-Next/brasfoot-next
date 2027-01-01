@@ -6,11 +6,9 @@ notice-discord-body = Converse com outros jogadores, tire dúvidas, relate bugs 
 notice-discord-action = Entrar no servidor
 
 ## The official database (crates/app/src/patches/watch.rs)
-notice-database-title = Banco de times novo
-notice-database-body = Times, elencos, escudos e estádios atualizados. Os elencos da sua carreira não mudam.
 notice-database-updating = Atualizando o banco de times
 notice-database-updated = Banco de times atualizado
-notice-database-updated-body = Escudos e estádios novos já aparecem no jogo.
+notice-database-updated-body = Escudos e estádios novos já aparecem no jogo. Os elencos da sua carreira não mudam.
 notice-database-failed = Não deu para atualizar o banco de times
 notice-database-failed-body = Confira a internet e tente de novo.
 

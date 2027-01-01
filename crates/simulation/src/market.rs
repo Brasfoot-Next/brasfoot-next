@@ -7,6 +7,7 @@
 use neofoot_model::countries;
 use neofoot_model::ids::{ClubId, CountryId, PlayerId};
 use neofoot_model::saved::Transfer;
+use neofoot_model::world::World;
 
 use crate::Sim;
 
@@ -36,6 +37,28 @@ struct Negotiation {
     mode: i32,
     /// `cx`
     squad_limit: usize,
+}
+
+/// `jc.Nl`: the part of a sale, in 100, the club pays for the contract it breaks, by the days
+/// left of it (`F.fR()`). Not the original's charge: `F.a` stopped at 30 in 100 for any contract
+/// of more than 180 days, while the window of the sale (`a.jc`) told 35 above 722. Here the club
+/// pays what the window tells.
+pub fn release_fee_percent(days: i32) -> i32 {
+    match days {
+        d if d <= 0 => 0,
+        1..=30 => 12,
+        31..=60 => 20,
+        61..=90 => 22,
+        91..=180 => 25,
+        181..=722 => 30,
+        _ => 35,
+    }
+}
+
+/// What a human club pays to break the contract of a player it sells for `price`.
+pub fn release_fee(world: &World, p: PlayerId, price: i32) -> i32 {
+    let days = world.player(p).contract_days_left(world.today_millis());
+    (price as f64 * release_fee_percent(days) as f64 / 100.0).round() as i32
 }
 
 impl Sim<'_> {
@@ -783,8 +806,19 @@ impl Sim<'_> {
         self.find_buyer(&mut n);
         let buyer = n.buyer?;
         let fee = n.value;
-        self.transfer(p, buyer, fee);
+        self.sell(p, buyer, fee);
         Some((buyer, fee))
+    }
+
+    /// A transfer out of the sale window or of the players for sale: a human seller pays the
+    /// release fee, among the terminations of its finances (`ah.w(int, 8)`).
+    pub(crate) fn sell(&mut self, p: PlayerId, buyer: ClubId, fee: i32) {
+        let seller = self.world.player(p).club.expect("a player sold has a club");
+        let release = release_fee(self.world, p, fee);
+        self.transfer(p, buyer, fee);
+        if release > 0 && self.world.club(seller).human {
+            self.world.club_payment(seller, release, 8);
+        }
     }
 
     /// `F.q(ah)`: the player goes on loan for a year (`new components.t(F, ah)`, 366 days from
@@ -874,5 +908,40 @@ impl Sim<'_> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neofoot_engine::hooks::NoSystems;
+    use neofoot_model::rng::RandomSource;
+    use neofoot_model::runtime::Runtime;
+    use neofoot_model::saved::{Club, Player};
+
+    #[test]
+    fn a_sale_in_auction_costs_the_contracts_release_fee() {
+        const DAY: i64 = 86_400_000;
+        let mut world = World::default();
+        world.clubs = vec![
+            Club { id: 0, name: "Casa FC".into(), human: true, squad: vec![PlayerId(0), PlayerId(1)], ..Default::default() },
+            Club { id: 1, name: "Fora EC".into(), ..Default::default() },
+        ];
+        world.game.clubs = vec![ClubId(0), ClubId(1)];
+        let player = |days: i64| Player { club: Some(ClubId(0)), previous_club: -1, position: 2, strength: 10, market_value: 1_000_000, contract_until: days * DAY, ..Default::default() };
+        // one with four months of contract, the other out of it
+        world.players = vec![player(120), player(0)];
+        let mut runtime = Runtime::new(RandomSource::deterministic(7));
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+
+        assert_eq!(sim.auction_player(PlayerId(0), 1_000_000), Some((ClubId(1), 1_000_000)));
+        assert_eq!(sim.world.club(ClubId(0)).cash, 750_000);
+        assert_eq!(sim.world.club(ClubId(0)).finances.income_transfers, 1_000_000);
+        assert_eq!(sim.world.club(ClubId(0)).finances.expense_type8, 250_000);
+        assert_eq!(sim.world.club(ClubId(0)).finances.expense_other, 0);
+
+        assert_eq!(sim.auction_player(PlayerId(1), 1_000_000), Some((ClubId(1), 1_000_000)));
+        assert_eq!(sim.world.club(ClubId(0)).cash, 1_750_000);
     }
 }

@@ -164,7 +164,8 @@ fn squad_counts(world: &World, club: ClubId) -> [i32; 6] {
 }
 
 impl Sim<'_> {
-    /// `l.b(F, ah)`: the purchase of a listed player at his price.
+    /// `l.b(F, ah)`: the purchase of a listed player at his price. Not in the original: another
+    /// human who sells him pays the release fee, as when a club of the computer buys him.
     pub fn buy_listed(&mut self, p: PlayerId, buyer: ClubId) -> ListedAnswer {
         let player = self.world.player(p);
         if !player.listed_for_sale {
@@ -183,7 +184,7 @@ impl Sim<'_> {
         if willingness(self.world, p, buyer).0 == 1 {
             return ListedAnswer::Unwilling;
         }
-        self.transfer(p, buyer, price);
+        self.sell(p, buyer, price);
         ListedAnswer::Bought
     }
 
@@ -297,6 +298,35 @@ mod tests {
         assert_eq!(world.club(buyer).finances.expense_transfers, 2_000_000);
         assert_eq!(world.club(seller).cash, 7_000_000);
         assert_eq!(world.club(seller).finances.income_transfers, 2_000_000);
+    }
+
+    #[test]
+    fn a_human_pays_the_release_fee_of_a_listed_player_another_human_buys() {
+        let (mut world, mut runtime, buyer, seller, p) = test_world();
+        world.club_mut(seller).human = true;
+        // four months of contract: 25 in 100
+        let until = world.today_millis() + 120 * 86_400_000;
+        let x = world.player_mut(p);
+        (x.contract_until, x.price, x.market_value) = (until, 1_000_000, 1_000_000);
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+
+        assert_eq!(sim.buy_listed(p, buyer), ListedAnswer::Bought);
+        assert_eq!(world.club(buyer).cash, 4_000_000);
+        assert_eq!(world.club(seller).cash, 5_750_000);
+        assert_eq!(world.club(seller).finances.income_transfers, 1_000_000);
+        assert_eq!(world.club(seller).finances.expense_type8, 250_000);
+    }
+
+    #[test]
+    fn a_club_of_the_computer_pays_no_release_fee() {
+        let (mut world, mut runtime, buyer, seller, p) = test_world();
+        world.player_mut(p).contract_until = world.today_millis() + 120 * 86_400_000;
+        let mut hooks = NoSystems::default();
+        let mut sim = Sim { world: &mut world, runtime: &mut runtime, hooks: &mut hooks, human: None };
+
+        assert_eq!(sim.buy_listed(p, buyer), ListedAnswer::Bought);
+        assert_eq!(world.club(seller).cash, 5_000_000);
     }
 
     #[test]

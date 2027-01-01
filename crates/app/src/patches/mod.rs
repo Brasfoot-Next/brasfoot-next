@@ -168,6 +168,8 @@ struct Shared {
     status: HashMap<String, Status>,
     /// Pictures of the database handed to egui, by URI.
     pictures: HashMap<String, bool>,
+    /// A missing crest had the official database checked (`watch`).
+    crest_sought: bool,
     /// Sources downloaded again this session because their files could not be read: once each.
     repaired: Vec<String>,
 }
@@ -502,7 +504,6 @@ impl Library {
             let outcome = match result {
                 Ok(installed) => {
                     let chunks = installed.chunks.clone();
-                    let version = installed.version.clone();
                     let mut list = this.list().unwrap_or_default();
                     if let Some(s) = list.sources.iter_mut().find(|s| s.location == location) {
                         s.installed = Some(installed);
@@ -511,7 +512,6 @@ impl Library {
                     match write_list(&this.store, &list).await {
                         Ok(()) => {
                             this.replace_list(list, false);
-                            watch::installed(&location, version.as_deref());
                             download::prune(&this.store, &key, &chunks).await;
                             Ok(())
                         }

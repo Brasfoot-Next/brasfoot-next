@@ -80,7 +80,11 @@ impl GameFiles {
     /// a team file's from `escudos/<team file>.png`.
     pub fn crest(&self, ctx: &eframe::egui::Context, file_ref: &str) -> Option<String> {
         if file_ref.contains('/') {
-            return self.patches.picture(ctx, &format!("clubs/{file_ref}/crest.png"));
+            let crest = self.patches.picture(ctx, &format!("clubs/{file_ref}/crest.png"));
+            if crest.is_none() {
+                self.patches.crest_missing();
+            }
+            return crest;
         }
         // asked every frame for every club on screen: the disk is checked once per crest
         let mut known = self.crests.lock().ok()?;

@@ -662,14 +662,16 @@ pub fn best_kind(world: &World, p: PlayerId) -> usize {
 
 /// The player's role: the kind of `Motor.melhorTipo` with individual skills (as `BaseDialog`
 /// shows it next to the value), the traits' guess without them, where every kind of a position
-/// is worth the same.
+/// is worth the same. Not the mod's for the academy: a new junior's Armação follows his strength,
+/// still low, and his Desarme the club's level, so many creative midfielders read as holding ones.
+/// His role is the traits' until he goes up.
 pub fn role(world: &World, p: PlayerId) -> neofoot_model::player::Role {
     role_of(world, world.player(p))
 }
 
 /// [`role`] for a player in hand.
 pub fn role_of(world: &World, player: &neofoot_model::saved::Player) -> neofoot_model::player::Role {
-    if !individual(world) {
+    if !individual(world) || player.youth {
         return player.role_from_traits();
     }
     let mut best = -1;
@@ -723,4 +725,30 @@ pub fn likely_eleven(world: &World, club: ClubId) -> Lineup {
         out.push(p);
     }
     Lineup { players: out, slots: Some(slots) }
+}
+
+#[cfg(test)]
+mod tests {
+    use neofoot_model::player::{Role, attribute, position};
+    use neofoot_model::saved::Player;
+    use neofoot_model::world::World;
+
+    use super::role_of;
+
+    #[test]
+    fn a_junior_s_role_comes_from_his_traits() {
+        let mut world = World::default();
+        world.game.individual_skills = true;
+        // Armação and Passe, with the Desarme of his club's level
+        let mut player = Player { position: position::MIDFIELDER, trait1: 4, trait2: 11, youth: true, ..Default::default() };
+        player.attributes[attribute::DEFENDING] = 25;
+        player.attributes[attribute::PLAYMAKING] = 15;
+        assert_eq!(role_of(&world, &player), Role::Midfielder);
+        player.trait1 = 7;
+        assert_eq!(role_of(&world, &player), Role::DefensiveMidfielder);
+        // the professional's comes from the attributes, as the mod's
+        player.trait1 = 4;
+        player.youth = false;
+        assert_eq!(role_of(&world, &player), Role::DefensiveMidfielder);
+    }
 }

@@ -1486,7 +1486,8 @@ impl MultiplayerScreen {
                 if i > 0 {
                     ui.add_space(6.0);
                 }
-                let same = room.version == version;
+                // the official rooms are the server's, which takes any version it can read
+                let same = room.official || room.version == version;
                 let max = if room.max_coaches > 0 { room.max_coaches as usize } else { MAX_COACHES };
                 let coaches_text = t.text("online-public-coaches", Some(&args([("coaches", room.coaches.to_string()), ("max", max.to_string())])));
                 let players_text = t.text("online-public-players", Some(&args([("players", room.players as i64)])));

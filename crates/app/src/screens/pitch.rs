@@ -132,12 +132,28 @@ pub type Kits = [Option<egui::TextureId>; 3];
 
 pub fn kits(ctx: &egui::Context, files: &GameFiles, world: &World, club: ClubId) -> Kits {
     std::array::from_fn(|i| {
-        let uri = files.kit(ctx, &world.club(club).file_ref, i)?;
-        match egui::Image::new(uri).load_for_size(ctx, vec2(54.0, 54.0)) {
-            Ok(egui::load::TexturePoll::Ready { texture }) => Some(texture.id),
+        let club = world.club(club);
+        let uri = files.kit(ctx, &club.file_ref, i);
+        // a bought kit takes the place of the third only while it is worn: else the goalkeeper
+        // would play in it. The place of the second, the one `worn` gives him, is then his own's,
+        // or the season's third, the one he has when the team plays at home, when it has none
+        #[cfg(feature = "store")]
+        let uri = match i {
+            1 if club.kit == 2 && crate::store::third_kit(ctx, &club.file_ref).is_some() => crate::store::keeper_kit(ctx, &club.file_ref).or_else(|| files.kit(ctx, &club.file_ref, 2)),
+            2 if club.kit == 2 => crate::store::third_kit(ctx, &club.file_ref),
             _ => None,
         }
+        .or(uri);
+        kit_texture(ctx, uri?)
     })
+}
+
+/// A kit's picture ready to paint; `None` while it loads.
+pub fn kit_texture(ctx: &egui::Context, uri: String) -> Option<egui::TextureId> {
+    match egui::Image::new(uri).load_for_size(ctx, vec2(54.0, 54.0)) {
+        Ok(egui::load::TexturePoll::Ready { texture }) => Some(texture.id),
+        _ => None,
+    }
 }
 
 /// The kit worn when the club chose `chosen`, which it may not have, and the goalkeeper's: the

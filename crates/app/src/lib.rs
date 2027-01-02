@@ -12,6 +12,8 @@ pub mod notices;
 pub mod online;
 pub mod patches;
 pub mod screens;
+#[cfg(feature = "store")]
+pub mod store;
 pub mod theme;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updater;
@@ -163,6 +165,8 @@ impl App {
                         screen.newspaper_open = true;
                     }
                     Ok("preferences") => screen.preferences_open = true,
+                    #[cfg(feature = "store")]
+                    Ok("store") => screen.store = Some(Default::default()),
                     Ok("credits") => screen.credits_open = true,
                     Ok("patches") => screen.patches = Some(Default::default()),
                     Ok("training") => screen.training_open = true,

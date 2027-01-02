@@ -63,6 +63,8 @@ pub struct CareerScreen {
     pub management: Option<management::ManagementState>,
     pub finances: Option<finances::FinancesState>,
     pub market: Option<market::MarketState>,
+    #[cfg(feature = "store")]
+    pub store: Option<super::store::StoreState>,
     pub messages_open: bool,
     pub leaders: Option<leaders::LeadersState>,
     pub champions: Option<champions::ChampionsState>,
@@ -176,6 +178,8 @@ impl CareerScreen {
             management: None,
             finances: None,
             market: None,
+            #[cfg(feature = "store")]
+            store: None,
             messages_open: false,
             leaders: None,
             champions: None,
@@ -520,6 +524,14 @@ impl CareerScreen {
                 self.finances = Some(state);
             }
         }
+        #[cfg(feature = "store")]
+        if let Some(mut state) = self.store.take() {
+            let mut open = true;
+            super::store::window(self, &mut state, &ctx, t, files, &mut open);
+            if open {
+                self.store = Some(state);
+            }
+        }
         if let Some(mut state) = self.market.take() {
             let mut open = true;
             market::window(self, &mut state, &ctx, t, files, &mut open);
@@ -778,7 +790,7 @@ impl CareerScreen {
             ui.spacing_mut().item_spacing.x = 0.0;
             // the day and the pills by it took this much in the last frame
             let day_room = ui.data(|d| d.get_temp::<f32>(egui::Id::unique(DAY_ROOM))).unwrap_or(130.0);
-            let width = ((ui.available_width() - day_room - 10.0 - 4.0 * 17.0) / 18.0).clamp(44.0, 64.0);
+            let width = ((ui.available_width() - day_room - 10.0 - 4.0 * 17.0) / if TOOLBAR_STORE { 19.0 } else { 18.0 }).clamp(44.0, 64.0);
             ui.data_mut(|d| d.insert_temp(egui::Id::unique(TOOL_WIDTH), width));
             ui.add_space(6.0);
             let not_yet = t.text("toolbar-not-ported", None);
@@ -955,6 +967,10 @@ impl CareerScreen {
                     navigation = Navigation::CloseCareer;
                 }
             });
+            #[cfg(feature = "store")]
+            if TOOLBAR_STORE && tool_button(ui, t, files, "toolbar-store", glyphs::STORE, true, "").clicked() {
+                self.store = Some(Default::default());
+            }
             let day = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(14.0);
                 self.today(ui, t);
@@ -1099,6 +1115,10 @@ impl CareerScreen {
     /// opened: the days wait for it to close.
     fn window_open(&self) -> bool {
         let world = &self.career.world;
+        #[cfg(feature = "store")]
+        if self.store.is_some() {
+            return true;
+        }
         self.awards.is_some()
             || self.summary.is_some()
             || self.friendly.is_some()
@@ -1192,6 +1212,11 @@ fn day_button(ui: &mut egui::Ui, rect: egui::Rect, id: &str, text: &str, glyph: 
 /// A 64x60 toolbar button: the 35-pixel icon above its text (`BarraPrincipal.padronizar`).
 /// Where the toolbar keeps its buttons' width for the frame.
 const TOOL_WIDTH: &str = "tool-button-width";
+/// Whether the toolbar has the store's button.
+#[cfg(feature = "store")]
+const TOOLBAR_STORE: bool = crate::store::AVAILABLE;
+#[cfg(not(feature = "store"))]
+const TOOLBAR_STORE: bool = false;
 /// How much of the toolbar the day and the pills by it take.
 const DAY_ROOM: &str = "tool-day-room";
 
@@ -1259,6 +1284,8 @@ pub(crate) fn menu_picture(glyph: &str) -> Option<super::menu::Picture> {
         glyphs::NEWSPAPER => picture!("newspaper"),
         glyphs::HISTORY => picture!("history"),
         glyphs::OPTIONS => picture!("options"),
+        #[cfg(feature = "store")]
+        glyphs::STORE => picture!("store"),
         _ => None,
     }
 }
